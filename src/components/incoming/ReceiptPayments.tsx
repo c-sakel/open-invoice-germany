@@ -87,7 +87,7 @@ export function ReceiptPaymentChoice({ matches, value, onChange, disabled, noneL
 /** Die aus dem Bankabgleich mitgebrachte Zahlung passt (noch) nicht: sagen, warum und was zu tun ist. */
 export function WantedPaymentNote({ wanted }: { wanted: WantedPaymentDto }) {
   return (
-    <div role="note" className="space-y-1 rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+    <div role="note" className="space-y-1 rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
       <p className="font-medium">Zahlung aus dem Bankabgleich: {paymentLabel(wanted)}</p>
       <p>{wanted.problem}</p>
       <Link href="/bankabgleich" className="inline-block font-medium text-pen underline">

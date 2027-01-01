@@ -196,7 +196,7 @@ export function DatevSettingsForm({ initial }: { initial: DatevSettingsFormValue
             <span className="block text-xs text-ink-muted">Standard aus. DATEV schreibt sonst nach dem Import fest, lässt sich danach nicht mehr ändern.</span>
           </span>
         </label>
-        <div className={`rounded-md border p-3 ${exportPayments ? "border-stamp/40 bg-stamp/5" : "border-rule"}`}>
+        <div className={`rounded-md border p-3 ${exportPayments ? "border-stamp-tint/40 bg-stamp/5" : "border-rule"}`}>
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" checked={exportPayments} onChange={(e) => setExportPayments(e.target.checked)} />
             <span>

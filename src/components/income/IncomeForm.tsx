@@ -77,7 +77,7 @@ const MISSING: Readonly<Record<string, string>> = {
   number: "die Rechnungsnummer", issueDate: "das Datum", customerId: "der Kunde", description: "von wem oder wofür das Geld ist", taxScheme: "die Auswahl bei Umsatzsteuer",
 };
 
-const area = "space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 border border-rule sm:p-5";
+const area = "space-y-4 card p-4 sm:p-5";
 const full = `${inputCls} w-full min-w-0`;
 
 function Field({ label, error, hint, children }: { label: string; error?: string | null; hint?: ReactNode; children: ReactNode }) {
@@ -225,7 +225,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
       }}
     >
       {conflicts.length > 0 ? (
-        <div role="alert" className="space-y-2 rounded-[var(--radius-card)] border border-stamp/30 bg-stamp/10 p-4 text-sm text-ink">
+        <div role="alert" className="space-y-2 rounded-[var(--radius-card)] bg-stamp-tint/12 p-4 text-sm text-ink">
           <p className="font-semibold text-stamp">{blocked ? "Diese Rechnung gibt es hier schon" : "Vielleicht doppelt"}</p>
           <ul className="space-y-1">
             {conflicts.map((c) => (
@@ -449,7 +449,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
       </details>
 
       {problem ? (
-        <p ref={alertRef} role="alert" className="scroll-my-24 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">
+        <p ref={alertRef} role="alert" className="scroll-my-24 rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">
           {problem.text}
         </p>
       ) : null}

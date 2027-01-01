@@ -24,7 +24,7 @@ export function ProgressBar({ valueCents, totalCents, label, currency = "EUR" }:
       >
         <div className="h-full rounded-full bg-ledger" style={{ width: `${percent}%` }} />
       </div>
-      <div className="tabular mt-1 text-[13px] text-ink-muted">
+      <div className="tabular mt-1 text-[0.8125rem] text-ink-muted">
         {formatCents(valueCents, currency)} von {formatCents(totalCents, currency)}
       </div>
     </div>

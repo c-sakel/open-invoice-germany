@@ -281,7 +281,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
       <ListHeadline items={headlineItems} />
 
       <DocumentSplit items={previews} initialOpen={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)}>
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           split
           caption="Dokumente"

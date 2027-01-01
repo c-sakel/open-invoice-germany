@@ -21,7 +21,7 @@ export default async function UsersSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="benutzer" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Benutzer</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Benutzer</h1>
       <p className="text-sm text-ink-soft">Lade dein Steuerbüro oder Mitarbeitende ein. Jede Person bekommt ein eigenes Passwort und sieht nur, was sie braucht.</p>
       <UsersBoard users={users} invitations={invitations} ownId={ownId ?? ""} mailReady={mail !== null} today={berlinDateKey(new Date())} />
     </div>

@@ -193,7 +193,7 @@ export function LayoutDesigner({ design, initialConfig, presets, versions, draft
         </div>
         {!nameValid && <p className="mt-2 text-xs text-stamp">Bitte einen Namen vergeben.</p>}
         {serverError && (
-          <p role="alert" className="mt-3 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">
+          <p role="alert" className="mt-3 rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">
             {serverError}
           </p>
         )}
@@ -260,7 +260,7 @@ export function LayoutDesigner({ design, initialConfig, presets, versions, draft
                   {preview.loading ? "Vorschau wird erzeugt…" : "Keine Vorschau"}
                 </div>
               )}
-              {preview.loading && preview.url && <span className="absolute right-2 top-2 rounded-full bg-sheet px-2 py-0.5 text-[11px] text-ink-muted shadow">Aktualisiert…</span>}
+              {preview.loading && preview.url && <span className="absolute right-2 top-2 rounded-full bg-sheet px-2 py-0.5 text-[0.6875rem] text-ink-muted shadow">Aktualisiert…</span>}
             </div>
           </Card>
         </div>

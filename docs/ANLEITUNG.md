@@ -617,10 +617,13 @@ Ist unter „Einstellungen → Belege" die Option **„Letztes Dokument als Vorl
 
 ## 6b. Dashboard, Filter, Schnellaktionen, Benachrichtigungen & Abo-Bearbeiten
 
-### Als Nächstes (oben auf der Startseite)
-Mit eingeschalteter Buchhaltung zeigt eine Leiste mit zwölf Monaten, wie weit dein Buch ist: Haken = nichts mehr offen, Zahl = so viele Punkte fehlen noch. „Fertig“ heißt dort: Aus Sicht der Anwendung ist nichts mehr offen; ob alle Belege da sind, weißt nur du. Im Januar steht noch das alte Jahr da.
+### Das bleibt dir (ganz oben auf der Startseite)
+Die blaue Fläche zeigt, was von deinen Einnahmen nach den Ausgaben übrig ist, netto und für die letzten 3, 6 oder 12 Monate, dazu den Verlauf. Es sind dieselben geschätzten Zahlen wie in der Finanzübersicht. Der laufende Monat zählt mit, sobald es dort einen Betrag gibt.
 
+### Das steht an
 Darunter folgt eine kurze Liste: Anzahl, worum es geht und ein Knopf, der direkt dorthin führt. Es steht nur da, was wirklich zu tun ist, sonst „Alles erledigt“. Mit eingeschalteter Buchhaltung sind das: Belege buchen, Zahlungen zuordnen, zurückgegebene Zahlungen, fehlende Belege, Buchungen klären, überfällige Rechnungen, Rechnungsentwürfe, Anlagen aus dem Postfach, Kasse, Umsatzsteuer und regelmäßige Ausgaben, bei denen etwas fehlt. Ohne Buchhaltung: neue Belege prüfen, Zahlungseingänge zuordnen, Rechnungen und Postfach.
+
+Mit eingeschalteter Buchhaltung zeigt danach eine Leiste mit zwölf Monaten, wie weit dein Buch ist: Haken = nichts mehr offen, Zahl = so viele Punkte fehlen noch. „Fertig“ heißt dort: Aus Sicht der Anwendung ist nichts mehr offen; ob alle Belege da sind, weißt nur du. Im Januar steht noch das alte Jahr da.
 
 - **Umsatzsteuer:** jede abgelaufene Voranmeldung, die du noch nicht als übermittelt markiert hast, mit der ältesten Frist (Dauerfristverlängerung eingerechnet), dazu die Sondervorauszahlung. Ab 14 Tagen vor der Frist steht sie ganz oben, vorher am Ende.
 - **OSS-Meldung:** nur wenn du den One-Stop-Shop eingestellt hast, auch ohne Buchhaltung: jedes abgelaufene Quartal, das du noch nicht als abgegeben markiert hast.
@@ -1262,7 +1265,7 @@ Der Beleg steht danach auf „Überweisung vorbereitet“ und lässt sich nicht 
 ### Regelmäßige Ausgaben
 Am Beleg oder an einer Bankzahlung **„Kommt regelmäßig“** wählen, Rhythmus prüfen, speichern. Kommt derselbe Lieferant mehrfach mit ähnlichem Betrag vor, schlägt die Seite ihn von selbst vor.
 - Eintreffende Belege und Zahlungen ordnet das Programm dem Termin zu: gleicher Lieferant, Betrag höchstens 15 % anders, Datum nah am Termin (monatlich 15, vierteljährlich 30, jährlich 45 Tage). **Gebucht wird dabei nichts.**
-- Fehlt zehn Tage nach dem Termin etwas, steht es unter „Als Nächstes“ und in den Benachrichtigungen. Eine Zahlung gilt erst als fehlend, wenn deine Kontoauszüge weit genug reichen.
+- Fehlt zehn Tage nach dem Termin etwas, steht es unter „Das steht an“ und in den Benachrichtigungen. Eine Zahlung gilt erst als fehlend, wenn deine Kontoauszüge weit genug reichen.
 - Kommt einmal nichts, wähle am Termin **„Fällt aus“**. **Pausieren** und **Beenden** stehen oben.
 - **Kündigungsfrist merken:** eine freie Notiz mit Erinnerungsdatum. Das Programm rechnet keine Fristen aus.
 

@@ -1,21 +1,22 @@
 import type { ButtonHTMLAttributes, Ref } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger-quiet";
+export type ButtonVariant = "primary" | "secondary" | "tonal" | "quiet" | "danger-quiet";
 export type ButtonSize = "sm" | "md";
 
 const BASE =
-  "inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] font-semibold whitespace-nowrap transition-[background-color,color,transform,box-shadow] duration-150 ease-smooth active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50";
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary: "bg-pen text-on-accent hover:bg-pen-strong/90",
-  secondary: "bg-sheet text-ink ring-1 ring-inset ring-rule-strong hover:bg-well",
+  primary: "bg-pen-fill text-on-accent shadow-pen hover:bg-pen-fill-hover",
+  secondary: "bg-sheet text-ink shadow-card ring-1 ring-inset ring-rule hover:bg-well",
+  tonal: "bg-pen-wash text-pen hover:bg-pen-fill hover:text-on-accent",
   quiet: "text-ink-soft hover:bg-well hover:text-ink",
   "danger-quiet": "text-stamp hover:bg-well",
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: "min-h-8 px-2.5 text-[13px]",
-  md: "min-h-10 px-3.5 text-sm",
+  sm: "min-h-9 px-3 text-[0.8125rem]",
+  md: "min-h-11 px-4 text-sm",
 };
 
 /** Klassen fuer Buttons und Links im Button-Look (z. B. `<Link className={buttonClass("primary")}>`). */

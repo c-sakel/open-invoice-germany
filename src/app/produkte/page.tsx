@@ -70,7 +70,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               </Link>
             </IfAllowed>
             <IfAllowed href="/produkte/neu">
-              <Link href="/produkte/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+              <Link href="/produkte/neu" className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
                 Neues Produkt
               </Link>
             </IfAllowed>
@@ -92,7 +92,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           caption="Produkte und Leistungen"
           rows={products}
@@ -171,7 +171,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
                 return (
                   <span className="inline-flex items-center justify-end gap-2">
                     <span aria-hidden="true" className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-well">
-                      <span className="block h-full rounded-full bg-pen" style={{ width: `${pct}%` }} />
+                      <span className="block h-full rounded-full bg-pen-fill" style={{ width: `${pct}%` }} />
                     </span>
                     <span className="tabular whitespace-nowrap text-ink-soft">{cents > 0 ? formatCents(cents, currency) : "—"}</span>
                   </span>

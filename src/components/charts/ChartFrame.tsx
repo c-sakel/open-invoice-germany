@@ -61,7 +61,7 @@ export function ChartFrame({
   /** Titel nur fuer Screenreader (Kartentitel steht bereits darueber). */
   hideTitle?: boolean;
   /** Sichtbare Legende unter dem Diagramm. */
-  legend?: { label: string; color: string; hatched?: boolean }[];
+  legend?: { label: string; color: string }[];
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -109,14 +109,9 @@ export function ChartFrame({
                 <li key={l.label} className="flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
-                    className="inline-block size-3 rounded-sm"
+                    className="inline-block size-2.5 rounded-full"
                     style={
-                      l.hatched
-                        ? {
-                            backgroundImage: `repeating-linear-gradient(45deg, ${l.color} 0 2px, transparent 2px 4px)`,
-                            border: `1px solid ${l.color}`,
-                          }
-                        : { backgroundColor: l.color }
+                      { backgroundColor: l.color }
                     }
                   />
                   <span>{l.label}</span>

@@ -32,7 +32,7 @@ export function IncomingNote({ id, initial }: { id: string; initial: string | nu
   }
 
   return (
-    <section aria-label="Interne Notiz" className="space-y-2 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Interne Notiz" className="space-y-2 card p-5 text-sm">
       <h2 className="text-base font-medium text-ink">Interne Notiz</h2>
       <p className="text-xs text-ink-muted">{NOTE_HINT}</p>
       <textarea className={`${inputCls} w-full`} rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} aria-label="Interne Notiz" />

@@ -103,7 +103,7 @@ export function TagManager({ tags }: { tags: TagManagerItem[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+      <div className="overflow-x-auto card">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>
@@ -183,7 +183,7 @@ export function TagManager({ tags }: { tags: TagManagerItem[] }) {
         </table>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+      <div className="flex flex-wrap items-end gap-3 card p-4">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">Neuer Tag</span>
           <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="z. B. Wichtig" maxLength={40} className={inputCls} />
@@ -202,7 +202,7 @@ export function TagManager({ tags }: { tags: TagManagerItem[] }) {
           type="button"
           onClick={() => void create()}
           disabled={!newName.trim() || busy === "new"}
-          className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+          className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
         >
           {busy === "new" ? "…" : "Tag anlegen"}
         </button>

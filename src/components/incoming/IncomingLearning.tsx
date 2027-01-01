@@ -39,7 +39,7 @@ export function IncomingLearning({ id, learning }: { id: string; learning: Suppl
   }
 
   return (
-    <section aria-label="Vorschläge für diesen Lieferanten" className="space-y-2 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Vorschläge für diesen Lieferanten" className="space-y-2 card p-5 text-sm">
       <h2 className="text-sm font-medium text-ink">Vorschläge für diesen Lieferanten</h2>
       {kind === null ? (
         <p className="text-ink-muted">Der Lieferant ist nicht erkennbar. Mit einem zugeordneten Kontakt oder erfassten Kopfdaten lernt die App aus den Buchungen.</p>

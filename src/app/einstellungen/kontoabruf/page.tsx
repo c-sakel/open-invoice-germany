@@ -34,7 +34,7 @@ export default async function BankFetchSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="kontoabruf" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kontoabruf</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kontoabruf</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Umsätze Ihres Geschäftskontos per FinTS abrufen und im Bankabgleich zuordnen. Der Abruf ist standardmäßig ausgeschaltet. {READ_ONLY_NOTICE}
       </p>
@@ -47,7 +47,7 @@ export default async function BankFetchSettingsPage() {
               <BankConnectionCard key={c.id} connection={c} />
             ))}
             {connections.length < MAX_BANK_CONNECTIONS ? (
-              <div className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+              <div className="space-y-3 card p-5">
                 <h3 className="font-semibold text-ink">Bankzugang hinzufügen</h3>
                 <BankConnectionForm />
               </div>

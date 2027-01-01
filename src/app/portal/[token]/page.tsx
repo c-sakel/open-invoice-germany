@@ -29,7 +29,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
       const de = docStrings("de").publicPortal.rateLimit;
       const en = docStrings("en").publicPortal.rateLimit;
       return (
-        <div className="rounded-lg border border-seal/30 bg-seal/10 p-6 text-center">
+        <div className="rounded-lg bg-seal-tint/12 p-6 text-center">
           <p className="text-lg font-medium text-seal">
             {de.title} / {en.title}
           </p>
@@ -54,12 +54,12 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
   return (
     <div lang={lang} className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t.title}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{t.title}</h1>
         <p className="text-sm text-ink-soft">{view.company.name}</p>
         <p className="text-sm text-ink-muted">{t.greeting(view.customerName)}</p>
       </header>
 
-      <section className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <section className="card p-5 text-sm">
         <h2 className="mb-2 font-semibold text-ink">{t.openItemsHeading}</h2>
         {view.openItems.length === 0 ? (
           <p className="text-ink-soft">{t.noOpenItems}</p>

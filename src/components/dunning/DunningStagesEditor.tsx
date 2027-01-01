@@ -126,8 +126,8 @@ export function DunningStagesEditor({ initialStages }: { initialStages: Stage[] 
 
   return (
     <div className="space-y-4">
-      {reorderError && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">{reorderError}</div>}
-      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+      {reorderError && <div className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{reorderError}</div>}
+      <div className="overflow-x-auto card">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>
@@ -251,16 +251,16 @@ export function DunningStagesEditor({ initialStages }: { initialStages: Stage[] 
                   <td className="px-3 py-2">
                     <div className="flex flex-col items-end gap-1">
                       <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded-[var(--radius-control)] border border-rule-strong px-1.5 py-0.5 text-xs disabled:opacity-40">
+                        <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 text-xs disabled:opacity-40">
                           ↑
                         </button>
-                        <button type="button" onClick={() => move(i, 1)} disabled={i === stages.length - 1} className="rounded-[var(--radius-control)] border border-rule-strong px-1.5 py-0.5 text-xs disabled:opacity-40">
+                        <button type="button" onClick={() => move(i, 1)} disabled={i === stages.length - 1} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 text-xs disabled:opacity-40">
                           ↓
                         </button>
-                        <button type="button" onClick={() => save(s.id)} disabled={busyId === s.id} className="rounded-md bg-pen px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+                        <button type="button" onClick={() => save(s.id)} disabled={busyId === s.id} className="rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
                           Speichern
                         </button>
-                        <button type="button" onClick={() => remove(s.id)} disabled={busyId === s.id} className="rounded-md border border-stamp/30 px-2 py-1 text-xs font-medium text-stamp hover:bg-stamp/10 disabled:opacity-60">
+                        <button type="button" onClick={() => remove(s.id)} disabled={busyId === s.id} className="rounded-md border border-stamp-tint/30 px-2 py-1 text-xs font-medium text-stamp hover:bg-stamp-tint/12 disabled:opacity-60">
                           Löschen
                         </button>
                       </div>
@@ -274,7 +274,7 @@ export function DunningStagesEditor({ initialStages }: { initialStages: Stage[] 
         </table>
       </div>
 
-      <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+      <div className="card p-4">
         <h3 className="mb-2 text-sm font-semibold text-ink">Neue Mahnstufe</h3>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-sm">
@@ -289,7 +289,7 @@ export function DunningStagesEditor({ initialStages }: { initialStages: Stage[] 
             <span className="text-ink-soft">Neue Frist (Tage)</span>
             <input type="number" value={newStage.newDueDays} onChange={(e) => setNewStage((s) => ({ ...s, newDueDays: Number(e.target.value) }))} className="w-24 rounded-md border border-rule-strong px-2 py-1.5" />
           </label>
-          <button type="button" onClick={createStage} disabled={creating || !newStage.name.trim()} className="rounded-md bg-pen px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+          <button type="button" onClick={createStage} disabled={creating || !newStage.name.trim()} className="rounded-md bg-pen-fill px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
             {creating ? "…" : "Stufe anlegen"}
           </button>
         </div>

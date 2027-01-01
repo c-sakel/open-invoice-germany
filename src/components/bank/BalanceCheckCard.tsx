@@ -12,17 +12,17 @@ const CODE_LABEL = { CLBD: "Schlusssaldo", ITBD: "Zwischensaldo", CLAV: "verfüg
 /** Saldo-Abgleich je Geldkonto: Journalsaldo gegen den Saldo des Kontoauszugs, mit Erklärung der Differenz. Nur lesend. */
 export function BalanceCheckCard({ check }: { check: BalanceCheck }) {
   return (
-    <section aria-label="Saldo-Abgleich" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Saldo-Abgleich" className="space-y-3 card p-5 text-sm">
       <h2 className="font-medium text-ink">Saldo-Abgleich</h2>
       <p className="text-xs text-ink-muted">Journalsaldo des Geldkontos gegen den Saldo des zuletzt importierten Kontoauszugs (Stand {fmtDay(check.asOf)}).</p>
       {check.accounts.length === 0 && <p className="text-ink-soft">Noch kein Geldkonto mit IBAN hinterlegt.</p>}
       <ul className="space-y-3">
         {check.accounts.map((a) => (
-          <li key={a.accountNumber} className="space-y-1 rounded-md border border-rule bg-surface p-3">
+          <li key={a.accountNumber} className="space-y-1 card p-5">
             <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
               {a.accountNumber} {a.accountName} <span className="font-normal text-ink-muted">{a.ibanMasked}</span>
               <span
-                className={`rounded px-1.5 py-0.5 text-xs font-medium ${a.status === "OK" ? "bg-ledger/10 text-ledger" : a.status === "DEVIATION" ? "bg-stamp/10 text-stamp" : "bg-well text-ink-muted"}`}
+                className={`rounded px-1.5 py-0.5 text-xs font-medium ${a.status === "OK" ? "bg-ledger-tint/12 text-ledger" : a.status === "DEVIATION" ? "bg-stamp-tint/12 text-stamp" : "bg-well text-ink-muted"}`}
               >
                 {STATUS_LABEL[a.status]}
               </span>
@@ -56,7 +56,7 @@ export function BalanceCheckCard({ check }: { check: BalanceCheck }) {
         ))}
       </ul>
       {check.unassignedIbans.length > 0 && (
-        <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">
+        <p role="alert" className="rounded-md bg-seal-tint/12 px-3 py-2 text-seal">
           {MISSING_BANK_LINK_TEXT} Betroffen: {check.unassignedIbans.join(", ")}.
         </p>
       )}

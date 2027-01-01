@@ -20,7 +20,7 @@ const ROUTE: Record<TimelineKind, (id: string) => string> = {
 
 const KIND_DOT: Record<TimelineEntry["kind"], string> = {
   activity: "bg-ink-muted",
-  email: "bg-pen",
+  email: "bg-pen-fill",
   payment: "bg-ledger",
   dunning: "bg-stamp",
   milestone: "bg-seal",
@@ -58,7 +58,7 @@ export function DocumentTimeline({ kind, docId }: { kind: TimelineKind; docId: s
   if (entries.length === 0) return <p className="text-sm text-ink-muted">Noch keine Ereignisse.</p>;
 
   return (
-    <details open={entries.length <= 5} className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 border border-rule">
+    <details open={entries.length <= 5} className="card px-4 py-3">
       <summary className="cursor-pointer list-none text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
         Zeitstrahl <span className="font-normal text-ink-muted">({entries.length} Ereignisse)</span>
       </summary>

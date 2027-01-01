@@ -35,7 +35,7 @@ const BIG = "min-h-11 w-full sm:w-auto";
 function Notice({ children }: { children: ReactNode }) {
   return (
     <div className="space-y-6">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Umsatzsteuer vorbereiten</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Umsatzsteuer vorbereiten</h1>
       <Card>
         <div className="space-y-3 text-sm">{children}</div>
       </Card>
@@ -47,7 +47,7 @@ function Notice({ children }: { children: ReactNode }) {
 function Check({ count, open, done }: { count: number; open: string; done: string }) {
   return count > 0 ? (
     <p className="flex items-center gap-3">
-      <span className="tabular grid h-10 min-w-10 place-items-center rounded-full bg-stamp px-2 text-lg font-semibold text-on-accent">{count}</span>
+      <span className="tabular grid h-10 min-w-10 place-items-center rounded-full bg-stamp-fill px-2 text-lg font-semibold text-on-accent">{count}</span>
       <span className="font-medium">{open}</span>
     </p>
   ) : (
@@ -134,7 +134,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="space-y-1">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Umsatzsteuer vorbereiten</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Umsatzsteuer vorbereiten</h1>
         <p className="text-ink-soft">
           <span className="font-medium text-ink">{title}</span> · {doneElsewhere ? <span className="font-medium text-ledger">Schon woanders abgegeben</span> : !submitted && due < berlinDateKey(ctx.now) ? <span className="font-medium text-stamp">Frist war am {dayLabel(due)}</span> : `Abgabe bis ${dayLabel(due)}`}
         </p>

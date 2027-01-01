@@ -361,7 +361,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Ändern", onMat
             {effective.map((l, i) => {
               const res = results[i]!;
               return (
-                <li key={l.key} className="space-y-3 rounded-md border border-rule p-3">
+                <li key={l.key} className="space-y-3 rounded-[var(--radius-control)] bg-well/60 p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <select aria-label={`Art der Zuordnung ${i + 1}`} value={l.kind} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { key: l.key, kind: e.target.value as AssignLineKind, amountInput: l.amountInput } : x)))} className={`${FIELD} min-w-0 flex-1`}>
                       {kinds.map((k) => (
@@ -445,7 +445,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Ändern", onMat
               {row.allocatedCents > 0 ? <p className="tabular">Davon noch offen: {formatCents(rest, row.currency)}</p> : null}
             </div>
             {context?.moneyAccountMissing ? (
-              <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">
+              <p role="alert" className="rounded-md bg-seal-tint/12 px-3 py-2 text-seal">
                 Für dieses Bankkonto ist kein Geldkonto hinterlegt. Buchen geht erst, wenn in den Einstellungen unter Geldkonten die IBAN eingetragen ist.
               </p>
             ) : null}

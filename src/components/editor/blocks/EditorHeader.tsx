@@ -113,7 +113,7 @@ export function EditorHeader({
         )}
         <h1 className="truncate text-lg font-bold tracking-tight text-ink sm:text-xl">{title}</h1>
         <span className="shrink-0 rounded bg-well px-2 py-0.5 text-xs font-medium text-ink-soft">Entwurf</span>
-        {dirty && <span className="shrink-0 rounded bg-seal/10 px-2 py-0.5 text-xs font-medium text-seal">ungespeichert</span>}
+        {dirty && <span className="shrink-0 rounded bg-seal-tint/12 px-2 py-0.5 text-xs font-medium text-seal">ungespeichert</span>}
       </div>
 
       <ConfirmDialog

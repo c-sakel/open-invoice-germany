@@ -1,3 +1,4 @@
+import { Avatar } from "@/components/ui/Avatar";
 import { costCenterField } from "@/components/cost-center/cost-center-ui";
 import type { CostCenterOption } from "@/domain/cost-center/manage";
 import Link from "next/link";
@@ -151,18 +152,21 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       header: "Lieferant",
       mobile: "title",
       cell: (v) => (
-        <span className="block min-w-24">
+        <span className="flex min-w-40 items-center gap-3">
+          <Avatar name={v.name} />
+          <span className="block min-w-0">
           <Link prefetch={false} href={`/eingang/${v.r.id}`} className="font-medium text-pen hover:underline [overflow-wrap:anywhere]">
             {v.name}
           </Link>
           {v.manual ? <span className="ml-2 text-xs font-normal text-ink-muted">(von Hand)</span> : v.suggested ? <SuggestedChip /> : null}
           {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
-          <span className="block text-[13px] font-normal text-ink-muted [overflow-wrap:anywhere]">{v.number !== null ? `Nummer: ${v.number}` : v.r.originalFileName}</span>
+          <span className="block text-[0.8125rem] font-normal text-ink-muted [overflow-wrap:anywhere]">{v.number !== null ? `Nummer: ${v.number}` : v.r.originalFileName}</span>
           {v.r.duplicateOfId ? (
-            <Link prefetch={false} href={`/eingang/${v.r.duplicateOfId}`} className="block text-[13px] font-normal text-seal underline">
+            <Link prefetch={false} href={`/eingang/${v.r.duplicateOfId}`} className="block text-[0.8125rem] font-normal text-seal underline">
               Mögliche Dublette
             </Link>
           ) : null}
+          </span>
         </span>
       ),
     },
@@ -189,10 +193,10 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
               {shortDue(v.due)}
             </span>
           ) : (
-            <span className="hidden text-ink-soft @min-[62rem]:inline">—</span>
+            <span className="hidden text-ink-soft @min-[66rem]:inline">—</span>
           )}
           {/* Schmale Liste ohne Statusspalte: der Status steht hier. */}
-          <span className="block text-[13px] text-ink-muted @min-[62rem]:hidden">{v.state}</span>
+          <span className="block text-[0.8125rem] text-ink-muted @min-[66rem]:hidden">{v.state}</span>
         </>
       ),
       mobileCell: (v) => (v.due ? <span className={v.due.overdue ? "font-medium text-stamp" : undefined}>{v.due.text}</span> : null),
@@ -205,7 +209,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       cell: (v) => (
         <>
           <span className={v.amount === "Betrag fehlt" ? "text-ink-muted" : "font-medium text-ink"}>{v.amount}</span>
-          {v.open !== null && v.open !== v.amount ? <span className="block text-[13px] font-normal text-ink-muted">offen {v.open}</span> : null}
+          {v.open !== null && v.open !== v.amount ? <span className="block text-[0.8125rem] font-normal text-ink-muted">offen {v.open}</span> : null}
         </>
       ),
     },
@@ -305,7 +309,7 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
             fileName: v.r.originalFileName,
           }))}
         >
-          <div className="rounded-[var(--radius-card)] border border-rule bg-sheet px-2 sm:px-3">
+          <div className="card p-2 sm:p-3">
             <DataTable
               split
               caption="Belege"

@@ -53,7 +53,7 @@ export default async function LayoutDesignerPage({ searchParams }: { searchParam
           <Link
             key={d.id}
             href={`/einstellungen/briefpapier/designer?id=${d.id}`}
-            className={`rounded-full px-3 py-1 ring-1 ring-inset ${d.id === current?.id ? "bg-pen text-on-accent ring-pen" : "text-ink-soft ring-rule-strong hover:bg-well"}`}
+            className={`rounded-full px-3 py-1 ring-1 ring-inset ${d.id === current?.id ? "bg-pen-fill text-on-accent ring-pen" : "text-ink-soft ring-rule-strong hover:bg-well"}`}
           >
             {d.name}
             {d.archived ? " (archiviert)" : ""}

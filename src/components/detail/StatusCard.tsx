@@ -18,7 +18,7 @@ export function StatusCard({
   children?: ReactNode;
 }) {
   return (
-    <section className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+    <section className="space-y-3 card p-4 text-sm">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold text-ink">{title}</h2>
         <div className="flex flex-wrap items-center gap-1">{status}</div>

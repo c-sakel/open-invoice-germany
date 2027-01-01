@@ -42,7 +42,7 @@ async function documentOf(orgId: string, i: IncomeDetail) {
     } catch (e) {
       if (!(e instanceof ArchiveTamperedError)) throw e;
       return (
-        <p role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 px-3 py-2 text-sm text-stamp">
+        <p role="alert" className="rounded-md bg-stamp-tint/12 px-3 py-2 text-sm text-stamp">
           Die gespeicherte Datei stimmt nicht mit ihrer Prüfsumme überein. Sie wird nicht angezeigt.
         </p>
       );
@@ -109,7 +109,7 @@ function PostingNote({ income, accounting }: { income: IncomeDetail; accounting:
   const p = income.posting;
   if (p?.status === "BLOCKED") {
     return (
-      <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink">
+      <p role="alert" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
         Diese Einnahme ließ sich nicht automatisch buchen.{" "}
         <Link href="/buchhaltung/klaeren" className="font-medium text-pen hover:underline">
           Buchungen klären
@@ -165,7 +165,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
       <>
         <IfAllowed>
           {next.remaining > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] bg-pen-wash px-4 py-2 text-sm">
               <span className="font-medium text-ink">{next.remaining === 1 ? "Danach noch 1 Einnahme zu prüfen" : `Danach noch ${next.remaining} Einnahmen zu prüfen`}</span>
               <Link href={`/einnahmen/${next.id}`} className={`${buttonClass("secondary")} min-h-11`}>
                 Überspringen
@@ -176,7 +176,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
         {s && s.hints.length > 0 ? (
           <ul className="space-y-2 text-sm">
             {s.hints.map((h) => (
-              <li key={h} className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+              <li key={h} className="rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
                 {INCOME_HINT_TEXT[h]}{" "}
                 {h === "OWN_IS_BUYER" ? (
                   <Link href="/eingang" className="font-medium text-pen hover:underline">
@@ -230,7 +230,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
     main = (
       <>
         {one(sp.zahlung) === "offen" && income.openCents > 0 ? (
-          <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink">
+          <p role="alert" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
             Die Einnahme ist gespeichert, die Zahlung aber noch nicht. Trage sie unten ein.
           </p>
         ) : null}

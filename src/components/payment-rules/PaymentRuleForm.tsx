@@ -50,7 +50,7 @@ export function PaymentRuleForm({ ruleId, initial, tags, templates, onDone }: Pa
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 sm:p-5">
+    <form onSubmit={submit} className="space-y-5 card p-4 sm:p-5">
       <h2 className="font-semibold text-ink">{ruleId ? "Regel bearbeiten" : "Neue Regel"}</h2>
       <ErrorBanner message={error ?? undefined} />
 

@@ -18,7 +18,7 @@ export default async function MarkeSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="marke" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Marke</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Marke</h1>
       <p className="text-sm text-ink-soft">
         Name, Kurzname, Favicon und Logo dieser Instanz. Ohne Eintrag gilt „{DEFAULT_APP_NAME}“ (Kurzname „{DEFAULT_APP_SHORT_NAME}“).
         Die Herkunftszeile „powered by OpenInvoice Germany · AGPL-3.0“ bleibt in der Fußzeile — sie ist Bedingung der AGPL-3.0-Lizenz

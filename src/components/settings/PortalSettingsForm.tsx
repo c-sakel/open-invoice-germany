@@ -60,14 +60,14 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
     <form onSubmit={submit} className="space-y-6">
       <div
         role="status"
-        className={`rounded-md border p-3 text-sm font-medium ${enabled ? "border-ledger/30 bg-ledger/10 text-ledger" : "border-rule bg-paper text-ink-soft"}`}
+        className={`rounded-md border p-3 text-sm font-medium ${enabled ? "border-ledger-tint/30 bg-ledger-tint/12 text-ledger" : "border-rule bg-paper text-ink-soft"}`}
       >
         {enabled ? "Das Kundenportal ist eingeschaltet." : "Das Kundenportal ist ausgeschaltet. Bestehende Links zeigen nichts an."}
       </div>
       <ErrorBanner message={error ?? undefined} />
       {done && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Allgemein</h2>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -88,7 +88,7 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
         </label>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Mail mit dem Portal-Link</h2>
         <p className="text-xs text-ink-muted">Leer lassen, um den eingebauten Text in der Sprache des Kunden zu verwenden.</p>
         <label className="flex flex-col gap-1 text-sm">

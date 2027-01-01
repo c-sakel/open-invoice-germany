@@ -116,7 +116,7 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
       <ErrorBanner message={error ?? undefined} />
       {saved && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Name</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
@@ -142,7 +142,7 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Favicon &amp; App-Logo</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
@@ -204,7 +204,7 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-3 card p-5">
         <h2 className="font-semibold text-ink">Vorschau der Kopfzeile</h2>
         <span className="flex items-center gap-2 font-semibold tracking-tight text-ink">
           {values.appLogoPath ? (
@@ -212,7 +212,7 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
             <img src={`/api/branding/appLogo?v=${previewBust}`} alt={previewName} className="h-7 w-auto" />
           ) : (
             <>
-              <span className="grid h-7 w-7 place-items-center rounded-md bg-pen text-sm font-bold text-on-accent">{previewShort}</span>
+              <span className="grid h-7 w-7 place-items-center rounded-md bg-pen-fill text-sm font-bold text-on-accent">{previewShort}</span>
               {previewName}
             </>
           )}
@@ -223,7 +223,7 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
         type="button"
         onClick={save}
         disabled={saving}
-        className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+        className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
       >
         {saving ? "Speichern…" : "Einstellungen speichern"}
       </button>

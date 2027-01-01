@@ -27,8 +27,8 @@ interface BilledLine {
 type PartialMode = "PERCENT" | "NET_AMOUNT" | "GROSS_AMOUNT" | "POSITIONS" | "QUANTITIES";
 type DownpaymentMode = "PERCENT" | "AMOUNT";
 
-const btnCls = "rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60";
-const btnOutlineCls = "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btnCls = "rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60";
+const btnOutlineCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
 
 function parseEuroToCents(v: string): number {
   return parseDecimalInput(v, 2) ?? 0;
@@ -373,7 +373,7 @@ export function ConvertMenu({
       </span>
       {error && <span className={asMenuItem ? "block px-3 py-1 text-xs text-stamp" : "text-xs text-stamp"}>{error}</span>}
 
-      <dialog ref={dialogRef} className="w-full max-w-2xl rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+      <dialog ref={dialogRef} className="w-full max-w-2xl p-0">
         <div className="max-h-[85vh] overflow-y-auto p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">Lieferschein erzeugen</h2>
@@ -382,7 +382,7 @@ export function ConvertMenu({
             </button>
           </div>
 
-          {dialogError && <div className="mb-3 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{dialogError}</div>}
+          {dialogError && <div className="mb-3 rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{dialogError}</div>}
 
           {!remaining ? (
             <p className="text-sm text-ink-muted">Lade Restmengen…</p>
@@ -393,7 +393,7 @@ export function ConvertMenu({
                 <input type="date" className="rounded-md border border-rule-strong px-3 py-2 text-sm" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
               </label>
 
-              <div className="overflow-x-auto rounded-lg border border-rule">
+              <div className="overflow-x-auto rounded-md ring-1 ring-rule">
                 <table className="w-full text-sm">
                   <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
@@ -444,7 +444,7 @@ export function ConvertMenu({
       </dialog>
 
       {/* Task 4: Teilrechnung */}
-      <dialog ref={partialDialogRef} className="w-full max-w-2xl rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+      <dialog ref={partialDialogRef} className="w-full max-w-2xl p-0">
         <div className="max-h-[85vh] overflow-y-auto p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">Teilrechnung erzeugen</h2>
@@ -453,7 +453,7 @@ export function ConvertMenu({
             </button>
           </div>
 
-          {partialError && <div className="mb-3 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{partialError}</div>}
+          {partialError && <div className="mb-3 rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{partialError}</div>}
 
           {!billed ? (
             <p className="text-sm text-ink-muted">Lade Abrechnungsstand…</p>
@@ -487,7 +487,7 @@ export function ConvertMenu({
               )}
 
               {partialMode === "POSITIONS" && (
-                <div className="overflow-x-auto rounded-lg border border-rule">
+                <div className="overflow-x-auto rounded-md ring-1 ring-rule">
                   <table className="w-full text-sm">
                     <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                       <tr>
@@ -521,7 +521,7 @@ export function ConvertMenu({
               )}
 
               {partialMode === "QUANTITIES" && (
-                <div className="overflow-x-auto rounded-lg border border-rule">
+                <div className="overflow-x-auto rounded-md ring-1 ring-rule">
                   <table className="w-full text-sm">
                     <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                       <tr>
@@ -573,7 +573,7 @@ export function ConvertMenu({
       </dialog>
 
       {/* Task 4: Abschlagsrechnung */}
-      <dialog ref={downpaymentDialogRef} className="w-full max-w-md rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+      <dialog ref={downpaymentDialogRef} className="w-full max-w-md p-0">
         <div className="p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">Abschlagsrechnung erzeugen</h2>
@@ -582,7 +582,7 @@ export function ConvertMenu({
             </button>
           </div>
 
-          {downpaymentError && <div className="mb-3 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{downpaymentError}</div>}
+          {downpaymentError && <div className="mb-3 rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{downpaymentError}</div>}
 
           <div className="space-y-4">
             <label className="flex flex-col gap-1 text-sm">

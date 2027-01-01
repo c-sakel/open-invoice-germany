@@ -29,7 +29,7 @@ export function ReportHeader({ title, disclaimer, partialWarning, meta, complete
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{title}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
         <div className="flex gap-2 print:hidden">
           {csvHref !== undefined && (
             <a href={csvHref} className={buttonClass("secondary", "sm")}>

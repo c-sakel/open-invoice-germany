@@ -33,7 +33,7 @@ export default async function NeueAusgabePage({ searchParams }: { searchParams: 
       {known?.linked ? null : (
         <>
           {source && !prefill ? (
-            <p role="note" className="rounded-md bg-seal/10 px-4 py-3 text-sm">
+            <p role="note" className="rounded-md bg-seal-tint/12 px-4 py-3 text-sm">
               {source.kind === "RECEIPT" ? "Am Beleg fehlen noch Lieferant oder Betrag, oder er ist nicht in Euro." : "Zu dieser Zahlung fehlt der Empfänger."} Bitte hier von Hand eintragen.
             </p>
           ) : null}

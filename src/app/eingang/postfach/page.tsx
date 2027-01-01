@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { chipClass } from "@/components/ui/chip";
 import { PageHeader } from "@/components/PageHeader";
 import { ListSearch } from "@/components/list/ListSearch";
 import { Pagination } from "@/components/list/Pagination";
@@ -59,7 +60,7 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
         backHref="/eingang"
         backLabel="Belege"
         actions={
-          <Link href="/einstellungen/postfach" className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+          <Link href="/einstellungen/postfach" className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
             Einstellungen
           </Link>
         }
@@ -74,7 +75,7 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
             key={t}
             href={listHref("/eingang/postfach", { tab: t === "INBOX" ? undefined : t, q })}
             aria-current={t === tab ? "page" : undefined}
-            className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
+            className={chipClass(t === tab)}
           >
             {INBOX_TAB_LABELS[t]} ({count(tabStatuses(t))})
           </Link>

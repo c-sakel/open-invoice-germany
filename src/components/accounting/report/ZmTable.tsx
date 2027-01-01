@@ -12,7 +12,7 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
   const rows = report.rows.filter((r) => r.euro !== 0 || r.cents !== 0);
   return (
     <div className="space-y-6">
-      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm border border-rule">
+      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 card px-4 py-3 text-sm">
         <dt>Zeitraum</dt>
         <dd className="text-right tabular-nums">{`${dayLabel(berlinDateKey(report.from))} bis ${dayLabel(berlinDateKey(new Date(report.to.getTime() - 1)))}`}</dd>
         <dt>Abgabe bis</dt>
@@ -38,7 +38,7 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
         </ul>
       )}
 
-      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
+      <div className="overflow-x-auto card">
         <table className="w-full min-w-[34rem] text-left text-sm">
           <caption className="sr-only">{`Zusammenfassende Meldung ${report.year} ${report.period}`}</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">
@@ -71,12 +71,12 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
 
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         {csvBlockedText === null ? (
-          <a href={csvHref} className="inline-flex items-center rounded-[var(--radius-control)] bg-pen px-3.5 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong/90">
+          <a href={csvHref} className="inline-flex items-center rounded-[var(--radius-control)] bg-pen-fill px-3.5 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
             CSV für das BZSt-Portal herunterladen
           </a>
         ) : (
           <>
-            <button type="button" disabled className="inline-flex cursor-not-allowed items-center rounded-[var(--radius-control)] bg-pen px-3.5 py-2 text-sm font-medium text-on-accent opacity-50">
+            <button type="button" disabled className="inline-flex cursor-not-allowed items-center rounded-[var(--radius-control)] bg-pen-fill px-3.5 py-2 text-sm font-medium text-on-accent opacity-50">
               CSV für das BZSt-Portal herunterladen
             </button>
             <span role="status" className="text-sm text-stamp" data-csv-blocked>

@@ -16,8 +16,8 @@ interface Run {
 
 const STATUS_CLS: Record<string, string> = {
   RUNNING: "bg-pen-wash text-pen",
-  OK: "bg-ledger/10 text-ledger",
-  FAILED: "bg-stamp/10 text-stamp",
+  OK: "bg-ledger-tint/12 text-ledger",
+  FAILED: "bg-stamp-tint/12 text-stamp",
 };
 
 function deDateTime(iso: string | null) {
@@ -54,13 +54,13 @@ export function SchedulerRunsTable({ initialRuns }: { initialRuns: Run[] }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
-        <button type="button" onClick={runNow} disabled={busy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="button" onClick={runNow} disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
           {busy ? "Läuft…" : "Jetzt prüfen"}
         </button>
         {error && <span className="text-xs text-stamp">{error}</span>}
       </div>
 
-      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+      <div className="overflow-x-auto card">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>

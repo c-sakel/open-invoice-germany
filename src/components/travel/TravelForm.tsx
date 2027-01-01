@@ -102,7 +102,7 @@ export function TravelForm({ initial, run, pending, onClose }: { initial: Travel
 
   return (
     <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-well p-4">
-      <h2 className="text-[15px] font-semibold text-ink">{d.id ? "Ändern" : d.kind === "DRIVE" ? "Neue Fahrt" : "Neue Reise"}</h2>
+      <h2 className="text-[0.9375rem] font-semibold text-ink">{d.id ? "Ändern" : d.kind === "DRIVE" ? "Neue Fahrt" : "Neue Reise"}</h2>
       {d.kind === "DRIVE" ? (
         <>
           <div className="grid gap-3 sm:grid-cols-3">

@@ -1,3 +1,4 @@
+import { Avatar } from "@/components/ui/Avatar";
 import type { ComponentProps } from "react";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
@@ -314,7 +315,12 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       },
     },
     { key: "type", header: "Typ", mobile: "hidden", wideOnly: true, cell: (inv) => <span className="text-ink-soft">{TYPE_LABEL[inv.type] ?? inv.type}</span> },
-    { key: "customer", header: "Kunde", mobile: "meta", cell: (inv) => <span className={`${nameCellCls} text-ink-soft`}>{inv.customerName}</span> },
+    { key: "customer", header: "Kunde", mobile: "meta", cell: (inv) => (
+        <span className="inline-flex items-center gap-3">
+          <Avatar name={inv.customerName} className="size-8 max-md:hidden" />
+          <span className={`${nameCellCls} text-ink`}>{inv.customerName}</span>
+        </span>
+      ) },
     {
       key: "due",
       header: "Fällig",
@@ -328,8 +334,8 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
             ) : (
               <>
                 {/* Schmale Liste neben der Vorschau: ohne Statusspalte steht der Status hier. */}
-                <span className="@min-[44rem]:hidden">{statusLabel(inv.effectiveStatus)}</span>
-                <span className="hidden @min-[44rem]:inline">—</span>
+                <span className="@min-[52rem]:hidden">{statusLabel(inv.effectiveStatus)}</span>
+                <span className="hidden @min-[52rem]:inline">—</span>
               </>
             )}
           </span>
@@ -418,7 +424,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
 
       <DocumentSplit items={previews} initialOpen={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)}>
         <ListSelectionProvider selectableIds={selectableIds}>
-          <div className="rounded-[var(--radius-card)] border border-rule bg-sheet px-2 pt-2 sm:px-3">
+          <div className="card px-2 pt-2 sm:px-3">
             <InvoiceSelectionBar
               pay={{
                 payable,

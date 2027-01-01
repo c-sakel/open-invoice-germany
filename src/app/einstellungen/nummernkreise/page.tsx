@@ -14,7 +14,7 @@ export default async function NumberRangesPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="nummernkreise" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Nummernkreise</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Nummernkreise</h1>
       <p className="text-sm text-ink-soft">
         Präfix, Muster und nächste Nummer je Belegtyp sowie Kunden-/Artikelnummern ({year}). Nummern können nie zurückgedreht werden (§14 Abs. 4 Nr. 4 UStG).
       </p>

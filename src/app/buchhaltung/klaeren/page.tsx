@@ -65,7 +65,7 @@ export default async function ClarifyPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Buchungen klären</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Buchungen klären</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Hier stehen Vorgänge, die nicht automatisch gebucht werden konnten oder noch auf den Buchungslauf warten.
       </p>

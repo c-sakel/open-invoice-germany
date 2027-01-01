@@ -21,8 +21,8 @@ import { UsageSection, USAGE_PAGE_SIZE } from "./_parts/UsageSection";
 export const dynamic = "force-dynamic";
 
 const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
-  ACTIVE: { text: "aktiv", cls: "bg-ledger/10 text-ledger" },
-  PAUSED: { text: "pausiert", cls: "bg-seal/10 text-seal" },
+  ACTIVE: { text: "aktiv", cls: "bg-ledger-tint/12 text-ledger" },
+  PAUSED: { text: "pausiert", cls: "bg-seal-tint/12 text-seal" },
   ENDED: { text: "beendet", cls: "bg-rule-strong text-ink-soft" },
 };
 
@@ -147,12 +147,12 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
           <Link href="/abos" className="text-sm text-ink-muted hover:text-ink">
             ← Abos
           </Link>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{rec.title}</h1>
+          <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{rec.title}</h1>
           <span className={`rounded px-2 py-0.5 text-xs font-medium ${s.cls}`}>{s.text}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <IfAllowed>
-            <Link href={`/abos/${rec.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+            <Link href={`/abos/${rec.id}/bearbeiten`} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
               Bearbeiten
             </Link>
           </IfAllowed>
@@ -173,14 +173,14 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
           "Bearbeiten" gerade fehlschlaegt/fehlschlagen wuerde — sonst reine "409"-
           Fehlermeldung ohne Kontext, was zu tun ist. */}
       {rec.status === "ENDED" && rec.maxRuns != null && rec.issuedCount >= rec.maxRuns && (
-        <p className="rounded-md border border-seal/30 bg-seal/10 px-4 py-2 text-sm text-seal">
+        <p className="rounded-md bg-seal-tint/12 px-4 py-2 text-sm text-seal">
           Dieses Abo wurde beendet, weil die maximale Anzahl Läufe erreicht ist ({rec.issuedCount}/{rec.maxRuns}). Eine Reaktivierung ist
           erst möglich, nachdem „Maximale Läufe“ unter „Bearbeiten“ erhöht oder entfernt wurde.
         </p>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+        <div className="card p-5 text-sm">
           <h2 className="mb-2 font-semibold text-ink">Kunde</h2>
           <p className="text-ink-soft">{rec.customer.name}</p>
           <p className="text-ink-soft">{rec.customer.addressLine1}</p>
@@ -188,7 +188,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
             {rec.customer.postalCode} {rec.customer.city}
           </p>
         </div>
-        <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+        <div className="card p-5 text-sm">
           <h2 className="mb-2 font-semibold text-ink">Plan</h2>
           <dl className="grid grid-cols-2 gap-y-1 text-ink-soft">
             <dt>Rhythmus</dt>
@@ -241,7 +241,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
 
       {rec.collectiveBilling && <CollectiveCard heading={rec.invoiceHeading} partners={partners} />}
 
-      <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <div className="card p-5 text-sm">
         <h2 className="mb-2 font-semibold text-ink">Aus den Kundenvorgaben übernommen</h2>
         <p className="mb-3 text-xs text-ink-muted">
           Diese Werte führt das Abo selbst nicht — sie kommen bei jedem Rechnungslauf frisch vom Kunden (§28–§30). Ändert sich eine
@@ -289,7 +289,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
         {invoices.length === 0 ? (
           <p className="text-sm text-ink-muted">Noch keine Rechnung erzeugt.</p>
         ) : (
-          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+          <div className="overflow-x-auto card">
             <table className="w-full text-sm">
               <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                 <tr>

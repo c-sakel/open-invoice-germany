@@ -59,7 +59,7 @@ export function TextTemplateForm({
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
-      <ActionForm action={action} state={state} onReset={() => setDocType(template?.docType ?? "ANGEBOT")} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 lg:col-span-2">
+      <ActionForm action={action} state={state} onReset={() => setDocType(template?.docType ?? "ANGEBOT")} className="space-y-4 card p-5 lg:col-span-2">
         <ErrorBanner message={state.error} />
         {state.ok && <p className="text-sm text-ledger">Vorlage gespeichert.</p>}
         {template?.id && <input type="hidden" name="id" value={template.id} />}
@@ -132,22 +132,22 @@ export function TextTemplateForm({
 
         <div className="flex items-center gap-3">
           <SubmitButton>Vorlage speichern</SubmitButton>
-          <button type="button" onClick={loadPreview} disabled={previewBusy} className="rounded-md border border-rule-strong bg-sheet px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60">
+          <button type="button" onClick={loadPreview} disabled={previewBusy} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60">
             {previewBusy ? "…" : "Vorschau"}
           </button>
         </div>
 
         {preview && (
-          <div className="space-y-2 rounded-md border border-rule bg-paper p-3 text-sm">
+          <div className="space-y-2 card p-5 text-sm">
             <pre className="whitespace-pre-wrap font-sans text-ink-soft">{preview.body}</pre>
             {preview.warnings.length > 0 && (
-              <div className="rounded-md border border-seal/30 bg-seal/10 p-2 text-xs text-seal">{preview.warnings.join(", ")}</div>
+              <div className="rounded-md bg-seal-tint/12 p-2 text-xs text-seal">{preview.warnings.join(", ")}</div>
             )}
           </div>
         )}
       </ActionForm>
 
-      <aside className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <aside className="space-y-2 card p-5 text-sm">
         <h3 className="font-semibold text-ink">Platzhalter (Auswahl)</h3>
         <ul className="space-y-1 text-xs text-ink-muted">
           <li>

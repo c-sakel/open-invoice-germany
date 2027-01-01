@@ -42,7 +42,7 @@ export default async function KundeBearbeitenPage({ params }: { params: Promise<
           <Link href={`/kunden/${id}`} className="text-sm text-ink-muted [overflow-wrap:anywhere] hover:text-ink">
             ←&nbsp;{customer.name}
           </Link>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kunde bearbeiten</h1>
+          <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kunde bearbeiten</h1>
         </div>
 
         <CustomerTabs

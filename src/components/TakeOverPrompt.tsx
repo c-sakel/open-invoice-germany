@@ -104,7 +104,7 @@ export function TakeOverPrompt({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-pen/30 bg-pen-wash p-3 text-sm">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-pen-wash p-3 text-sm">
       <span className="text-pen">
         Letzte {KIND_LABEL[last.kind]} <strong>{last.number}</strong> dieses Kunden als Vorlage übernehmen?
       </span>
@@ -130,7 +130,7 @@ export function TakeOverPrompt({
         type="button"
         onClick={apply}
         disabled={busy}
-        className="rounded-md bg-pen px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+        className="rounded-md bg-pen-fill px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
       >
         {busy ? "…" : "Übernehmen"}
       </button>

@@ -97,7 +97,7 @@ export function ApiRequestLogPanel({ initialSettings, initialKeys }: { initialSe
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded border border-rule p-3">
+      <div className="space-y-3 rounded-[var(--radius-control)] bg-well/60 p-4">
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="flex items-center gap-2">
             {/* m13: logBodies geht mit logRequests=false immer auf false (vorher blieb es
@@ -117,10 +117,10 @@ export function ApiRequestLogPanel({ initialSettings, initialKeys }: { initialSe
         <div className="flex flex-wrap items-end gap-4 text-sm">
           <NumberField label="Aufbewahrung (Tage)" draft={retentionDraft} setDraft={setRetentionDraft} committed={settings.retentionDays} commit={(n) => setSettings((s) => ({ ...s, retentionDays: n }))} min={1} max={90} />
           <NumberField label="Maximale Zeilen je Organisation" draft={maxRowsDraft} setDraft={setMaxRowsDraft} committed={settings.maxRows} commit={(n) => setSettings((s) => ({ ...s, maxRows: n }))} min={100} max={20000} />
-          <button type="button" onClick={save} disabled={saving} className="rounded-[var(--radius-control)] bg-pen px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
+          <button type="button" onClick={save} disabled={saving} className="rounded-[var(--radius-control)] bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
             {saving ? "Speichern…" : "Speichern"}
           </button>
-          <button type="button" onClick={() => clearDialogRef.current?.open()} className="rounded-[var(--radius-control)] border border-stamp/30 px-3 py-1.5 text-sm font-medium text-stamp">
+          <button type="button" onClick={() => clearDialogRef.current?.open()} className="rounded-[var(--radius-control)] border border-stamp-tint/30 px-3 py-1.5 text-sm font-medium text-stamp">
             Protokoll leeren
           </button>
         </div>

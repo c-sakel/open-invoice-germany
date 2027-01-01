@@ -69,7 +69,7 @@ export function OwnReceiptForm({ target, onDone, onCancel }: Props) {
 
   const field = "w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm";
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label="Eigenbeleg erstellen" className="space-y-3 rounded-md border border-rule bg-paper p-3 text-sm">
+    <form onSubmit={(e) => void submit(e)} aria-label="Eigenbeleg erstellen" className="space-y-3 card p-5 text-sm">
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} readOnly />
       <p className="text-xs text-ink-muted">
         Ein Eigenbeleg ersetzt keinen Originalbeleg. Er hält fest, was bezahlt wurde und warum kein Beleg vorliegt, und wird dauerhaft archiviert.
@@ -101,7 +101,7 @@ export function OwnReceiptForm({ target, onDone, onCancel }: Props) {
         </p>
       )}
       <div className="flex gap-3">
-        <button type="submit" disabled={!valid || busy} className="rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-50">
+        <button type="submit" disabled={!valid || busy} className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-50">
           {busy ? "Eigenbeleg wird erstellt…" : "Eigenbeleg erstellen und verknüpfen"}
         </button>
         {onCancel && (

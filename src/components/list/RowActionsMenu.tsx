@@ -23,7 +23,7 @@ const itemCls = "block w-full rounded-md px-3 py-1.5 text-left text-sm text-ink-
 const linkCls = `${itemCls} no-underline`;
 // Task 7: Direktknoepfe vor dem "..."-Menue (PDF/Zahlung) — kompakter als itemCls, fuer den
 // engen Platz in einer Tabellenzeile.
-const directBtnCls = "rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper";
+const directBtnCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper";
 
 /** Eintraege, die nichts aendern: Sie bleiben auch fuer Konten, die nur lesen duerfen. */
 const READ_ACTIONS: readonly ActionKey[] = ["OPEN", "PDF", "XRECHNUNG"];
@@ -204,7 +204,7 @@ export function RowActionsMenu({
           ⋯
         </summary>
         {menuLoaded && (
-        <div className="absolute right-0 z-20 mt-1 w-64 space-y-0.5 rounded-md border border-rule bg-sheet p-1.5 shadow-lg">
+        <div className="absolute right-0 z-20 mt-1 w-64 space-y-0.5 rounded-md bg-sheet-raised p-1.5 shadow-float ring-1 ring-rule">
           {has("OPEN") && (
             <Link href={openHref} className={linkCls} onClick={closeMenu}>
               Öffnen
@@ -302,12 +302,12 @@ export function RowActionsMenu({
           )}
           {has("CANCEL") && cancelRoute && kind === "INVOICE" && (
             // T7: Rechnungs-Storno nur nach Rueckfrage mit Betraegen, Grund und Versandoption.
-            <CancelInvoiceDialog invoiceId={id} className={`${itemCls} text-stamp hover:bg-stamp/10`}>
+            <CancelInvoiceDialog invoiceId={id} className={`${itemCls} text-stamp hover:bg-stamp-tint/12`}>
               Stornieren
             </CancelInvoiceDialog>
           )}
           {has("CANCEL") && cancelRoute && kind !== "INVOICE" && (
-            <button type="button" onClick={() => cancelDialogRef.current?.open()} disabled={busy === "CANCEL"} className={`${itemCls} text-stamp hover:bg-stamp/10`}>
+            <button type="button" onClick={() => cancelDialogRef.current?.open()} disabled={busy === "CANCEL"} className={`${itemCls} text-stamp hover:bg-stamp-tint/12`}>
               {busy === "CANCEL" ? "…" : "Stornieren"}
             </button>
           )}

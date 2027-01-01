@@ -31,7 +31,7 @@ const rate = (basisPoints: number): string => `${formatTaxRate(basisPoints / 100
 function Header({ children }: { children?: React.ReactNode }) {
   return (
     <header className="space-y-1">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">OSS-Meldung</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">OSS-Meldung</h1>
       {children}
     </header>
   );

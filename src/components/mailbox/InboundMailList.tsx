@@ -57,7 +57,7 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
   }
 
   return (
-    <li className="rounded-md border border-rule bg-sheet p-3 text-sm">
+    <li className="card p-5 text-sm">
       <div className="flex items-start gap-3">
         {tab === "INBOX" ? (
           <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selected} onChange={onToggle} aria-label={`${row.fileName} auswählen`} />
@@ -112,7 +112,7 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
 
       <div className="mt-2 flex flex-wrap gap-2 pl-0 sm:pl-7">
         {(row.status === "INBOX" || (row.status === "DISCARDED" && !row.purged)) && (
-          <a href={`/api/inbound-mail/${row.id}/file`} className="inline-flex min-h-9 items-center rounded-md border border-rule-strong px-3 py-1 text-[13px] text-ink-soft hover:bg-paper">
+          <a href={`/api/inbound-mail/${row.id}/file`} className="inline-flex min-h-9 items-center rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1 text-[0.8125rem] text-ink-soft hover:bg-paper">
             Datei laden
           </a>
         )}
@@ -212,7 +212,7 @@ export function InboundMailList({ rows, tab }: { rows: InboundRowView[]; tab: In
         </div>
       ) : null}
       {rows.length === 0 ? (
-        <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Anlagen in dieser Ansicht.</p>
+        <p className="card px-3 py-6 text-center text-sm text-ink-muted">Keine Anlagen in dieser Ansicht.</p>
       ) : (
         <ul className="space-y-2">
           {rows.map((r) => (

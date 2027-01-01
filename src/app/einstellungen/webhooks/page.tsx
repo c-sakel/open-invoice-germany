@@ -13,7 +13,7 @@ export default async function WebhooksSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="webhooks" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Webhooks</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Webhooks</h1>
       <p className="max-w-2xl text-sm text-ink-soft">
         Webhooks liefern Ereignisse (Rechnung festgeschrieben, Zahlung erfasst, Angebot
         angenommen, …) automatisch an eine eigene URL — signiert per HMAC-SHA256, mit

@@ -124,7 +124,7 @@ export function AddressesPanel({ customerId, initialAddresses }: { customerId: s
           const d = drafts[a.id];
           if (!d) return null;
           return (
-            <div key={a.id} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-3">
+            <div key={a.id} className="space-y-2 card p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <select className={input} value={d.type} onChange={(e) => setDraft(a.id, { type: e.target.value as AddressRow["type"] })}>
                   {Object.entries(TYPE_LABEL).map(([v, l]) => (
@@ -144,7 +144,7 @@ export function AddressesPanel({ customerId, initialAddresses }: { customerId: s
                 <input className={input} placeholder="Land (ISO-2)" value={d.countryCode} onChange={(e) => setDraft(a.id, { countryCode: e.target.value.toUpperCase() })} />
               </div>
               <div className="flex items-center gap-3">
-                <button type="button" onClick={() => save(a.id)} disabled={busyId === a.id} className="rounded-md bg-pen px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+                <button type="button" onClick={() => save(a.id)} disabled={busyId === a.id} className="rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
                   Speichern
                 </button>
                 {!a.isDefault && (
@@ -163,7 +163,7 @@ export function AddressesPanel({ customerId, initialAddresses }: { customerId: s
         {addresses.length === 0 && <p className="text-sm text-ink-muted">Noch keine Zusatzadressen.</p>}
       </div>
 
-      <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+      <div className="card p-4">
         <h3 className="mb-2 text-sm font-semibold text-ink">Neue Adresse</h3>
         <div className="grid gap-2 sm:grid-cols-2">
           <select className={input} value={newFields.type} onChange={(e) => setNewFields((f) => ({ ...f, type: e.target.value as AddressRow["type"] }))}>
@@ -187,7 +187,7 @@ export function AddressesPanel({ customerId, initialAddresses }: { customerId: s
           type="button"
           onClick={create}
           disabled={creating || !newFields.addressLine1.trim() || !newFields.postalCode.trim() || !newFields.city.trim()}
-          className="mt-3 rounded-md bg-pen px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+          className="mt-3 rounded-md bg-pen-fill px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
         >
           {creating ? "…" : "Adresse anlegen"}
         </button>

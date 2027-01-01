@@ -108,7 +108,7 @@ export function TemplateManager({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+      <div className="overflow-x-auto card">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>

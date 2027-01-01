@@ -95,7 +95,7 @@ export function CsvImportForm({ resource, noun, listHref }: { resource: "contact
         <button
           type="submit"
           disabled={!file || busy}
-          className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
+          className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
         >
           Vorschau prüfen
         </button>
@@ -175,7 +175,7 @@ export function CsvImportForm({ resource, noun, listHref }: { resource: "contact
               type="button"
               disabled={busy}
               onClick={() => void send("commit")}
-              className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-50"
+              className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-50"
             >
               {preview.validRows} {noun} importieren
             </button>

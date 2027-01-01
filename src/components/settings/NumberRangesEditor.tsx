@@ -68,7 +68,7 @@ export function NumberRangesEditor({ initialRanges }: { initialRanges: NumberRan
   }
 
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+    <div className="overflow-x-auto card">
       <table className="w-full text-sm">
         <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
           <tr>
@@ -142,7 +142,7 @@ export function NumberRangesEditor({ initialRanges }: { initialRanges: NumberRan
                       type="button"
                       onClick={() => save(r.docType)}
                       disabled={busy === r.docType}
-                      className="rounded-md bg-pen px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+                      className="rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
                     >
                       Speichern
                     </button>

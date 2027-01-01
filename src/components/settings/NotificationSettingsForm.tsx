@@ -50,7 +50,7 @@ export function NotificationSettingsForm({ allTypes, mandatoryTypes, initial }: 
   }
 
   return (
-    <div className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+    <div className="space-y-4 card p-5">
       <div className="space-y-2">
         {allTypes.map(([key, label]) => {
           const mandatory = mandatoryTypes.includes(key);
@@ -99,7 +99,7 @@ export function NotificationSettingsForm({ allTypes, mandatoryTypes, initial }: 
         <p className="pl-6 text-xs text-ink-muted">Empfänger ist die E-Mail-Adresse der Firma (sonst die Absenderadresse). Höchstens eine Mail pro Stunde.</p>
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" onClick={() => void save()} disabled={busy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="button" onClick={() => void save()} disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
           {busy ? "Speichert…" : "Speichern"}
         </button>
         {saved && <span className="text-xs text-ledger">Gespeichert.</span>}

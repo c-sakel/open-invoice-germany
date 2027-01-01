@@ -74,9 +74,9 @@ export function PluginSettingsForm({ initial, fields, sinceLabel, sinceHelp }: {
 
   return (
     <div className="space-y-6">
-      <section aria-label="Status" className="max-w-3xl space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <section aria-label="Status" className="max-w-3xl space-y-2 card p-5 text-sm">
         <h2 className="font-semibold text-ink">Status</h2>
-        <p role="status" className={`rounded-md border p-3 font-medium ${view.enabled ? "border-ledger/30 bg-ledger/10 text-ledger" : "border-rule bg-paper text-ink-soft"}`}>
+        <p role="status" className={`rounded-md border p-3 font-medium ${view.enabled ? "border-ledger-tint/30 bg-ledger-tint/12 text-ledger" : "border-rule bg-paper text-ink-soft"}`}>
           {`${noun} ist ${view.enabled ? "eingeschaltet" : "ausgeschaltet"}.`}
         </p>
         <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr]">
@@ -100,7 +100,7 @@ export function PluginSettingsForm({ initial, fields, sinceLabel, sinceHelp }: {
         </p>
       ) : null}
 
-      <form onSubmit={submit} className="max-w-3xl space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <form onSubmit={submit} className="max-w-3xl space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Zugangsdaten</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map((f) => {
@@ -145,7 +145,7 @@ export function PluginSettingsForm({ initial, fields, sinceLabel, sinceHelp }: {
         </Button>
       </form>
 
-      <section className="max-w-3xl space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="max-w-3xl space-y-3 card p-5">
         <h2 className="font-semibold text-ink">{view.usesApiToken ? "Testen, einschalten, abrufen" : source ? "Verbinden, einschalten, abrufen" : "Einschalten, weiterleiten"}</h2>
         <p className="text-xs text-ink-muted">{view.usesApiToken ? "Ändern sich die Zugangsdaten, muss die Verbindung neu getestet werden. „Trennen“ löscht auch das gespeicherte Token." : source ? "Ändern sich die Zugangsdaten, muss das Konto neu verbunden werden." : "Ändert sich die Adresse, muss die Weiterleitung neu eingeschaltet werden."}</p>
         <div className="flex flex-wrap gap-2">

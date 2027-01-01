@@ -94,7 +94,7 @@ export function PartialCreditForm({
 
   if (done) {
     return (
-      <div className="space-y-3 rounded-lg border border-ledger/30 bg-ledger/10 p-5 text-sm text-ledger">
+      <div className="space-y-3 rounded-lg bg-ledger-tint/12 p-5 text-sm text-ledger">
         <p className="font-semibold">Teilgutschrift {done.number} erstellt.</p>
         {done.offsetCents > 0 && <p>{formatCents(done.offsetCents, currency)} wurden mit dem offenen Rest der Rechnung verrechnet.</p>}
         {done.refundDueCents > 0 && <p>Erstattung fällig: {formatCents(done.refundDueCents, currency)} (bereits bezahlter Anteil).</p>}
@@ -107,11 +107,11 @@ export function PartialCreditForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      {error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
       <p className="text-sm text-ink-muted">
         Gib die zu erstattenden Positionen/Beträge an (positiv). Entferne oder kürze, was nicht gutgeschrieben werden soll. Die Original-Rechnung bleibt erhalten.
       </p>
-      <div className="rounded-md border border-rule bg-paper p-3 text-sm text-ink-soft">
+      <div className="card p-5 text-sm text-ink-soft">
         Noch gutschreibbar: <strong>{formatCents(remainingCents, currency)}</strong> (brutto). Die Gutschrift mindert zuerst den offenen Rest
         ({formatCents(Math.max(openCents, 0), currency)}); ein darüber hinausgehender Betrag ist zu erstatten.
       </div>
@@ -124,7 +124,7 @@ export function PartialCreditForm({
           </button>
         </div>
         {lines.map((line, i) => (
-          <div key={i} className="grid grid-cols-12 gap-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-3">
+          <div key={i} className="grid grid-cols-12 gap-2 card p-3">
             <input className={`${input} col-span-12 sm:col-span-5`} placeholder="Beschreibung" value={line.description} onChange={(e) => patchLine(i, { description: e.target.value })} required />
             <input className={`${input} col-span-4 sm:col-span-2`} placeholder="Menge" value={line.quantity} onChange={(e) => patchLine(i, withQuantity(line, e.target.value, items.find((o) => o.id === line.sourceLineId)))} />
             <div className="col-span-3 sm:col-span-1">
@@ -184,7 +184,7 @@ export function PartialCreditForm({
           {totals && ` (netto ${formatCents(totals.netCents, currency)})`}
           {hasAdjustments && " · Rabatt und Aufschlag des Belegs sind anteilig eingerechnet"}
         </span>
-        <button type="submit" disabled={busy} className="rounded-md bg-stamp px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-stamp disabled:opacity-60">
+        <button type="submit" disabled={busy} className="rounded-md bg-stamp-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:brightness-110 disabled:opacity-60">
           {busy ? "…" : "Teilgutschrift erstellen"}
         </button>
       </div>

@@ -13,7 +13,7 @@ export function VatReturnTable({ report }: { report: VatReturnReport }) {
   const showHeadingAt = headings.map((h, i) => h !== null && h !== (headings.slice(0, i).reverse().find((x) => x !== null) ?? null));
   return (
     <div className="space-y-6">
-      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm border border-rule">
+      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 card px-4 py-3 text-sm">
         <dt>Zeitraum</dt>
         <dd className="text-right tabular-nums">{`${dayLabel(report.from)} bis ${dayLabel(report.to)}`}</dd>
         <dt>Fälligkeit</dt>
@@ -40,7 +40,7 @@ export function VatReturnTable({ report }: { report: VatReturnReport }) {
       </dl>
 
       {report.lines.length > 0 ? (
-        <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
+        <div className="overflow-x-auto card">
           <table className="w-full min-w-[44rem] text-left text-sm">
             <caption className="sr-only">{`Umsatzsteuer-Voranmeldung ${report.year} ${report.period}`}</caption>
             <thead className="border-b border-rule text-xs text-ink-muted">
@@ -86,7 +86,7 @@ export function VatReturnTable({ report }: { report: VatReturnReport }) {
           <h2 id="vat-kz" className="mb-2 text-base font-semibold">
             Summen je Kennzahl
           </h2>
-          <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
+          <div className="overflow-x-auto card">
             <table className="w-full min-w-[28rem] text-left text-sm">
               <caption className="sr-only">Summen je Kennzahl</caption>
               <thead className="border-b border-rule text-xs text-ink-muted">

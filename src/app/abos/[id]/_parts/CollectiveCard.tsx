@@ -11,7 +11,7 @@ function partnerNote(p: CollectivePartner): string {
 /** Karte "Sammelrechnung" in der Abo-Ansicht: Blockueberschrift und Einordnung der Partner-Abos desselben Stichtags. */
 export function CollectiveCard({ heading, partners }: { heading: string | null; partners: CollectivePartner[] }) {
   return (
-    <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+    <div className="card p-5 text-sm">
       <h2 className="mb-2 font-semibold text-ink">Sammelrechnung</h2>
       <p className="text-ink-soft">
         Blocküberschrift auf der Rechnung: <span className="font-medium text-ink">{heading ?? "—"}</span>

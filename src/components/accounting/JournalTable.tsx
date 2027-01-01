@@ -22,7 +22,7 @@ interface Props {
 export function JournalTable({ entries, accountNames, paymentInvoiceIds, incomeIds, reversibleIds }: Props) {
   if (entries.length === 0) return <EmptyState text="Keine Buchungen für diesen Filter." />;
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet border border-rule">
+    <div className="card">
       <div className="hidden grid-cols-[6rem_6.5rem_1fr_10rem_8rem] gap-3 border-b border-rule px-4 py-2 text-xs font-medium text-ink-muted sm:grid" aria-hidden="true">
         <span>Nr.</span>
         <span>Buchungsdatum</span>
@@ -99,7 +99,7 @@ export function PartialYearWarnings({ years }: { years: readonly number[] }) {
   return (
     <>
       {years.map((y) => (
-        <div key={y} role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">
+        <div key={y} role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">
           Das Jahr {y} ist unvollständig: Die Buchführung begann im Lauf des Jahres oder die Vollständigkeit ist nicht bestätigt. Summen können abweichen.
         </div>
       ))}

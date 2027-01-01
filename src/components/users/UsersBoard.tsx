@@ -26,7 +26,7 @@ import { RightsFields, type Rights } from "./RightsFields";
 const NEW_RIGHTS: Rights = { role: "STEUERBUERO", accessUntil: "", totpRequired: false };
 const dateTime = (iso: string): string => new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(new Date(iso));
 
-const CHIP = { plain: "bg-well text-ink-soft", good: "bg-ledger/10 text-ledger", warn: "bg-seal/10 text-seal", bad: "bg-stamp/10 text-stamp" } as const;
+const CHIP = { plain: "bg-well text-ink-soft", good: "bg-ledger-tint/12 text-ledger", warn: "bg-seal-tint/12 text-seal", bad: "bg-stamp-tint/12 text-stamp" } as const;
 
 function Chip({ tone, children }: { tone: keyof typeof CHIP; children: string }) {
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CHIP[tone]}`}>{children}</span>;
@@ -189,7 +189,7 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
               </div>
               {editing?.id === u.id && (
                 <form
-                  className="space-y-4 rounded-md border border-rule p-3"
+                  className="space-y-4 rounded-[var(--radius-control)] bg-well/60 p-4"
                   onSubmit={(e) => {
                     e.preventDefault();
                     run(

@@ -23,7 +23,7 @@ export function BatchPreview({ plan }: { plan: JournalBatchPlan }) {
         {plan.newDebtors + plan.newCreditors > 0 && ` Neue Personenkonten: ${plan.newDebtors} Debitoren, ${plan.newCreditors} Kreditoren.`}
       </p>
       {errors.length > 0 && (
-        <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-stamp">
+        <div className="rounded-md bg-stamp-tint/12 p-3 text-stamp">
           <p className="font-medium">Übergabe noch nicht möglich:</p>
           <ul className="mt-1 list-disc pl-5">
             {errors.map((c) => (
@@ -33,7 +33,7 @@ export function BatchPreview({ plan }: { plan: JournalBatchPlan }) {
         </div>
       )}
       {hints.length > 0 && (
-        <div className="rounded-md border border-pen/30 bg-pen/10 p-3">
+        <div className="rounded-md bg-pen/10 p-3">
           <p className="font-medium">Hinweise</p>
           <ul className="mt-1 list-disc pl-5">
             {hints.map((c) => (

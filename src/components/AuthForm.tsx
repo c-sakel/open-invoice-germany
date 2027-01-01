@@ -66,19 +66,19 @@ export function AuthForm({
           <img src="/api/branding/appLogo" alt={appName} className="h-9 w-auto" />
         ) : (
           <>
-            <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-md bg-pen text-base font-bold text-on-accent">{appShortName}</span>
+            <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-md bg-pen-fill text-base font-bold text-on-accent">{appShortName}</span>
             <span className="text-lg">{appName}</span>
           </>
         )}
       </div>
       <div className="mb-6 text-center">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{isSetup ? "Konto einrichten" : "Anmelden"}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{isSetup ? "Konto einrichten" : "Anmelden"}</h1>
         <p className="mt-1 text-sm text-ink-muted">
           {isSetup ? "Lege dein Konto an. Als Inhaber darfst du alles und kannst später weitere Personen einladen." : `Melde dich an deiner ${appName}-Instanz an.`}
         </p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
-        {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      <form onSubmit={submit} className="space-y-4 card p-6">
+        {error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">E-Mail</span>
           <input className={input} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -99,7 +99,7 @@ export function AuthForm({
         <button
           type="submit"
           disabled={busy}
-          className="w-full rounded-md bg-pen px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+          className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
         >
           {busy ? "…" : isSetup ? "Konto erstellen" : "Anmelden"}
         </button>

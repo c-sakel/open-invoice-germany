@@ -207,7 +207,7 @@ export function RecipientBlock({
   const takeOverBasePath = TAKE_OVER_BASE_PATH[mode];
 
   return (
-    <div className="@container rounded-[var(--radius-card)] border border-rule bg-sheet px-4 pb-1 pt-4">
+    <div className="@container card px-4 pb-1 pt-4">
       <div className="grid grid-cols-1 gap-4 pb-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="min-w-0 space-y-3">
           <EditorField label="Kunde" required>

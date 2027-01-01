@@ -137,7 +137,7 @@ export function FloatingPanel({
         maxHeight: pos?.maxHeight,
         visibility: pos ? "visible" : "hidden",
       }}
-      className={`z-50 overflow-y-auto ${className ?? ""}`}
+      className={`z-50 overflow-y-auto pop-in ${className ?? ""}`}
     >
       {children}
     </div>,

@@ -42,7 +42,7 @@ export function LineExtras({ line, mode, dispatch }: { line: DraftLine; mode: Ed
 
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="group/extras text-sm">
-      <summary className="inline-flex min-h-8 max-w-full cursor-pointer select-none list-none items-center gap-1.5 text-[13px] text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-8 max-w-full cursor-pointer select-none list-none items-center gap-1.5 text-[0.8125rem] text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
         <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 transition-transform group-open/extras:rotate-180">
           <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -61,12 +61,12 @@ export function LineExtras({ line, mode, dispatch }: { line: DraftLine; mode: Ed
           />
         )}
         <div className="grid grid-cols-2 gap-2">
-          <label className="min-w-0 text-[11px] text-ink-muted">
+          <label className="min-w-0 text-[0.6875rem] text-ink-muted">
             Artikelnummer
             <input className={`${inputDenseCls} mt-0.5 w-full min-w-0`} value={line.articleNumber} onChange={(e) => patch({ articleNumber: e.target.value })} />
           </label>
           {mode !== "DELIVERY_NOTE" && (
-            <div className="min-w-0 text-[11px] text-ink-muted">
+            <div className="min-w-0 text-[0.6875rem] text-ink-muted">
               Rabatt
               <div className="mt-0.5">
                 <LineDiscountField line={line} dispatch={dispatch} />
@@ -75,7 +75,7 @@ export function LineExtras({ line, mode, dispatch }: { line: DraftLine; mode: Ed
           )}
         </div>
         {mode === "INVOICE" && (line.servicePeriodStart || line.servicePeriodEnd) && (
-          <div className="flex flex-wrap items-center gap-1 text-[11px] text-ink-muted">
+          <div className="flex flex-wrap items-center gap-1 text-[0.6875rem] text-ink-muted">
             Leistungszeitraum
             <input type="date" aria-label="Leistungszeitraum von" className={inputDenseCls} value={line.servicePeriodStart ?? ""} onChange={(e) => patch({ servicePeriodStart: e.target.value })} />
             bis

@@ -20,12 +20,12 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 
 export const STATUS_CLS: Record<string, string> = {
-  DONE: "bg-ledger/10 text-ledger",
+  DONE: "bg-ledger-tint/12 text-ledger",
   QUEUED: "bg-pen-wash text-pen",
   DRAFT: "bg-pen-wash text-pen",
-  HOLD: "bg-seal/10 text-seal",
-  FAILED: "bg-stamp/10 text-stamp",
-  UNKNOWN: "bg-stamp/10 text-stamp",
+  HOLD: "bg-seal-tint/12 text-seal",
+  FAILED: "bg-stamp-tint/12 text-stamp",
+  UNKNOWN: "bg-stamp-tint/12 text-stamp",
   CANCELLED: "bg-well text-ink-soft",
   DRY_RUN: "bg-well text-ink-soft",
 };
@@ -39,9 +39,9 @@ export const EFFECTIVE_BANNER: Record<PostalSettingsDto["effective"], { text: st
   DRY_RUN: { text: "Trockenlauf — es wird nichts versendet.", cls: "border-pen/30 bg-pen-wash text-pen" },
   TEST: {
     text: "Testmodus des Briefdienstes — Aufträge landen in der Postbox des Briefdienstes und können dort manuell versendet werden.",
-    cls: "border-seal/30 bg-seal/10 text-seal",
+    cls: "border-seal-tint/30 bg-seal-tint/12 text-seal",
   },
-  LIVE: { text: "LIVE — Briefe werden kostenpflichtig gedruckt und versendet.", cls: "border-stamp/30 bg-stamp/10 text-stamp" },
+  LIVE: { text: "LIVE — Briefe werden kostenpflichtig gedruckt und versendet.", cls: "border-stamp-tint/30 bg-stamp-tint/12 text-stamp" },
 };
 
 /** Restzeit des Stornofensters als "12 Min." (aufgerundet). */

@@ -38,7 +38,7 @@ function GroupRow({ r, through }: { r: PlanCompareRow; through: number }) {
           <span className="sr-only">Abweichung </span>{signed(diff)}
         </span>
       </summary>
-      <table className="mb-3 w-full text-[13px]">
+      <table className="mb-3 w-full text-[0.8125rem]">
         <caption className="sr-only">{r.label} je Monat</caption>
         <thead>
           <tr className="text-ink-muted">

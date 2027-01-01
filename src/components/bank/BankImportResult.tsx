@@ -51,7 +51,7 @@ function SampleList({ items }: { items: NonNullable<BankImportResultView["sample
 export function BankImportResult({ result, origin = "UPLOAD" }: { result: BankImportResultView; origin?: "UPLOAD" | "FINTS" }) {
   const imported = result.status === "imported";
   return (
-    <section aria-label="Importergebnis" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Importergebnis" className="space-y-3 card p-5 text-sm">
       <p className="font-medium text-ink">
         {imported ? "Importiert" : "Vorschau"} · {importFormatLabel(result.format, result.schemaVersion)} · Konto {result.accountIban}
         {origin === "FINTS" ? " · Herkunft: Kontoabruf" : ""}
@@ -73,14 +73,14 @@ export function BankImportResult({ result, origin = "UPLOAD" }: { result: BankIm
         )}
       </ul>
       {result.supplement && (
-        <p className="rounded-md border border-rule bg-surface px-3 py-2 text-ink-soft" aria-label="Nachlese">
+        <p className="rounded-md bg-well px-3 py-2 text-ink-soft" aria-label="Nachlese">
           Nachlese: <span className="font-medium text-ink">{result.supplement.debits}</span> Belastungen (Ausgänge),{" "}
           <span className="font-medium text-ink">{result.supplement.credits}</span> Gutschriften (Eingänge)
           {result.supplement.ownReturns > 0 ? <>, davon <span className="font-medium text-ink">{result.supplement.ownReturns}</span> Rückgaben eigener Zahlungen</> : null} werden ergänzt. Bereits vorhandene Umsätze bleiben unverändert.
         </p>
       )}
       {result.duplicateOf && (
-        <p className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">
+        <p className="rounded-md bg-seal-tint/12 px-3 py-2 text-seal">
           Diese Datei wurde bereits importiert{result.duplicateOf.importedAt ? ` (${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(new Date(result.duplicateOf.importedAt))})` : ""}.
           {result.duplicateOf.supplementPossible ? " Sie wurde ohne Belastungen importiert; die Option „Nachlese“ trägt sie nach." : ""}
         </p>
@@ -88,7 +88,7 @@ export function BankImportResult({ result, origin = "UPLOAD" }: { result: BankIm
       {result.warnings.length > 0 && (
         <ul className="space-y-1" aria-label="Warnungen">
           {result.warnings.map((w) => (
-            <li key={w} className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">
+            <li key={w} className="rounded-md bg-seal-tint/12 px-3 py-2 text-seal">
               {IMPORT_WARNING_LABELS[w] ?? w}
             </li>
           ))}

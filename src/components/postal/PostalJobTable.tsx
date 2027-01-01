@@ -20,7 +20,7 @@ export function PostalJobTable({ rows }: { rows: PostalProtocolRow[] }) {
   const now = new Date();
   if (rows.length === 0) return <p className="text-sm text-ink-muted">Noch keine Postaufträge.</p>;
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+    <div className="overflow-x-auto card">
       <table className="w-full text-sm">
         <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
           <tr>

@@ -71,7 +71,7 @@ export function VatCheckPanel({
           type="button"
           onClick={run}
           disabled={pending}
-          className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+          className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
         >
           {pending ? "Prüfe …" : "USt-IdNr. prüfen"}
         </button>

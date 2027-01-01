@@ -50,7 +50,7 @@ export function IncomingHandoverForm({ defaultFrom, defaultTo }: Props) {
   }
 
   return (
-    <details className="rounded-md border border-rule bg-paper p-4 text-sm">
+    <details className="card p-5 text-sm">
       <summary className="cursor-pointer font-medium text-ink">Übergabe an die Buchhaltung</summary>
       <form
         className="mt-3 space-y-3"

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource-variable/figtree";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
 import { getViewer } from "@/lib/auth/server";

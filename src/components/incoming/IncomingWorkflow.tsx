@@ -108,7 +108,7 @@ export function IncomingWorkflow({ id, workflow, allowedActions: allowed, today,
   ];
 
   return (
-    <section aria-label="Bearbeitung" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Bearbeitung" className="space-y-3 card p-5 text-sm">
       <h2 className="text-base font-medium text-ink">Bearbeitung</h2>
       <p className="text-ink">
         Status: <span className="font-medium">{statusLabel(workflow.status)}</span>
@@ -151,7 +151,7 @@ export function IncomingWorkflow({ id, workflow, allowedActions: allowed, today,
             key={a}
             ref={a === "REJECT" ? rejectRef : revertRef}
             aria-label={ACTION_LABELS[a]}
-            className="w-full max-w-md rounded-md border border-rule bg-sheet p-4 text-sm backdrop:bg-black/30"
+            className="w-full max-w-md card p-5 text-sm backdrop:bg-black/30"
           >
             <form
               method="dialog"
@@ -182,7 +182,7 @@ export function IncomingWorkflow({ id, workflow, allowedActions: allowed, today,
         <dialog
           ref={paidRef}
           aria-label={ACTION_LABELS.MARK_PAID}
-          className="w-full max-w-md rounded-md border border-rule bg-sheet p-4 text-sm backdrop:bg-black/30"
+          className="w-full max-w-md card p-5 text-sm backdrop:bg-black/30"
         >
           <form
             method="dialog"

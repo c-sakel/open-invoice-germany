@@ -91,7 +91,7 @@ function Group({ g, side }: { g: OpenGroup; side: OpenSide }) {
 /** Alle Posten als eine schlichte Tabelle: auch mit tausenden Zeilen druckbar, der Kopf wiederholt sich auf jeder Seite. */
 function PrintTable({ groups, side }: { groups: readonly OpenGroup[]; side: OpenSide }) {
   return (
-    <table className="w-full text-[13px]">
+    <table className="w-full text-[0.8125rem]">
       <caption className="sr-only">Offene Posten je {side === "RECEIVABLE" ? "Kunde" : "Lieferant"}</caption>
       <thead>
         <tr className="border-b border-rule-strong text-left text-ink-muted">
@@ -190,7 +190,7 @@ export default async function OffenePostenPage({ searchParams }: { searchParams:
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-rule pt-3 text-sm sm:grid-cols-5">
             {AGE_BUCKETS.map((b) => (
               <div key={b} className={b === "NOT_DUE" ? "col-span-2 sm:col-span-1" : undefined}>
-                <dt className="text-[13px] text-ink-muted">{AGE_LABEL[b]}</dt>
+                <dt className="text-[0.8125rem] text-ink-muted">{AGE_LABEL[b]}</dt>
                 <dd className={`tabular font-medium ${b === "D90_PLUS" && t.buckets[b] > 0 ? "text-stamp" : "text-ink"}`}>{formatCents(t.buckets[b], t.currency)}</dd>
               </div>
             ))}

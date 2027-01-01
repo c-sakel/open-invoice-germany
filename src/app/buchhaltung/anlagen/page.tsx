@@ -25,7 +25,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Anlagen</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Anlagen</h1>
         <Link href="/buchhaltung/anlagen/afa" className={buttonClass("secondary")}>
           AfA-Lauf
         </Link>

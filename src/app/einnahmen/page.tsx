@@ -87,7 +87,7 @@ export default async function EinnahmenPage({ searchParams }: { searchParams: Pr
       <IncomeDropzone />
       {next.id !== null ? (
         <IfAllowed>
-          <Link href={`/einnahmen/${next.id}`} className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm font-medium text-pen hover:border-pen sm:inline-flex">
+          <Link href={`/einnahmen/${next.id}`} className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-card)] bg-pen-wash px-4 py-2 text-sm font-medium text-pen hover:border-pen sm:inline-flex">
             {checkAllLabel(next.remaining)} <span aria-hidden="true">→</span>
           </Link>
         </IfAllowed>
@@ -103,7 +103,7 @@ export default async function EinnahmenPage({ searchParams }: { searchParams: Pr
       <StatusTabs basePath="/einnahmen" searchParams={params} tabs={INCOME_LIST_FILTERS.map((value) => ({ value, label: TAB_LABEL[value], count: counts[value] ?? null }))} active={query.status} />
       <ListSearch basePath="/einnahmen" q={query.q} placeholder="Nummer, Name oder Betrag" keep={{ ...params, q: undefined }} />
       {fields.length > 0 ? <FilterBar basePath="/einnahmen" fields={fields} values={params} /> : null}
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           caption="Einnahmen"
           rows={list.rows}

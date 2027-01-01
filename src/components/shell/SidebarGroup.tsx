@@ -34,7 +34,7 @@ function SubLink({ item, active, unreadCount, onNavigate }: { item: NavItem; act
       href={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-9 items-center gap-2 rounded-md py-1 pl-3 pr-2 text-sm lg:min-h-8 ${FOCUS} ${active ? "font-semibold text-pen" : "text-ink-soft hover:bg-well hover:text-ink"}`}
+      className={`flex min-h-9 items-center gap-2 rounded-md py-1 pl-3 pr-2 text-[0.9375rem] transition-colors duration-150 lg:min-h-9 ${FOCUS} ${active ? "font-semibold text-pen" : "text-ink-muted hover:bg-well hover:text-ink"}`}
     >
       <span className="truncate">{item.label}</span>
       {item.badge && <NavBadge badge={item.badge} collapsed={false} unreadCount={unreadCount} />}
@@ -61,14 +61,16 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
         title={collapsed ? group.label : undefined}
         aria-label={collapsed ? group.label : undefined}
         aria-current={mainActive ? "page" : undefined}
-        className={`relative flex min-h-11 items-center gap-2.5 rounded-md px-2.5 text-[15px] lg:min-h-10 ${FOCUS} ${
-          isActiveGroup ? "bg-pen-wash font-semibold text-pen" : "text-ink-soft hover:bg-well hover:text-ink"
+        className={`relative flex min-h-11 items-center gap-3 rounded-md px-3 text-base font-medium transition-colors duration-150 ${FOCUS} ${
+          isActiveGroup ? "font-semibold text-pen" : "text-ink-soft hover:bg-well hover:text-ink"
         }`}
       >
-        <NavIcon name={group.icon} className="h-[18px] w-[18px] shrink-0" />
-        {!collapsed && <span className="truncate">{group.label}</span>}
+        {/* Weisse Markierung; gleitet beim Bereichswechsel (use-sliding-mark). */}
+        {isActiveGroup && <span data-nav-mark aria-hidden="true" className="absolute inset-0 rounded-md bg-sheet shadow-card" />}
+        <NavIcon name={group.icon} className="relative h-5 w-5 shrink-0" />
+        {!collapsed && <span className="relative truncate">{group.label}</span>}
         {badges.length > 0 && (
-          <span className="ml-auto flex items-center gap-1">
+          <span className="relative ml-auto flex items-center gap-1">
             {badges.map((b) => (
               <NavBadge key={b} badge={b} collapsed={collapsed} unreadCount={unreadCount} />
             ))}
@@ -76,14 +78,14 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
         )}
       </Link>
       {open && subItems.length > 0 && (
-        <div role="group" aria-label={group.label} className="my-1 ml-[18px] space-y-0.5 border-l border-rule pl-2">
+        <div role="group" aria-label={group.label} className="my-1 ml-7 space-y-0.5 pl-1">
           {subItems.map((item) => (
             <SubLink key={item.href} item={item} active={itemMatches(item, pathname, search)} unreadCount={unreadCount} onNavigate={onNavigate} />
           ))}
         </div>
       )}
       {showSettings && (
-        <div role="group" aria-label="Einstellungen" className="my-1 ml-[18px] space-y-1 border-l border-rule pl-2">
+        <div role="group" aria-label="Einstellungen" className="my-1 ml-7 space-y-1 pl-1">
           {SETTINGS_GROUPS.map((sg) => {
             const items = sg.keys.flatMap((k) => SETTINGS_ITEMS.filter((i) => i.key === k && canAccess(role, i.href)));
             if (items.length === 0) return null;

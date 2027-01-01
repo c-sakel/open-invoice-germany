@@ -9,7 +9,7 @@ export function TestMailForm() {
   const [state, action] = useActionState<ActionResult, FormData>(sendTestMailAction, { ok: false });
 
   return (
-    <form action={action} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+    <form action={action} className="space-y-2 card p-5">
       <h2 className="font-semibold text-ink">Testmail</h2>
       <p className="text-sm text-ink-soft">Sendet eine Testnachricht mit den aktuell gespeicherten Einstellungen.</p>
       <ErrorBanner message={state.error} />

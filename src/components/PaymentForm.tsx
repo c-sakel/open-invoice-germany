@@ -127,7 +127,7 @@ export function PaymentForm({
             <button
               type="button"
               onClick={() => setAmount((openCents / 100).toFixed(2))}
-              className="rounded-md border border-rule-strong bg-sheet px-2 py-2 text-xs font-medium text-ink-soft hover:bg-paper"
+              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-2 text-xs font-medium text-ink-soft hover:bg-paper"
               title="Restbetrag übernehmen"
             >
               Rest
@@ -166,14 +166,14 @@ export function PaymentForm({
             placeholder="z. B. per Scheck"
           />
         </label>
-        <button type="submit" disabled={busy} className="rounded-md bg-ledger px-3 py-2 text-sm font-medium text-on-accent hover:bg-ledger disabled:opacity-60">
+        <button type="submit" disabled={busy} className="rounded-md bg-ledger-fill px-3 py-2 text-sm font-medium text-on-accent hover:brightness-110 disabled:opacity-60">
           {busy ? "…" : "Buchen"}
         </button>
         {error && <span className="text-xs text-stamp">{error}</span>}
       </div>
 
       {suggestion && (
-        <label className="flex items-start gap-2 rounded-md border border-ledger/30 bg-ledger/10 p-2 text-xs text-ledger">
+        <label className="flex items-start gap-2 rounded-md bg-ledger-tint/12 p-2 text-xs text-ledger">
           <input type="checkbox" className="mt-0.5 h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" checked={applySkonto} onChange={(e) => setApplySkonto(e.target.checked)} />
           <span>
             {(suggestion.permille / 10).toString().replace(".", ",")} % Skonto möglich (Frist {new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(new Date(suggestion.dueDate))}). Rest{" "}

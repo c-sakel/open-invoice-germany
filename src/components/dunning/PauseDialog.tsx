@@ -49,11 +49,11 @@ export function PauseDialog({ invoiceId, triggerClassName }: { invoiceId: string
       <button
         type="button"
         onClick={() => dialogRef.current?.showModal()}
-        className={triggerClassName ?? "rounded-md border border-rule-strong bg-sheet px-2.5 py-1 text-xs font-medium text-ink-soft hover:bg-paper"}
+        className={triggerClassName ?? "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2.5 py-1 text-xs font-medium text-ink-soft hover:bg-paper"}
       >
         Pausieren
       </button>
-      <dialog ref={dialogRef} className="w-full max-w-sm rounded-lg border border-rule p-5 backdrop:bg-ink/40">
+      <dialog ref={dialogRef} className="w-full max-w-sm p-5">
         <h2 className="mb-3 text-sm font-semibold text-ink">Mahnprozess pausieren</h2>
         <div className="space-y-3">
           <label className="flex flex-col gap-1 text-sm">
@@ -64,9 +64,9 @@ export function PauseDialog({ invoiceId, triggerClassName }: { invoiceId: string
             <span className="font-medium text-ink-soft">Notiz</span>
             <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} className="rounded-md border border-rule-strong px-3 py-2 text-sm" placeholder="z. B. Ratenzahlung vereinbart" />
           </label>
-          {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">{error}</div>}
+          {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{error}</div>}
           <div className="flex items-center gap-3 pt-1">
-            <button type="button" onClick={submit} disabled={busy} className="rounded-md bg-pen px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+            <button type="button" onClick={submit} disabled={busy} className="rounded-md bg-pen-fill px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
               {busy ? "…" : "Pausieren"}
             </button>
             <button type="button" onClick={() => dialogRef.current?.close()} className="text-sm text-ink-muted hover:text-ink">

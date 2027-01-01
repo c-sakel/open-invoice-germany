@@ -70,7 +70,7 @@ export function SaveTemplateDialog({
       >
         Als Vorlage speichern
       </button>
-      <dialog ref={dialogRef} aria-labelledby={titleId} className="w-full max-w-sm rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+      <dialog ref={dialogRef} aria-labelledby={titleId} className="w-full max-w-sm p-0">
         <div className="space-y-3 p-5">
           <h2 id={titleId} className="text-sm font-semibold text-ink">
             Als Vorlage speichern
@@ -79,7 +79,7 @@ export function SaveTemplateDialog({
             <>
               <p className="text-sm text-ledger">Vorlage „{name.trim()}“ gespeichert.</p>
               <div className="flex justify-end">
-                <button type="button" onClick={close} className="rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong">
+                <button type="button" onClick={close} className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
                   Schließen
                 </button>
               </div>
@@ -113,7 +113,7 @@ export function SaveTemplateDialog({
                   type="button"
                   onClick={() => void submit()}
                   disabled={busy}
-                  className="rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {busy ? "Speichert…" : "Speichern"}
                 </button>

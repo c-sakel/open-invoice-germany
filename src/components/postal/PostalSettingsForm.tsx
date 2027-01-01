@@ -99,7 +99,7 @@ export function PostalSettingsForm({ initial }: { initial: PostalSettingsDto }) 
       <ErrorBanner message={error ?? undefined} />
       {done && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Zugang zum Briefdienst</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
@@ -139,7 +139,7 @@ export function PostalSettingsForm({ initial }: { initial: PostalSettingsDto }) 
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Postversand</h2>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="mt-1 h-4 w-4" />
@@ -162,7 +162,7 @@ export function PostalSettingsForm({ initial }: { initial: PostalSettingsDto }) 
         </fieldset>
 
         {needsAck && (
-          <div role="alert" className="space-y-2 rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+          <div role="alert" className="space-y-2 rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
             <p className="font-medium">
               {target === "LIVE"
                 ? "Achtung: Ab jetzt werden Belege an einen Dritten (den Briefdienst) übertragen und Briefe kostenpflichtig gedruckt und versendet."
@@ -195,7 +195,7 @@ export function PostalSettingsForm({ initial }: { initial: PostalSettingsDto }) 
         </label>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Druckoptionen</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
@@ -236,7 +236,7 @@ export function PostalSettingsForm({ initial }: { initial: PostalSettingsDto }) 
       <button
         type="submit"
         disabled={pending || (needsAck && !ack)}
-        className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+        className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
       >
         {pending ? "Speichern…" : "Einstellungen speichern"}
       </button>

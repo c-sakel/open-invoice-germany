@@ -93,18 +93,18 @@ export function LineItemsEditor({
   }
 
   return (
-    <div className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+    <div className="space-y-3 card p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold text-ink">Positionen</h2>
         {!hideTax && (
           <div className="flex items-center gap-2 text-xs text-ink-muted" title="Nur die Anzeige, eingegeben wird immer netto.">
             <span>Preise:</span>
-            <div className="inline-flex overflow-hidden rounded-md border border-rule-strong">
+            <div className="inline-flex gap-0.5 rounded-[0.625rem] bg-well p-0.5">
               <button
                 type="button"
                 aria-pressed={!draft.grossDisplay}
                 onClick={() => dispatch({ type: "set", field: "grossDisplay", value: false })}
-                className={`px-2 py-1 ${!draft.grossDisplay ? "bg-pen text-on-accent" : "bg-sheet text-ink-soft hover:bg-paper"}`}
+                className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${!draft.grossDisplay ? "bg-sheet text-pen shadow-card" : "text-ink-soft hover:text-ink"}`}
               >
                 netto
               </button>
@@ -112,7 +112,7 @@ export function LineItemsEditor({
                 type="button"
                 aria-pressed={draft.grossDisplay}
                 onClick={() => dispatch({ type: "set", field: "grossDisplay", value: true })}
-                className={`border-l border-rule-strong px-2 py-1 ${draft.grossDisplay ? "bg-pen text-on-accent" : "bg-sheet text-ink-soft hover:bg-paper"}`}
+                className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${draft.grossDisplay ? "bg-sheet text-pen shadow-card" : "text-ink-soft hover:text-ink"}`}
               >
                 brutto
               </button>
@@ -176,7 +176,7 @@ export function LineItemsEditor({
       {reorder.indicator && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-40 h-0.5 bg-pen"
+          className="pointer-events-none fixed z-40 h-0.5 bg-pen-fill"
           style={{ top: reorder.indicator.top - 1, left: reorder.indicator.left, width: reorder.indicator.width }}
         />
       )}

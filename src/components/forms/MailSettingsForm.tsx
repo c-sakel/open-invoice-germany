@@ -30,7 +30,7 @@ export function MailSettingsForm({ settings, primaryColor }: { settings?: MailSe
       <ErrorBanner message={state.error} />
       {state.ok && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">SMTP-Server</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Host" name="host" defaultValue={settings?.host} required />
@@ -56,7 +56,7 @@ export function MailSettingsForm({ settings, primaryColor }: { settings?: MailSe
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Absender & Empfänger</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Absendername" name="fromName" defaultValue={settings?.fromName} required />
@@ -68,7 +68,7 @@ export function MailSettingsForm({ settings, primaryColor }: { settings?: MailSe
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">HTML-Version</h2>
         <CheckboxField
           label="HTML-Version mitsenden"

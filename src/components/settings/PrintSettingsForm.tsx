@@ -62,8 +62,8 @@ export function PrintSettingsForm({ initial }: { initial: PrintSettingsInput }) 
   }
 
   return (
-    <div className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
-      {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+    <div className="space-y-4 card p-5">
+      {error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
       {saved && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {FIELDS.map((key) => (
@@ -98,7 +98,7 @@ export function PrintSettingsForm({ initial }: { initial: PrintSettingsInput }) 
         type="button"
         onClick={save}
         disabled={saving}
-        className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+        className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
       >
         {saving ? "Speichern…" : "Einstellungen speichern"}
       </button>

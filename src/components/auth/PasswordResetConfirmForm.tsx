@@ -37,13 +37,13 @@ export function PasswordResetConfirmForm({ token, requiresSecondFactor }: { toke
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Neues Passwort</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Neues Passwort</h1>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
-        {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      <form onSubmit={submit} className="space-y-4 card p-6">
+        {error && <div role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
         {done ? (
           <>
-            <div role="status" className="rounded-md border border-rule-strong p-3 text-sm">
+            <div role="status" className="rounded-md bg-well p-3 text-sm">
               Dein Passwort wurde geändert. Alle bestehenden Sitzungen sind beendet.
             </div>
             <p className="text-center text-sm"><Link href="/login" className="text-pen hover:underline">Zur Anmeldung</Link></p>
@@ -64,7 +64,7 @@ export function PasswordResetConfirmForm({ token, requiresSecondFactor }: { toke
                 <input className={input} type="text" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required />
               </label>
             )}
-            <button type="submit" disabled={busy} className="w-full rounded-md bg-pen px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+            <button type="submit" disabled={busy} className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
               {busy ? "…" : "Passwort festlegen"}
             </button>
           </>

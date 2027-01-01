@@ -119,7 +119,7 @@ export default async function LieferscheinDetail({
             <a
               href={`/api/delivery-notes/${dn.id}/pdf`}
               target="_blank"
-              className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
             >
               PDF
             </a>
@@ -131,7 +131,7 @@ export default async function LieferscheinDetail({
                 auf der Rechnungsseite selbst umgesetzt. */}
             <Link
               href={`/rechnungen/neu?customerId=${dn.customer.id}`}
-              className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
             >
               Neue Rechnung
             </Link>
@@ -176,7 +176,7 @@ export default async function LieferscheinDetail({
       notice={
         <>
           {dn.status === "DRAFT" && (
-            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+            <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
               Entwurf — noch keine Nummer. Erst mit „Lieferschein erstellen&rdquo; wird eine Belegnummer vergeben.
             </div>
           )}

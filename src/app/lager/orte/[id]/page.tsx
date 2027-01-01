@@ -53,7 +53,7 @@ export default async function LagerortPage({ params }: { params: Promise<{ id: s
                   <Link prefetch={false} href={`${productStockPath(c.id)}?ort=${id}`} className="flex min-h-12 items-center justify-between gap-3 py-2 hover:bg-well">
                     <span className="min-w-0 [overflow-wrap:anywhere]">
                       <span className="font-medium text-pen">{c.name}</span>
-                      {c.articleNumber && <span className="ml-2 text-[13px] text-ink-muted">{c.articleNumber}</span>}
+                      {c.articleNumber && <span className="ml-2 text-[0.8125rem] text-ink-muted">{c.articleNumber}</span>}
                     </span>
                     <span className={`tabular shrink-0 font-medium ${c.milli < 0 ? "text-stamp" : ""}`}>
                       {fromMilli(c.milli)} {unitLabel(c.unit)}

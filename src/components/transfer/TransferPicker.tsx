@@ -87,7 +87,7 @@ export function TransferPicker({ rows, today, maxDay, preselected, requestKey }:
           const step = dayOk ? skontoFor(r.skonto, day) : null;
           const overdue = r.dueDay !== null && r.dueDay < today;
           return (
-            <li key={r.id} data-payable={r.id} className="flex flex-col gap-2 rounded-[var(--radius-card)] bg-sheet p-4 text-sm border border-rule">
+            <li key={r.id} data-payable={r.id} className="flex flex-col gap-2 card p-4 text-sm">
               <label className={`flex items-start gap-3 ${free && !needsCheck ? "cursor-pointer" : ""}`}>
                 <input
                   type="checkbox"
@@ -119,7 +119,7 @@ export function TransferPicker({ rows, today, maxDay, preselected, requestKey }:
                   </label>
                 ) : null}
                 {free && r.ibanChanged ? (
-                  <div role="alert" className={`${NOTE} space-y-2 bg-stamp/10 text-ink`}>
+                  <div role="alert" className={`${NOTE} space-y-2 bg-stamp-tint/12 text-ink`}>
                     <p>
                       <span className="font-medium">Neue Bankverbindung.</span> {r.ibanChanged.previousIban ? `Früher: ${r.ibanChanged.previousIban}. ` : ""}Bitte beim Lieferanten nachfragen, unter einer Nummer, die du schon kennst.
                     </p>
@@ -158,7 +158,7 @@ export function TransferPicker({ rows, today, maxDay, preselected, requestKey }:
         })}
       </ul>
 
-      <div className="sticky bottom-[calc(var(--bottom-nav)+0.75rem)] z-10 space-y-2 rounded-[var(--radius-card)] border border-rule-strong bg-sheet p-3 shadow-sm">
+      <div className="sticky bottom-[calc(var(--bottom-nav)+0.75rem)] z-10 space-y-2 card p-3 shadow-sm">
         <ErrorBanner message={error} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-ink-soft" aria-live="polite">

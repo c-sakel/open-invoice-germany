@@ -24,7 +24,7 @@ export function DatevLateBanner({ pendingLate }: { pendingLate: PendingLateDto[]
   const total = pendingLate.reduce((s, p) => s + p.count, 0);
   if (total === 0) return null;
   return (
-    <div role="status" className="rounded-md border border-pen/30 bg-pen/10 p-3 text-sm text-ink">
+    <div role="status" className="rounded-md bg-pen/10 p-3 text-sm text-ink">
       {total} Nachträge in bereits exportierten Monaten ({pendingLate.map((p) => `${monthLabel(p.month)}: ${p.count}`).join(", ")}). Sie lassen sich im Modus „Nachträge“ exportieren.
     </div>
   );
@@ -38,7 +38,7 @@ export function DatevPreview({ preview }: { preview: PreviewDto }) {
         {preview.newDebtors > 0 ? `, ${preview.newDebtors} neue Debitorennummer(n)` : ""}.
       </p>
       {preview.issues.length > 0 && (
-        <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-stamp">
+        <div className="rounded-md bg-stamp-tint/12 p-3 text-stamp">
           <p className="font-medium">Export nicht möglich, folgende Angaben fehlen:</p>
           <ul className="mt-1 list-disc pl-5">
             {preview.issues.map((i) => (
@@ -63,7 +63,7 @@ export function DatevPreview({ preview }: { preview: PreviewDto }) {
         </div>
       )}
       {preview.repeats.length > 0 && (
-        <div className="rounded-md border border-pen/30 bg-pen/10 p-3">
+        <div className="rounded-md bg-pen/10 p-3">
           <p className="font-medium">Wiederholung: für diese Monate gibt es schon einen Export</p>
           <ul className="mt-1 list-disc pl-5">
             {preview.repeats.map((r) => (

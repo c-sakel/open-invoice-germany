@@ -116,7 +116,7 @@ export function IncomingDropzone({ booking = false, scan = false }: Props) {
           allowed ? (
             <>
               <CameraCapture booking={booking} autoOpen={scan} triggerClassName="min-h-11 sm:min-h-10 sm:bg-sheet sm:text-ink sm:ring-1 sm:ring-inset sm:ring-rule-strong sm:hover:bg-well" />
-              <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()} className="min-h-11 sm:min-h-10 sm:bg-pen sm:text-on-accent sm:ring-0 sm:hover:bg-pen-strong/90">
+              <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()} className="min-h-11 sm:min-h-10 sm:bg-pen-fill sm:text-on-accent sm:ring-0 sm:hover:bg-pen-fill-hover">
                 Dateien hochladen
               </Button>
             </>
@@ -124,7 +124,7 @@ export function IncomingDropzone({ booking = false, scan = false }: Props) {
         }
       />
       {allowed ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-[var(--radius-card)] border border-dashed border-rule-strong px-3 py-1.5 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-rule-strong px-4 py-2 text-sm">
           <p className="hidden text-ink-soft sm:block">
             Oder Dateien einfach auf diese Seite ziehen: PDF, E-Rechnung (XML) oder Bild, bis {MAX_UPLOAD_FILES} Dateien, je bis 15 MB
           </p>
@@ -157,7 +157,7 @@ export function IncomingDropzone({ booking = false, scan = false }: Props) {
         {entries.length > 0 && (
           <ul className="space-y-1 text-sm" aria-label="Ergebnis je Datei">
             {entries.map((e, i) => (
-              <li key={`${i}-${e.name}`} className="rounded-md border border-rule bg-paper px-3 py-2">
+              <li key={`${i}-${e.name}`} className="rounded-md bg-well px-3 py-2">
                 <span className="font-medium text-ink break-all">{e.name}</span>
                 <span className="text-ink-soft"> — </span>
                 <OutcomeText entry={e} />

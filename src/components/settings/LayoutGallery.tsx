@@ -146,7 +146,7 @@ export function LayoutGallery({ initial, layouts, designs = [] }: { initial: Bra
   return (
     <div className="space-y-4">
       {error && (
-        <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">
+        <div role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">
           {error}
         </div>
       )}
@@ -186,7 +186,7 @@ export function LayoutGallery({ initial, layouts, designs = [] }: { initial: Bra
                 }`}
               >
                 {isEffective && (
-                  <span className="absolute right-2 top-2 rounded-full bg-pen px-2 py-0.5 text-[10px] font-medium text-on-accent">
+                  <span className="absolute right-2 top-2 rounded-full bg-pen-fill px-2 py-0.5 text-[0.625rem] font-medium text-on-accent">
                     {typeOverride ? `Für ${docLabel}` : "Standard"}
                   </span>
                 )}
@@ -228,32 +228,32 @@ export function LayoutGallery({ initial, layouts, designs = [] }: { initial: Bra
               <button
                 type="button"
                 onClick={useOrgDefaultForType}
-                className="rounded-md border border-rule px-3 py-2 text-xs font-medium text-ink-muted hover:bg-paper"
+                className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-xs font-medium text-ink-muted hover:bg-paper"
               >
                 Organisationsstandard verwenden
               </button>
             )}
-            <Link href={designerHref} className="rounded-md border border-rule px-3 py-2 text-center text-xs font-medium text-ink-muted hover:bg-paper">
+            <Link href={designerHref} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-center text-xs font-medium text-ink-muted hover:bg-paper">
               Designer öffnen
             </Link>
             <button
               type="button"
               onClick={applyAsDefault}
-              className="rounded-md border border-rule-strong px-3 py-2 text-xs font-medium text-ink-soft hover:bg-paper"
+              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-xs font-medium text-ink-soft hover:bg-paper"
             >
               Als Standard für alle
             </button>
-            <p className="text-[11px] text-ink-muted">Typ-Zuordnungen bleiben erhalten.</p>
+            <p className="text-[0.6875rem] text-ink-muted">Typ-Zuordnungen bleiben erhalten.</p>
           </div>
         </div>
       </div>
 
-      <div className={`flex flex-wrap items-center gap-3 rounded-md border p-3 ${dirty ? "border-seal/30 bg-seal/10" : "border-rule bg-sheet"}`}>
+      <div className={`flex flex-wrap items-center gap-3 rounded-md border p-3 ${dirty ? "border-seal-tint/30 bg-seal-tint/12" : "border-rule bg-sheet"}`}>
         <button
           type="button"
           onClick={save}
           disabled={saving || !dirty}
-          className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+          className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
         >
           {saving ? "Speichern…" : "Einstellungen speichern"}
         </button>

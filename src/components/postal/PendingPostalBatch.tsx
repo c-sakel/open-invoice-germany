@@ -70,15 +70,15 @@ export function PendingPostalBatch() {
           type="button"
           onClick={loadPreview}
           disabled={pending}
-          className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+          className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
         >
           {pending ? "Lade…" : "Vorschau"}
         </button>
       )}
-      {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      {error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
 
       {preview && (
-        <div className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+        <div className="space-y-3 card p-4 text-sm">
           <p className="font-medium text-ink">
             {sendable.length} von {preview.items.length} Mahnungen versandbereit
             {preview.blocked > 0 ? `, ${preview.blocked} mit Problemen oder bereits versendet` : ""}.
@@ -104,7 +104,7 @@ export function PendingPostalBatch() {
           </p>
           <div
             role="status"
-            className={`rounded-md border p-3 ${eff === "LIVE" ? "border-stamp/30 bg-stamp/10 text-stamp" : eff === "TEST" ? "border-seal/30 bg-seal/10 text-seal" : "border-rule bg-well text-ink-soft"}`}
+            className={`rounded-md border p-3 ${eff === "LIVE" ? "border-stamp-tint/30 bg-stamp-tint/12 text-stamp" : eff === "TEST" ? "border-seal-tint/30 bg-seal-tint/12 text-seal" : "border-rule bg-well text-ink-soft"}`}
           >
             {eff === "LIVE" && "Modus Live: Die Briefe werden kostenpflichtig gedruckt und versendet."}
             {eff === "TEST" && "Modus Test: Die Aufträge landen in der Postbox des Briefdienstes und können dort manuell versendet werden (Kosten)."}
@@ -119,7 +119,7 @@ export function PendingPostalBatch() {
               type="button"
               onClick={send}
               disabled={pending || !confirmed || sendable.length === 0 || priceMissing}
-              className={`rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-60 ${eff === "LIVE" ? "bg-stamp" : "bg-pen hover:bg-pen-strong"}`}
+              className={`rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-60 ${eff === "LIVE" ? "bg-stamp-fill" : "bg-pen-fill hover:bg-pen-fill-hover"}`}
             >
               {pending
                 ? "Sende…"
@@ -135,7 +135,7 @@ export function PendingPostalBatch() {
       )}
 
       {results && (
-        <div className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+        <div className="space-y-2 card p-4 text-sm">
           <p className="font-medium text-ink">Ergebnis ({results.rows.length} Mahnungen)</p>
           <ul className="space-y-1">
             {results.rows.map((r) => (

@@ -21,7 +21,7 @@ export function ProductStock({ view, locationId }: { view: ProductStockView; loc
           <span className={`tabular text-4xl font-semibold ${view.totalMilli < 0 ? "text-stamp" : "text-ink"}`}>
             {fromMilli(view.totalMilli)} <span className="text-xl font-normal text-ink-muted">{unit}</span>
           </span>
-          {movements.length > 0 && view.low && <span className="rounded bg-stamp/10 px-2 py-0.5 text-sm font-medium text-stamp">{view.totalMilli > 0 ? "Bald leer" : "Leer"}</span>}
+          {movements.length > 0 && view.low && <span className="rounded bg-stamp-tint/12 px-2 py-0.5 text-sm font-medium text-stamp">{view.totalMilli > 0 ? "Bald leer" : "Leer"}</span>}
         </p>
         {movements.length === 0 && <p className="mt-1 text-sm text-ink-soft">Noch nichts erfasst. Zähl einmal nach und trag die Menge ein.</p>}
         {view.totalMilli < 0 && <p className="mt-1 text-sm text-ink-soft">Es wurde mehr verkauft als eingebucht. Einmal zählen bringt den Bestand in Ordnung.</p>}
@@ -54,7 +54,7 @@ export function ProductStock({ view, locationId }: { view: ProductStockView; loc
                 <div className="min-w-0">
                   <span className="font-medium text-ink">{STOCK_REASON_LABELS[m.reason as StockReason] ?? m.reason}</span>
                   <span className="ml-2 text-ink-muted">{formatDateDe(m.occurredAt)}</span>
-                  <span className="block text-[13px] text-ink-muted [overflow-wrap:anywhere]">
+                  <span className="block text-[0.8125rem] text-ink-muted [overflow-wrap:anywhere]">
                     {m.invoice && (
                       <Link href={`/rechnungen/${m.invoice.id}`} className="text-pen hover:underline">
                         {m.invoice.number ?? "Rechnung"}

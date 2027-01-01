@@ -113,17 +113,17 @@ export function RecurringActions({
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {status === "ACTIVE" && (
-          <button onClick={() => runDialog.current?.open()} disabled={busy !== null} className={`${btn} border-pen/30 bg-pen text-on-accent hover:bg-pen-strong`}>
+          <button onClick={() => runDialog.current?.open()} disabled={busy !== null} className={`${btn} border-pen/30 bg-pen-fill text-on-accent hover:bg-pen-fill-hover`}>
             {busy === "run" ? "Erzeuge…" : "Jetzt Rechnung erzeugen"}
           </button>
         )}
         {status === "ACTIVE" && (
-          <button onClick={() => setStatus("PAUSED")} disabled={busy !== null} className={`${btn} border-seal/30 bg-sheet text-seal hover:bg-seal/10`}>
+          <button onClick={() => setStatus("PAUSED")} disabled={busy !== null} className={`${btn} border-seal-tint/30 bg-sheet text-seal hover:bg-seal-tint/12`}>
             Pausieren
           </button>
         )}
         {status === "PAUSED" && (
-          <button onClick={resume} disabled={busy !== null} className={`${btn} border-ledger/30 bg-sheet text-ledger hover:bg-ledger/10`}>
+          <button onClick={resume} disabled={busy !== null} className={`${btn} border-ledger-tint/30 bg-sheet text-ledger hover:bg-ledger-tint/12`}>
             Fortsetzen
           </button>
         )}
@@ -167,7 +167,7 @@ export function RecurringActions({
               <span>Versäumte Zeiträume nachträglich abrechnen (je Zeitraum eine Rechnung beim nächsten Lauf)</span>
             </label>
             {choice === "BILL" && (
-              <div className="space-y-1 rounded-md border border-seal/30 bg-seal/10 p-2 text-sm text-seal" role="alert">
+              <div className="space-y-1 rounded-md bg-seal-tint/12 p-2 text-sm text-seal" role="alert">
                 <p>
                   Je Lauf werden höchstens {MAX_INVOICES_PER_RUN} Rechnungen erzeugt; bei {missed >= MAX_SKIP_STEPS ? `mindestens ${MAX_SKIP_STEPS}` : missed} versäumten
                   Zeiträumen verteilt sich die Abrechnung auf mehrere Läufe.

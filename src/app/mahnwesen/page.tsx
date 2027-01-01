@@ -54,7 +54,7 @@ export default async function MahnwesenPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Mahnwesen" />
 
       {!settings.autoCreate && (
-        <div className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-seal">
+        <div className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-seal">
           Automatische Erstellung ist aus — fällige Mahnungen werden nicht automatisch angelegt, nur manuell über die Rechnung.{" "}
           <Link href="/einstellungen/mahnwesen" className="font-medium underline">
             In den Einstellungen prüfen und aktivieren
@@ -78,7 +78,7 @@ export default async function MahnwesenPage({ searchParams }: { searchParams: Pr
           </a>
         ))}
         {filter.state && (
-          <a href={listHref("/mahnwesen", { ...keep, state: undefined })} className="rounded-md border border-rule-strong bg-sheet px-2.5 py-1 text-ink-muted hover:bg-paper">
+          <a href={listHref("/mahnwesen", { ...keep, state: undefined })} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2.5 py-1 text-ink-muted hover:bg-paper">
             Filter zurücksetzen
           </a>
         )}
@@ -97,7 +97,7 @@ export default async function MahnwesenPage({ searchParams }: { searchParams: Pr
               <p className="text-sm text-ink-soft">
                 Diese Mahnungen sollen per Post versendet werden und warten auf Ihre Bestätigung. Die Vorschau zeigt Probleme und Gesamtkosten; erst danach wird versendet.
               </p>
-              <ul className="space-y-1 rounded-[var(--radius-card)] border border-rule bg-sheet p-3 text-sm">
+              <ul className="space-y-1 card p-3 text-sm">
                 {pendingPost.map((p) => (
                   <li key={p.dunningId} className="flex flex-wrap justify-between gap-2 border-t border-rule pt-1 first:border-t-0 first:pt-0">
                     <span>

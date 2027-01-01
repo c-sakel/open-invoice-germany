@@ -129,7 +129,7 @@ function RuleRow({ rule, categories, enabled }: { rule: BankRuleRowDto; categori
   }
 
   return (
-    <li className="space-y-2 rounded-[var(--radius-card)] bg-sheet p-4 border border-rule">
+    <li className="space-y-2 card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium">

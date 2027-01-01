@@ -24,8 +24,8 @@ import { AccountPicker, BankSetupWizard } from "./BankSetupWizard";
 import { StoredPinForm } from "./StoredPinForm";
 
 const TONE: Record<string, string> = {
-  ok: "border-ledger/30 bg-ledger/10 text-ledger",
-  warn: "border-seal/30 bg-seal/10 text-seal",
+  ok: "border-ledger-tint/30 bg-ledger-tint/12 text-ledger",
+  warn: "border-seal-tint/30 bg-seal-tint/12 text-seal",
   neutral: "border-rule bg-paper text-ink-soft",
 };
 
@@ -70,7 +70,7 @@ export function BankConnectionCard({ connection }: { connection: BankConnectionC
   }
 
   return (
-    <article aria-label={connection.label} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+    <article aria-label={connection.label} className="space-y-4 card p-5 text-sm">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="break-words font-semibold text-ink">{connection.label}</h3>
@@ -82,7 +82,7 @@ export function BankConnectionCard({ connection }: { connection: BankConnectionC
       </header>
       <ErrorBanner message={error ?? undefined} />
       {warnings.map((w) => (
-        <p key={w} role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">
+        <p key={w} role="alert" className="rounded-md bg-seal-tint/12 px-3 py-2 text-seal">
           {w}
         </p>
       ))}
@@ -131,7 +131,7 @@ export function BankConnectionCard({ connection }: { connection: BankConnectionC
       </div>
 
       {confirmArchive ? (
-        <div role="alertdialog" aria-label="Bankzugang entfernen" className="space-y-2 rounded-md border border-stamp/30 bg-stamp/10 p-3">
+        <div role="alertdialog" aria-label="Bankzugang entfernen" className="space-y-2 rounded-md bg-stamp-tint/12 p-3">
           <p>{ARCHIVE_CONFIRM_TEXT}</p>
           <div className="flex gap-2">
             <Button variant="danger-quiet" disabled={busy} onClick={() => void run(() => archiveBankConnectionAction(connection.id))}>
@@ -148,7 +148,7 @@ export function BankConnectionCard({ connection }: { connection: BankConnectionC
       {mode === "setup" ? <BankSetupWizard connection={connection} onClose={() => setMode("view")} /> : null}
       {mode === "fetch" ? <BankFetchPanel connections={[connection]} /> : null}
 
-      <details className="rounded-md border border-rule p-3">
+      <details className="rounded-[var(--radius-control)] bg-well/60 p-4">
         <summary className="cursor-pointer font-medium text-ink-soft">PIN-Modus und Konten</summary>
         <div className="mt-3 space-y-4">
           {connection.pinMode === "STORED" && connection.hasPin ? (

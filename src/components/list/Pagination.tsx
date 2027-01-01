@@ -46,18 +46,18 @@ export function Pagination({
       </span>
       <div className="flex items-center gap-2">
         {hasPrev ? (
-          <Link href={hrefFor(prevOffset)} className="rounded-md border border-rule-strong bg-sheet px-2.5 py-1 font-medium text-ink-soft hover:bg-paper">
+          <Link href={hrefFor(prevOffset)} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2.5 py-1 font-medium text-ink-soft hover:bg-paper">
             ← Zurück
           </Link>
         ) : (
-          <span className="rounded-md border border-rule bg-paper px-2.5 py-1 text-ink-muted">← Zurück</span>
+          <span className="rounded-md bg-well px-2.5 py-1 text-ink-muted">← Zurück</span>
         )}
         {hasNext ? (
-          <Link href={hrefFor(nextOffset)} className="rounded-md border border-rule-strong bg-sheet px-2.5 py-1 font-medium text-ink-soft hover:bg-paper">
+          <Link href={hrefFor(nextOffset)} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2.5 py-1 font-medium text-ink-soft hover:bg-paper">
             Weiter →
           </Link>
         ) : (
-          <span className="rounded-md border border-rule bg-paper px-2.5 py-1 text-ink-muted">Weiter →</span>
+          <span className="rounded-md bg-well px-2.5 py-1 text-ink-muted">Weiter →</span>
         )}
       </div>
     </div>

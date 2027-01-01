@@ -56,8 +56,8 @@ export const dynamic = "force-dynamic";
 
 // Phase 13c, Task 4: Klassen der Primaer-/Sekundaeraktion in der Kopfzeile — dieselben
 // Farben wie die bisherigen Einzelknoepfe (PDF/Bearbeiten sekundaer, Festschreiben primaer).
-const primaryBtnCls = "rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong";
-const secondaryBtnCls = "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper";
+const primaryBtnCls = "rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover";
+const secondaryBtnCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper";
 
 export default async function InvoiceDetail({
   params,
@@ -232,7 +232,7 @@ export default async function InvoiceDetail({
             </Link>
           )}
           {invoice.snapshotSource === "MIGRATION" && (
-            <span className="inline-block rounded bg-seal/10 px-2 py-0.5 text-xs font-medium text-seal">
+            <span className="inline-block rounded bg-seal-tint/12 px-2 py-0.5 text-xs font-medium text-seal">
               Adressstand per Migration eingefroren
             </span>
           )}
@@ -241,13 +241,13 @@ export default async function InvoiceDetail({
       actions={
         <>
           {/* I1 (Fix-Welle): PDF-Knopf wie auf Dokument-/Lieferscheinseite — rendert auch Entwuerfe. */}
-          <a href={`/api/invoices/${invoice.id}/pdf`} target="_blank" className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+          <a href={`/api/invoices/${invoice.id}/pdf`} target="_blank" className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
             PDF
           </a>
           <SendEmailDialog docType={vm.emailDocType} docId={invoice.id} label={vm.isDraft ? "Entwurf per E-Mail senden" : "Per E-Mail senden"} autoOpen={send === "1" && invoice.type === "CREDIT_NOTE"} />
           <IfAllowed>
             {vm.isDraft && (
-              <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+              <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
                 Bearbeiten
               </Link>
             )}
@@ -291,23 +291,23 @@ export default async function InvoiceDetail({
       notice={
         <>
           {vm.isInvoiceType && (
-            <div className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 border border-rule">
+            <div className="card px-4 py-3">
               <BelegStrecke steps={steps} size="lg" />
             </div>
           )}
-          {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-4 text-sm whitespace-pre-line text-stamp">{error}</div>}
+          {error && <div className="rounded-md bg-stamp-tint/12 p-4 text-sm whitespace-pre-line text-stamp">{error}</div>}
           {hinweisCodes.length > 0 && (
-            <div role="status" className="rounded-md border border-rule bg-paper p-3 text-sm whitespace-pre-line text-ink-soft">
+            <div role="status" className="card p-5 text-sm whitespace-pre-line text-ink-soft">
               <strong className="font-medium">Hinweis zum Festschreiben:</strong>{"\n"}{hinweisCodes.map((c) => finalizeWarningMessage(c, normalizeVatId(invoice.customer.vatId ?? ""))).join("\n")}
             </div>
           )}
           {vm.isCancelled && refundDueCents > 0 && (
-            <div className="rounded-md border border-rule bg-paper p-3 text-sm text-ink-soft">
+            <div className="card p-5 text-sm text-ink-soft">
               Erfasste Zahlungen: {formatCents(refundDueCents, invoice.currency)} — falls noch nicht geschehen, an den Kunden zurückzahlen (Skonto und Verrechnungen mit Gutschriften sind nicht enthalten).
             </div>
           )}
           {vm.isDraft && (
-            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+            <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
               Entwurf — noch keine Rechnungsnummer vergeben. Mit „Festschreiben“ wird die Rechnung GoBD-konform unveränderbar.
             </div>
           )}

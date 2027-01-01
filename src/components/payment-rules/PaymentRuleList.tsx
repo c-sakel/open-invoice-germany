@@ -31,7 +31,7 @@ export function isPreviewWarning(outcome: string): boolean {
 
 export function PreviewResult({ result }: { result: PaymentRulePreview }) {
   return (
-    <div className="space-y-2 rounded-md border border-rule bg-paper p-3 text-sm">
+    <div className="space-y-2 card p-5 text-sm">
       <p className="font-medium text-ink">{result.matches ? "Die Regel würde auslösen." : "Die Regel würde nicht auslösen."}</p>
       {result.reasons.length > 0 && (
         <ul className="list-disc pl-5 text-xs text-ink-soft">{result.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -114,7 +114,7 @@ export function PaymentRuleList({ rules, tags, templates }: Props) {
       {rules.length === 0 && <p className="text-sm text-ink-muted">Noch keine Regel angelegt. Ohne Regel passiert nach einer Zahlung nichts zusätzlich.</p>}
       <ul className="space-y-3">
         {rules.map((r) => (
-          <li key={r.id} className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+          <li key={r.id} className="space-y-3 card p-4 text-sm">
             {editing === r.id ? (
               <PaymentRuleForm ruleId={r.id} initial={ruleToFormState(r)} tags={tags} templates={templates} onDone={() => setEditing(null)} />
             ) : (

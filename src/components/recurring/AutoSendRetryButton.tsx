@@ -45,7 +45,7 @@ export function AutoSendRetryButton({ invoiceId, status }: { invoiceId: string; 
         type="button"
         disabled={busy}
         onClick={() => (unclear ? (setError(null), setOpen(true)) : void run(false))}
-        className="rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
+        className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
       >
         Erneut versuchen
       </button>
@@ -78,14 +78,14 @@ export function AutoSendRetryButton({ invoiceId, status }: { invoiceId: string; 
                 type="button"
                 disabled={busy}
                 onClick={() => void run(true)}
-                className="rounded-md bg-pen px-3 py-1.5 font-medium text-on-accent hover:bg-pen-strong disabled:opacity-50"
+                className="rounded-md bg-pen-fill px-3 py-1.5 font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-50"
               >
                 {busy ? "Sende…" : "Trotzdem erneut senden"}
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-ink-soft hover:bg-paper"
+                className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-ink-soft hover:bg-paper"
               >
                 Abbrechen
               </button>

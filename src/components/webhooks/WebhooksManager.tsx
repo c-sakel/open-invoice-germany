@@ -161,7 +161,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
   return (
     <div className="space-y-6">
       {newSecret && (
-        <div className="rounded border border-seal/30 bg-seal/10 p-3 text-sm">
+        <div className="rounded bg-seal-tint/12 p-3 text-sm">
           <p className="font-semibold text-seal">Secret — nur jetzt sichtbar, danach nicht mehr abrufbar:</p>
           <code className="mt-1 block break-all rounded bg-sheet p-2 text-xs">{newSecret.secret}</code>
           <button type="button" onClick={() => setNewSecret(null)} className="mt-2 text-xs font-medium text-seal underline">
@@ -170,7 +170,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
         </div>
       )}
 
-      <div className="space-y-3 rounded border border-rule p-3">
+      <div className="space-y-3 rounded-[var(--radius-control)] bg-well/60 p-4">
         <h2 className="text-sm font-semibold text-ink">Neuer Endpunkt</h2>
         <div>
           <label className="block text-xs font-medium text-ink-soft">Ziel-URL (https)</label>
@@ -197,7 +197,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
           type="button"
           onClick={create}
           disabled={creating}
-          className="rounded bg-pen px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
+          className="rounded bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
         >
           {creating ? "Wird angelegt…" : "Anlegen"}
         </button>
@@ -206,7 +206,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
       <div className="space-y-3">
         {endpoints.length === 0 && <p className="text-sm text-ink-muted">Noch keine Webhook-Endpunkte.</p>}
         {endpoints.map((ep) => (
-          <div key={ep.id} className="rounded border border-rule p-3 text-sm">
+          <div key={ep.id} className="rounded-[var(--radius-control)] bg-well/60 p-4 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-mono text-xs">{ep.url}</p>

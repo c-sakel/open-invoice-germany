@@ -21,7 +21,7 @@ export default async function NeuesProduktPage() {
           <Link href="/produkte" className="text-sm text-ink-muted hover:text-ink">
             ← Produkte
           </Link>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Neues Produkt</h1>
+          <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Neues Produkt</h1>
         </div>
         <ProductForm taxRates={taxRates} smallBusiness={effectiveTaxScheme(org) === "KLEINUNTERNEHMER"} locations={locations} />
       </div>

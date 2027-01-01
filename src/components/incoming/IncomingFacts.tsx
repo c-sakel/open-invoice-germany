@@ -21,7 +21,7 @@ export function IncomingFacts({ facts }: { facts: IncomingFactsView }) {
   ];
   return (
     // Ziel des Fokus nach dem Speichern der Angaben.
-    <section id="beleg-kurz" tabIndex={-1} aria-label="Beleg auf einen Blick" className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm outline-none">
+    <section id="beleg-kurz" tabIndex={-1} aria-label="Beleg auf einen Blick" className="card p-4 text-sm outline-none">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{facts.supplier ?? "Lieferant fehlt"}</p>
         <p className="text-lg font-semibold tabular-nums text-ink">

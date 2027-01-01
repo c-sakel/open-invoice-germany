@@ -30,7 +30,7 @@ export default async function ManualEntryPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Handbuchung</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Handbuchung</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Für Einnahmen und Ausgaben ohne Beleg im Programm sowie für Privatentnahmen und -einlagen. Eine Buchung wird nie geändert; Korrekturen laufen über eine Gegenbuchung im Journal.
       </p>

@@ -19,7 +19,7 @@ export default async function LagerortePage({ searchParams }: { searchParams: Pr
   const [all, counts] = await Promise.all([listLocations(org.id, { includeArchived: true }), locationCounts(org.id)]);
   const rows = all.filter((l) => showArchived || !l.isArchived);
   const archived = all.some((l) => l.isArchived);
-  const summary = "cursor-pointer text-[15px] font-semibold text-ink";
+  const summary = "cursor-pointer text-[0.9375rem] font-semibold text-ink";
 
   return (
     <div className="space-y-5">
@@ -46,10 +46,10 @@ export default async function LagerortePage({ searchParams }: { searchParams: Pr
             const count = counts.get(l.id) ?? 0;
             return (
               <li key={l.id}>
-                <Link prefetch={false} href={locationPath(l.id)} className="flex min-h-14 items-center justify-between gap-3 rounded-[var(--radius-card)] bg-sheet px-4 py-2 border border-rule hover:bg-well">
+                <Link prefetch={false} href={locationPath(l.id)} className="flex min-h-14 items-center justify-between gap-3 card px-4 py-2 hover:bg-well">
                   <span className="min-w-0">
                     <span className="block font-medium text-ink [overflow-wrap:anywhere]">{l.name}</span>
-                    <span className="text-[13px] text-ink-muted">{l.code}{l.isArchived && " · archiviert"}</span>
+                    <span className="text-[0.8125rem] text-ink-muted">{l.code}{l.isArchived && " · archiviert"}</span>
                   </span>
                   <span className="shrink-0 text-sm text-ink-soft">{count === 0 ? "leer" : `${count} Artikel`}</span>
                 </Link>

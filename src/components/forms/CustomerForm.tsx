@@ -72,7 +72,7 @@ export function CustomerForm({
       <ErrorBanner message={state.error} />
       {customer && <input type="hidden" name="id" value={customer.id} />}
 
-      <div className="grid gap-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 sm:grid-cols-2">
+      <div className="grid gap-4 card p-5 sm:grid-cols-2">
         <SelectField
           label="Typ"
           name="type"
@@ -160,7 +160,7 @@ export function CustomerForm({
         <TextAreaField label="Notiz" name="notes" defaultValue={customer?.notes} className="sm:col-span-2" />
       </div>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">SEPA-Lastschriftmandat</h2>
         <p className="text-xs text-ink-muted">Nur für Kunden, die per Lastschrift zahlen. Mandatsreferenz und IBAN gehören zusammen. Zum Entfernen „Mandat entfernen“ wählen und speichern.</p>
         <div className="grid gap-4 sm:grid-cols-2">

@@ -54,7 +54,7 @@ export function CostCenterPicker({ kind, docId, current, options, suggestion = n
     ) : null;
   }
   return (
-    <section aria-label="Kostenstelle" className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+    <section aria-label="Kostenstelle" className="space-y-2 card p-4 text-sm">
       <div className="flex flex-col gap-1">
         <label htmlFor={id} className="font-medium text-ink-soft">
           Kostenstelle

@@ -27,7 +27,7 @@ export default async function UeberweisungenPage({ searchParams }: { searchParam
     <div className="space-y-6">
       <PageHeader title="Lieferanten bezahlen" subtitle="Rechnungen auswählen, Datei herunterladen, im Onlinebanking hochladen und freigeben. Hier wird nichts überwiesen." />
       {debtor.iban === null ? (
-        <p role="alert" className="rounded-md bg-seal/10 px-4 py-3 text-sm text-ink">
+        <p role="alert" className="rounded-md bg-seal-tint/12 px-4 py-3 text-sm text-ink">
           Für die Datei fehlt noch die IBAN deines Kontos.{" "}
           <Link href="/einstellungen" className="font-medium text-pen hover:underline">
             In den Stammdaten eintragen

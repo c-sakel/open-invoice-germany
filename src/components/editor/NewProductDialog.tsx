@@ -97,7 +97,7 @@ export function NewProductDialog({
           bewusst ueber einen normalen Button-Klick. */}
       <dialog
         ref={dialogRef}
-        className="w-full max-w-md rounded-lg border border-rule p-0 backdrop:bg-ink/40"
+        className="w-full max-w-md p-0"
         onKeyDown={(e) => {
           // In der Beschreibung ist Enter ein Zeilenumbruch.
           if (e.key === "Enter" && !busy && !(e.target instanceof HTMLTextAreaElement)) {
@@ -113,7 +113,7 @@ export function NewProductDialog({
               ✕
             </button>
           </div>
-          {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-sm text-stamp">{error}</div>}
+          {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-sm text-stamp">{error}</div>}
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-ink-soft">Bezeichnung</span>
             <input className={input} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
@@ -154,7 +154,7 @@ export function NewProductDialog({
             <button type="button" onClick={close} className="text-sm text-ink-muted hover:text-ink">
               Abbrechen
             </button>
-            <button type="button" onClick={() => void submit()} disabled={busy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+            <button type="button" onClick={() => void submit()} disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
               {busy ? "Speichern…" : "Anlegen und übernehmen"}
             </button>
           </div>

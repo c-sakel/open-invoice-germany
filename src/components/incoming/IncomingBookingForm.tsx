@@ -23,7 +23,7 @@ import { ManualFields, ManualHints, useManualMask } from "./ManualFields";
 import { initialMask, maskToManual, type MaskManual } from "./manual-mask";
 import { paymentLabel, ReceiptPaymentChoice, WantedPaymentNote } from "./ReceiptPayments";
 
-const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink";
+const NOTE = "rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink";
 const CHIP = "rounded bg-pen/10 px-1.5 py-0.5 text-xs font-medium text-ink-soft";
 const FIELD = "flex min-w-0 flex-col gap-1";
 /** Am Handy bleibt der Hauptknopf ueber der unteren Leiste sichtbar. */
@@ -499,7 +499,7 @@ export function IncomingBookingForm({ id, dto, taxes: receiptTaxes, eInvoice, pa
         ) : (
           <ul className="space-y-3">
             {lines.map((l, i) => (
-              <li key={l.key} className="space-y-3 rounded-md border border-rule p-3">
+              <li key={l.key} className="space-y-3 rounded-[var(--radius-control)] bg-well/60 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-medium text-ink">
                     Teil {i + 1}
@@ -629,7 +629,7 @@ export function IncomingBookingForm({ id, dto, taxes: receiptTaxes, eInvoice, pa
         <div
           role="group"
           aria-labelledby={`${uid}-sentence`}
-          className="space-y-3 rounded-md border border-pen/40 bg-pen-wash p-3"
+          className="space-y-3 rounded-md bg-pen-wash p-3"
           onKeyDown={(e) => {
             if (e.key === "Escape" && busy === null) {
               e.preventDefault();

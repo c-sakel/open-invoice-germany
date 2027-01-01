@@ -243,13 +243,13 @@ export function SendEmailDialog({
         <button
           type="button"
           onClick={open}
-          className={triggerClassName ?? "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"}
+          className={triggerClassName ?? "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"}
         >
           {label ?? "Per E-Mail senden"}
         </button>
       )}
 
-      <dialog ref={dialogRef} className="w-full max-w-2xl rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+      <dialog ref={dialogRef} className="w-full max-w-2xl p-0">
         <div className="max-h-[85vh] overflow-y-auto p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">{resendLogId ? "E-Mail erneut senden" : "E-Mail senden"}</h2>
@@ -261,7 +261,7 @@ export function SendEmailDialog({
           {loading && <p className="text-sm text-ink-muted">Lade Vorbelegung…</p>}
 
           {notConfigured && (
-            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+            <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
               Für diese Organisation sind keine Mail-Einstellungen hinterlegt.{" "}
               <a href="/einstellungen/email" className="font-medium underline">
                 Jetzt einrichten
@@ -269,13 +269,13 @@ export function SendEmailDialog({
             </div>
           )}
 
-          {loadError && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{loadError}</div>}
+          {loadError && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{loadError}</div>}
 
           {data && !notConfigured && (
             <div className="space-y-3">
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium text-ink-soft">Von</span>
-                <input readOnly value={`${data.from.name} <${data.from.address}>`} className="rounded-md border border-rule bg-paper px-3 py-2 text-sm text-ink-muted" />
+                <input readOnly value={`${data.from.name} <${data.from.address}>`} className="rounded-md bg-well px-3 py-2 text-sm text-ink-muted" />
               </label>
 
               <label className="flex flex-col gap-1 text-sm">
@@ -366,23 +366,23 @@ export function SendEmailDialog({
               </label>
 
               {data.warnings.length > 0 && (
-                <div className="rounded-md border border-seal/30 bg-seal/10 p-2 text-xs text-seal">{data.warnings.join(", ")}</div>
+                <div className="rounded-md bg-seal-tint/12 p-2 text-xs text-seal">{data.warnings.join(", ")}</div>
               )}
 
               {preview && (
-                <div className="space-y-1 rounded-md border border-rule bg-paper p-3 text-sm">
+                <div className="space-y-1 card p-5 text-sm">
                   <p className="font-medium text-ink">Betreff: {preview.subject}</p>
                   <pre className="whitespace-pre-wrap font-sans text-ink-soft">{preview.body}</pre>
                 </div>
               )}
 
-              {sendError && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{sendError}</div>}
+              {sendError && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{sendError}</div>}
 
               <div className="flex items-center gap-3 pt-2">
-                <button type="button" onClick={doPreview} className="rounded-md border border-rule-strong bg-sheet px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+                <button type="button" onClick={doPreview} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
                   Vorschau
                 </button>
-                <button type="button" onClick={doSend} disabled={sendBusy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+                <button type="button" onClick={doSend} disabled={sendBusy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
                   {sendBusy ? "Sende…" : "Senden"}
                 </button>
                 <button type="button" onClick={close} className="text-sm text-ink-muted hover:text-ink">

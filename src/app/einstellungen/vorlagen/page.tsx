@@ -29,8 +29,8 @@ export default async function EmailTemplatesPage({ searchParams }: { searchParam
     <div className="space-y-6">
       <SettingsTabs active="vorlagen" />
       <div className="flex items-center justify-between">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Textvorlagen</h1>
-        <Link href="/einstellungen/vorlagen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Textvorlagen</h1>
+        <Link href="/einstellungen/vorlagen/neu" className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
           Neue Vorlage
         </Link>
       </div>
@@ -41,7 +41,7 @@ export default async function EmailTemplatesPage({ searchParams }: { searchParam
         const items = byDocType.get(docType) ?? [];
         if (items.length === 0) return null;
         return (
-          <section key={docType} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+          <section key={docType} className="space-y-2 card p-5">
             <h2 className="font-semibold text-ink">{DOC_TYPE_LABEL[docType]}</h2>
             <div className="divide-y divide-rule">
               {items.map((t) => (
@@ -49,7 +49,7 @@ export default async function EmailTemplatesPage({ searchParams }: { searchParam
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-ink">{t.name}</span>
                     <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{DOC_LANGUAGE_LABEL[(t.language === "en" ? "en" : "de") as DocLanguage]}</span>
-                    {t.isDefault && <span className="rounded bg-ledger/10 px-1.5 py-0.5 text-xs font-medium text-ledger">Standard</span>}
+                    {t.isDefault && <span className="rounded bg-ledger-tint/12 px-1.5 py-0.5 text-xs font-medium text-ledger">Standard</span>}
                     {t.isSystem && <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">System</span>}
                   </div>
                   <div className="flex items-center gap-3">

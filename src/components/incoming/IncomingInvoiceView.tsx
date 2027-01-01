@@ -40,7 +40,7 @@ function Fact({ label, value }: { label: string; value: string | null }) {
 
 function SelfBilledNote() {
   return (
-    <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+    <p role="note" className="rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
       Gutschrift im Selbstabrechnungsverfahren: Diese Rechnung wurde vom Kunden über Ihre Leistung ausgestellt.
     </p>
   );
@@ -53,7 +53,7 @@ function HintList({ view }: { view: IncomingView }) {
       <h3 className="text-sm font-medium text-ink">Hinweise</h3>
       <ul className="space-y-1">
         {view.hints.map((h, i) => (
-          <li key={`${h.code}-${h.field ?? ""}-${i}`} className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+          <li key={`${h.code}-${h.field ?? ""}-${i}`} className="rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
             {h.text}
             {h.field ? <span className="text-ink-muted"> ({h.field})</span> : null}
           </li>

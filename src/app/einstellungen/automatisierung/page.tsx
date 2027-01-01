@@ -16,7 +16,7 @@ export default async function AutomatisierungPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="automatisierung" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Automatisierung</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Automatisierung</h1>
       <p className="text-sm text-ink-soft">
         Der Scheduler prüft automatisch fällige Mahnungen, wiederkehrende Rechnungen und erzeugt In-App-Benachrichtigungen (Job „notifications“ — fällige/überfällige Rechnungen, Mahnstufen, ablaufende Angebote
         usw., siehe Einstellungen → Benachrichtigungen; Standardintervall siehe Umgebungsvariablen). Hier lässt sich ein Lauf manuell anstoßen und das Protokoll der letzten Läufe einsehen.

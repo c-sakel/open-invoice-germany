@@ -104,13 +104,13 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
           <Link href="/kunden" className="text-sm text-ink-muted hover:text-ink">
             ← Kunden
           </Link>
-          <h1 className="min-w-0 break-words text-[26px] font-semibold leading-tight tracking-tight">{customer.name}</h1>
+          <h1 className="min-w-0 break-words text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{customer.name}</h1>
           {customer.customerNumber && <span className="text-sm text-ink-muted">{customer.customerNumber}</span>}
           <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{CONTACT_ROLE_LABEL[roleOf(id)]}</span>
           {customer.isArchived && <StatusBadge status="ARCHIVED" />}
         </div>
         <IfAllowed>
-          <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+          <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
             Bearbeiten
           </Link>
         </IfAllowed>
@@ -316,7 +316,7 @@ interface DocRow {
 /** Belegliste eines Kunden-Tabs: Tabelle ab `sm`, darunter Karten (DataTable). */
 function DocTable({ rows, caption, emptyText, dateHeader = "Datum", amountHeader }: { rows: DocRow[]; caption: string; emptyText: string; dateHeader?: string; amountHeader: string }) {
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+    <div className="card p-2 sm:p-3">
       <DataTable
         caption={caption}
         rows={rows}

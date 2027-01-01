@@ -26,10 +26,10 @@ export function PushPluginPanel({ view, notice }: { view: PluginClientView; noti
   }
 
   return (
-    <section className="max-w-3xl space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+    <section className="max-w-3xl space-y-4 card p-5 text-sm">
       <h2 className="font-semibold text-ink">Erweiterung und Schlüssel</h2>
-      <p className="rounded-md border border-seal/30 bg-seal/10 p-3 text-ink">{notice}</p>
-      <p role="status" className={`rounded-md border p-3 font-medium ${view.enabled ? "border-ledger/30 bg-ledger/10 text-ledger" : "border-rule bg-paper text-ink-soft"}`}>
+      <p className="rounded-md bg-seal-tint/12 p-3 text-ink">{notice}</p>
+      <p role="status" className={`rounded-md border p-3 font-medium ${view.enabled ? "border-ledger-tint/30 bg-ledger-tint/12 text-ledger" : "border-rule bg-paper text-ink-soft"}`}>
         {view.enabled ? "Belege aus der Erweiterung werden angenommen." : "Belege aus der Erweiterung werden nicht angenommen."}
       </p>
       {view.lastRunAt ? <p className="text-ink-soft">{`Letzter Beleg: ${formatReceivedAt(view.lastRunAt)}`}</p> : null}

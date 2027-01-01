@@ -10,7 +10,7 @@ export function BankFetchSection({ connections }: { connections: BankConnectionC
   return (
     <details className="min-w-0 text-sm open:w-full">
       <summary className={`${buttonClass("secondary")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>Konten abrufen</summary>
-      <div className="mt-3 space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+      <div className="mt-3 space-y-3 card p-4">
         <ul className="space-y-1 text-ink-soft" aria-label="Status des Kontoabrufs">
           {connections.map((c) => {
             const warnings = connectionWarnings(c);
@@ -20,7 +20,7 @@ export function BankFetchSection({ connections }: { connections: BankConnectionC
                 {c.lastSuccessAt ? `, letzter Erfolg ${formatDateTime(c.lastSuccessAt)}` : ""}
                 {c.autoEnabled ? ", täglicher Abruf an" : ""}
                 {warnings.map((w) => (
-                  <span key={w} className="mt-1 block rounded-md border border-seal/30 bg-seal/10 px-2 py-1 text-seal">
+                  <span key={w} className="mt-1 block rounded-md bg-seal-tint/12 px-2 py-1 text-seal">
                     {w}
                   </span>
                 ))}

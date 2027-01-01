@@ -36,7 +36,7 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
         <Link href="/einstellungen/plugins" className="text-sm underline">
           Alle Plugins
         </Link>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{plugin.name}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{plugin.name}</h1>
       </div>
       <p className="max-w-3xl text-sm text-ink-soft">{plugin.summary}</p>
       {typeof query.fehler === "string" ? (
@@ -50,11 +50,11 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
         </p>
       ) : null}
       {origin === null && plugin.kind === "SOURCE" && plugin.oauth ? (
-        <p role="alert" className="max-w-3xl rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
+        <p role="alert" className="max-w-3xl rounded-md bg-seal-tint/12 p-3 text-sm text-ink">
           {pluginErrorText("BASE_URL_MISSING")}
         </p>
       ) : null}
-      <section className="max-w-3xl space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <section className="max-w-3xl space-y-2 card p-5 text-sm">
         <h2 className="font-semibold text-ink">Einrichtung</h2>
         <ol className="list-decimal space-y-1 pl-5 text-ink-soft [overflow-wrap:anywhere]">
           {steps.map((s) => (
@@ -70,7 +70,7 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
       ) : (
         <PluginSettingsForm initial={toPluginClientView(view)} fields={fields} sinceLabel={plugin.sinceLabel} sinceHelp={plugin.sinceHelp} />
       )}
-      <section className="max-w-3xl space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <section className="max-w-3xl space-y-3 card p-5 text-sm">
         <h2 className="font-semibold text-ink">{plugin.kind === "SOURCE" ? "Abgerufene Belege" : plugin.kind === "PUSH" ? "Übertragene Belege" : "Weitergeleitete Belege"}</h2>
         {documents.length === 0 ? (
           <p className="text-ink-muted">Noch keine Belege.</p>

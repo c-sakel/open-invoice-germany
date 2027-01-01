@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSlidingMark } from "./use-sliding-mark";
 import { NAV_GROUPS, type NavGroup } from "@/lib/nav";
 import { canAccess, settingsHome } from "@/lib/auth/access-routes";
 import type { Role } from "@/lib/auth/roles";
@@ -61,6 +62,8 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
     return () => clearTimeout(t);
   }, [drawer]);
 
+  const navRef = useSlidingMark();
+
   function toggleCollapsed() {
     setCollapsed((v) => {
       try {
@@ -72,17 +75,17 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
     });
   }
 
-  const width = collapsed ? "w-16" : "w-60";
+  const width = collapsed ? "w-[4.5rem]" : "w-[15.5rem]";
 
   return (
-    <aside className={`flex h-full ${width} shrink-0 flex-col border-r border-rule bg-paper transition-[width]`} aria-label="Hauptnavigation">
-      <div className="flex items-center gap-2 px-3 py-3">
-        <Link href="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight" onClick={onClose}>
+    <aside className={`flex h-full ${width} shrink-0 flex-col bg-paper transition-[width] duration-300 ease-smooth`} aria-label="Hauptnavigation">
+      <div className="flex items-center gap-2 px-4 pb-3 pt-5">
+        <Link href="/" className="flex min-w-0 items-center gap-2 text-[1.0625rem] font-bold tracking-tight" onClick={onClose}>
           {brand.hasAppLogo ? (
             // eslint-disable-next-line @next/next/no-img-element -- kein optimierbares statisches Asset (Route liefert dynamisch aus der DB)
             <img src="/api/branding/appLogo" alt={brand.appName} className="h-7 w-auto shrink-0" />
           ) : (
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-pen text-sm font-bold text-on-accent">{brand.appShortName}</span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[0.625rem] bg-pen-fill text-sm shadow-pen font-bold text-on-accent">{brand.appShortName}</span>
           )}
           {/* Betreiber-Ruling (2026-09-09): mit hinterlegtem Logo NUR das Bild, kein
               zusaetzlicher Name daneben — der Name bleibt fuer Screenreader am `alt` des
@@ -101,20 +104,20 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
         <CreateMenu onNavigate={onClose} />
       </div>
 
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
+      <nav ref={navRef} className="flex-1 space-y-1 overflow-y-auto px-3 pb-4 pt-1">
         {navGroupsFor(role, showStock).map((g) => (
           <SidebarGroup key={g.key} group={g} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
         ))}
       </nav>
 
-      <div className="sticky bottom-0 border-t border-rule bg-paper px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-xs text-ink-muted">
+      <div className="sticky bottom-0 bg-paper px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-xs text-ink-muted">
         {!collapsed && orgName && (
           <div className="mb-2 truncate font-medium text-ink-soft" title={orgName}>
             {orgName}
           </div>
         )}
         {(!collapsed || update) && (
-          <div className={`mb-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted ${collapsed ? "justify-center" : ""}`}>
+          <div className={`mb-2 flex flex-wrap items-center gap-2 text-[0.6875rem] text-ink-muted ${collapsed ? "justify-center" : ""}`}>
             {!collapsed && <span>v{appVersion}</span>}
             {update && <UpdateBadge notice={update} collapsed={collapsed} />}
           </div>
@@ -126,7 +129,7 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
           <PrivacyToggle />
           <ThemeToggle />
           {!drawer && (
-            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} title={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} className="grid h-9 w-9 place-items-center rounded-md text-ink-muted hover:bg-well hover:text-ink">
+            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} title={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} className="grid h-9 w-9 place-items-center rounded-md text-ink-muted transition-colors hover:bg-well hover:text-ink">
               <NavIcon name={collapsed ? "chevron-right" : "chevron-left"} />
             </button>
           )}

@@ -194,7 +194,7 @@ export function LabelPrinter({ initial, locations, tracked }: { initial: LabelIt
                     <li key={item.id} className="flex items-center gap-2 py-2">
                       <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
                         <span className="font-medium text-ink">{item.title}</span>
-                        <span className="block text-[13px] text-ink-muted">{item.subtitle}</span>
+                        <span className="block text-[0.8125rem] text-ink-muted">{item.subtitle}</span>
                       </span>
                       <input
                         className={`${inputCls} w-16 text-center`}
@@ -224,7 +224,7 @@ export function LabelPrinter({ initial, locations, tracked }: { initial: LabelIt
               </label>
             ))}
           </div>
-          {settings.show.price && hasProducts && <p className="mt-2 text-[13px] text-ink-muted">Gedruckt wird der Endpreis, den deine Kunden zahlen.</p>}
+          {settings.show.price && hasProducts && <p className="mt-2 text-[0.8125rem] text-ink-muted">Gedruckt wird der Endpreis, den deine Kunden zahlen.</p>}
         </Card>
 
         <Card title="3. Welches Papier?">
@@ -245,10 +245,10 @@ export function LabelPrinter({ initial, locations, tracked }: { initial: LabelIt
 
             {settings.template === CUSTOM_TEMPLATE_KEY && (
               <div>
-                <p className="mb-2 text-[13px] text-ink-muted">Alle Maße in Millimetern. Für eine Rolle: Blatt so groß wie das Etikett, je 1 Etikett.</p>
+                <p className="mb-2 text-[0.8125rem] text-ink-muted">Alle Maße in Millimetern. Für eine Rolle: Blatt so groß wie das Etikett, je 1 Etikett.</p>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {CUSTOM.map((c) => (
-                    <label key={c.key} className="flex flex-col gap-1 text-[13px]">
+                    <label key={c.key} className="flex flex-col gap-1 text-[0.8125rem]">
                       <span className="text-ink-soft">{c.label}</span>
                       <input className={input} inputMode="decimal" value={settings.custom[c.key] ?? c.start} onChange={(e) => change({ custom: { ...settings.custom, [c.key]: e.target.value } })} />
                     </label>
@@ -270,7 +270,7 @@ export function LabelPrinter({ initial, locations, tracked }: { initial: LabelIt
                     <input className={input} inputMode="text" value={settings.offsetY} onChange={(e) => change({ offsetY: e.target.value })} />
                   </label>
                 </div>
-                <p className="text-[13px] text-ink-muted">Mit Minus geht es nach links oder oben, zum Beispiel -1,5. Dieser Browser merkt sich die Werte.</p>
+                <p className="text-[0.8125rem] text-ink-muted">Mit Minus geht es nach links oder oben, zum Beispiel -1,5. Dieser Browser merkt sich die Werte.</p>
                 <label className="flex items-center gap-2 text-sm text-ink-soft">
                   <input type="checkbox" className="h-4 w-4" checked={settings.frames} onChange={(e) => change({ frames: e.target.checked })} />
                   Rahmen um jedes Etikett mitdrucken
@@ -279,7 +279,7 @@ export function LabelPrinter({ initial, locations, tracked }: { initial: LabelIt
                   <input type="hidden" name="auftrag" value={testOrder ?? ""} />
                   <Button type="submit" variant="secondary" size="sm" className="min-h-10" disabled={!testOrder}>Testblatt öffnen</Button>
                 </form>
-                <p className="text-[13px] text-ink-muted">Testblatt auf normales Papier drucken, hinter den Etikettenbogen halten und gegen das Licht prüfen.</p>
+                <p className="text-[0.8125rem] text-ink-muted">Testblatt auf normales Papier drucken, hinter den Etikettenbogen halten und gegen das Licht prüfen.</p>
               </div>
             </details>
           </div>
@@ -298,7 +298,7 @@ export function LabelPrinter({ initial, locations, tracked }: { initial: LabelIt
                 <>
                   <LabelSheetPreview page={preview.page} template={template} start={start} onStart={pageNo === 1 ? setStart : undefined} />
                   {!template.roll && pageNo === 1 && template.cols * template.rows > 1 && (
-                    <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
+                    <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-ink-muted">
                       <span className="min-w-0 flex-1">Bogen schon angefangen? Tippe auf das erste freie Etikett.</span>
                       <label className="flex items-center gap-2">
                         ab Nr.
@@ -328,7 +328,7 @@ export function LabelPrinter({ initial, locations, tracked }: { initial: LabelIt
                   {total > 0 ? `${total} ${total === 1 ? "Etikett" : "Etiketten"} als PDF öffnen` : "PDF öffnen"}
                 </Button>
               </form>
-              <p className="text-[13px] text-ink-muted">Im Druckdialog „100 %“ oder „Tatsächliche Größe“ wählen, nicht „An Seite anpassen“.</p>
+              <p className="text-[0.8125rem] text-ink-muted">Im Druckdialog „100 %“ oder „Tatsächliche Größe“ wählen, nicht „An Seite anpassen“.</p>
             </div>
           )}
         </Card>

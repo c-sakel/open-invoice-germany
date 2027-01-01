@@ -55,5 +55,5 @@ export function ClarifyBadge({ collapsed, kind = "clarify" }: { collapsed: boole
 
   if (count <= 0) return null;
   if (collapsed) return <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-stamp" aria-label={`${count} ${label}`} />;
-  return <span className="ml-auto rounded-full bg-stamp px-1.5 text-[10px] font-semibold text-on-accent" aria-label={`${count} ${label}`}>{count}</span>;
+  return <span className="ml-auto rounded-full bg-stamp-tint/12 px-2 py-px text-xs font-semibold text-stamp" aria-label={`${count} ${label}`}>{count}</span>;
 }

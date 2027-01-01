@@ -28,7 +28,7 @@ export function VatElsewhereCard({ open, elsewhere }: { open: OpenVatReturn[]; e
   const save = (r: VatReturnRef, done: boolean): void => run(() => setVatElsewhereAction({ kind: r.kind, year: r.year, period: r.period, done }));
 
   return (
-    <details className="rounded-[var(--radius-card)] border border-rule bg-sheet print:hidden" open={open.some((r) => r.overdue) || undefined}>
+    <details className="card print:hidden" open={open.some((r) => r.overdue) || undefined}>
       <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium sm:px-5">Schon im alten Programm oder über die Kanzlei abgegeben?</summary>
       <div className="px-4 pb-3 sm:px-5">
         <p className="text-sm text-ink-soft">Dann sag es hier. Wir erinnern dich nicht mehr an diesen Zeitraum. Es wird nichts gesendet.</p>

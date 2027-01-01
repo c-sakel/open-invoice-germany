@@ -246,7 +246,7 @@ export function MoreOptions({
       <EditorSection id="internal" draft={draft}>
         <EditorField
           label="Interne Notiz"
-          hint={<span className="rounded bg-seal/10 px-1.5 py-0.5 text-xs font-normal text-seal">nur intern sichtbar, nie in PDF, XRechnung, ZUGFeRD oder Mails</span>}
+          hint={<span className="rounded bg-seal-tint/12 px-1.5 py-0.5 text-xs font-normal text-seal">nur intern sichtbar, nie in PDF, XRechnung, ZUGFeRD oder Mails</span>}
         >
           {(id) => <textarea id={id} className={inputCls} rows={2} value={draft.internalNotes} onChange={(e) => set(dispatch, "internalNotes", e.target.value)} />}
         </EditorField>

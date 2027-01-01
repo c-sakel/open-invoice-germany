@@ -94,7 +94,7 @@ export function BulkCancelDialog({ ids, onDone }: { ids: string[]; onDone: () =>
   const n = cancellable.length;
   return (
     <>
-      <button type="button" onClick={() => void open()} className="rounded-md bg-stamp px-3 py-1.5 text-sm font-medium text-on-accent">
+      <button type="button" onClick={() => void open()} className="rounded-md bg-stamp-fill px-3 py-1.5 text-sm font-medium text-on-accent">
         Stornieren …
       </button>
       <ConfirmDialog

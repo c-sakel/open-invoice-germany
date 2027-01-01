@@ -84,7 +84,7 @@ export function BankCsvForm({ question, askColumns, busy, onSubmit }: { question
 
   return (
     <form
-      className="space-y-4 rounded-md border border-rule bg-paper p-4"
+      className="space-y-4 card p-5"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit({
@@ -104,7 +104,7 @@ export function BankCsvForm({ question, askColumns, busy, onSubmit }: { question
               const examples = [...new Set(rows.map((r) => r[at] ?? "").filter((v) => v !== ""))].slice(0, 3);
               const label = title || `Spalte ${at + 1}`;
               return (
-                <li key={at} className="min-w-0 space-y-1.5 rounded-md border border-rule bg-sheet p-3">
+                <li key={at} className="min-w-0 space-y-1.5 card p-5">
                   <label className="block space-y-1.5">
                     <span className="block truncate font-medium text-ink" title={label}>
                       {label}

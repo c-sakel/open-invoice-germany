@@ -40,8 +40,8 @@ const DOC_HREF: Record<string, (id: string) => string> = {
 
 const NOTICE_TONE: Record<DashboardNotice["tone"], string> = {
   pen: "border-pen/30 bg-pen-wash",
-  seal: "border-seal/30 bg-well",
-  stamp: "border-stamp/30 bg-well",
+  seal: "border-seal-tint/30 bg-well",
+  stamp: "border-stamp-tint/30 bg-well",
 };
 
 /**

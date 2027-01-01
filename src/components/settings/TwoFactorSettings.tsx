@@ -13,8 +13,8 @@ async function post<T>(url: string, body?: unknown): Promise<{ ok: true; data: T
 }
 
 const input = "rounded-md border border-rule-strong px-3 py-2 text-sm";
-const primary = "rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60";
-const card = "max-w-md space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5";
+const primary = "rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60";
+const card = "max-w-md space-y-3 card p-5";
 
 function groupFour(s: string): string {
   return s.replace(/\s/g, "").replace(/(.{4})/g, "$1 ").trim();
@@ -64,7 +64,7 @@ function ConfirmForm({ title, action, submitLabel, onSuccess }: { title: string;
   return (
     <form onSubmit={submit} className={card}>
       <h3 className="text-sm font-semibold">{title}</h3>
-      {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">{error}</div>}
+      {error && <div role="alert" className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{error}</div>}
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium text-ink-soft">Passwort</span>
         <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} required />
@@ -118,7 +118,7 @@ export function TwoFactorSettings({ enabledAt, recoveryCodesRemaining }: { enabl
 
   return (
     <div className="space-y-4">
-      {error && <div role="alert" className="max-w-md rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">{error}</div>}
+      {error && <div role="alert" className="max-w-md rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{error}</div>}
       {enabledAt ? (
         <>
           <p className="text-sm text-ink-soft">

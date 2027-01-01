@@ -37,13 +37,13 @@ export function SecondFactorForm({ redirectTo }: { redirectTo: string }) {
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Zweiter Faktor</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Zweiter Faktor</h1>
         <p className="mt-1 text-sm text-ink-muted">
           {recovery ? "Gib einen deiner Wiederherstellungscodes ein. Jeder Code gilt nur einmal." : "Gib den 6-stelligen Code aus deiner Authenticator-App ein."}
         </p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
-        {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      <form onSubmit={submit} className="space-y-4 card p-6">
+        {error && <div role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">{recovery ? "Wiederherstellungscode" : "Code"}</span>
           <input
@@ -57,7 +57,7 @@ export function SecondFactorForm({ redirectTo }: { redirectTo: string }) {
             required
           />
         </label>
-        <button type="submit" disabled={busy} className="w-full rounded-md bg-pen px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="submit" disabled={busy} className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
           {busy ? "…" : "Anmelden"}
         </button>
         <button type="button" onClick={() => { setRecovery(!recovery); setCode(""); setError(null); }} className="w-full text-center text-sm text-pen hover:underline">

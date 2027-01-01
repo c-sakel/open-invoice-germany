@@ -59,7 +59,7 @@ export default async function BankRulesPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="bankregeln" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Bankregeln</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Bankregeln</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Eine Regel schlägt für passende Bankumsätze eine Kategorie vor. Die automatische Buchung ist je Regel standardmäßig aus und lässt sich nur hier einschalten, mit Obergrenze und Bestätigung.
       </p>
@@ -84,7 +84,7 @@ export default async function BankRulesPage() {
             <LearnedSuppliers rows={learned} enabled={enabled} />
           </Card>
           <section aria-label="Trefferprotokoll" className="space-y-2">
-            <h2 className="text-[15px] font-semibold">Trefferprotokoll</h2>
+            <h2 className="text-[0.9375rem] font-semibold">Trefferprotokoll</h2>
             <BankRuleHits
               rules={rules.map((r) => ({ id: r.id, name: r.name }))}
               hits={hits.map((h) => ({ id: h.id, ruleId: h.ruleId, outcome: h.outcome, reasonCode: h.reasonCode, day: berlinDateKey(h.createdAt) }))}

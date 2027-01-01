@@ -21,7 +21,7 @@ const control = "rounded-[var(--radius-control)] border border-rule-strong bg-sh
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="space-y-3">
-      <legend className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-ink-muted">{title}</legend>
+      <legend className="mb-1 text-[0.8125rem] font-semibold uppercase tracking-wide text-ink-muted">{title}</legend>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{children}</div>
     </fieldset>
   );

@@ -105,7 +105,7 @@ export function IncomeDropzone() {
         {entries.length > 0 ? (
           <ul className="space-y-1 text-sm" aria-label="Ergebnis je Datei">
             {entries.map((e, i) => (
-              <li key={`${i}-${e.name}`} className="rounded-md border border-rule bg-sheet px-3 py-2">
+              <li key={`${i}-${e.name}`} className="rounded-md bg-well px-3 py-2">
                 <span className="font-medium break-all text-ink">{e.name}</span>
                 <span className="block text-ink-soft">
                   <Outcome entry={e} />

@@ -136,18 +136,18 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
 
   return (
     <div className="space-y-4">
-      {reorderError && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">{reorderError}</div>}
+      {reorderError && <div className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{reorderError}</div>}
       <div className="space-y-3">
         {defs.map((d, i) => {
           const f = drafts[d.id];
           if (!f) return null;
           return (
-            <div key={d.id} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-3">
+            <div key={d.id} className="space-y-2 card p-3">
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded-[var(--radius-control)] border border-rule-strong px-1.5 py-0.5 disabled:opacity-40">
+                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 disabled:opacity-40">
                   ↑
                 </button>
-                <button type="button" onClick={() => move(i, 1)} disabled={i === defs.length - 1} className="rounded-[var(--radius-control)] border border-rule-strong px-1.5 py-0.5 disabled:opacity-40">
+                <button type="button" onClick={() => move(i, 1)} disabled={i === defs.length - 1} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 disabled:opacity-40">
                   ↓
                 </button>
                 <span>Schlüssel: {d.key}</span>
@@ -179,7 +179,7 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
                 </label>
               </div>
               <div className="flex items-center gap-3">
-                <button type="button" onClick={() => save(d.id, d.sortOrder)} disabled={busyId === d.id} className="rounded-md bg-pen px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+                <button type="button" onClick={() => save(d.id, d.sortOrder)} disabled={busyId === d.id} className="rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
                   Speichern
                 </button>
                 <button type="button" onClick={() => remove(d.id)} disabled={busyId === d.id} className="text-xs font-medium text-stamp hover:underline">
@@ -193,7 +193,7 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
         {defs.length === 0 && <p className="text-sm text-ink-muted">Noch keine Kundenfelder definiert.</p>}
       </div>
 
-      <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+      <div className="card p-4">
         <h3 className="mb-2 text-sm font-semibold text-ink">Neues Kundenfeld</h3>
         <div className="grid gap-2 sm:grid-cols-2">
           <input
@@ -227,7 +227,7 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
           type="button"
           onClick={create}
           disabled={creating || !newFields.key.trim() || !newFields.label.trim()}
-          className="mt-3 rounded-md bg-pen px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+          className="mt-3 rounded-md bg-pen-fill px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
         >
           {creating ? "…" : "Kundenfeld anlegen"}
         </button>

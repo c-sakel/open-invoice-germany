@@ -90,7 +90,7 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
   return (
     <div className="space-y-4">
       {newToken && (
-        <div className="rounded border border-seal/30 bg-seal/10 p-3 text-sm">
+        <div className="rounded bg-seal-tint/12 p-3 text-sm">
           <p className="font-semibold text-seal">Token — nur jetzt sichtbar, danach nicht mehr abrufbar:</p>
           <code className="mt-1 block break-all rounded bg-sheet p-2 text-xs">{newToken}</code>
           <button type="button" onClick={() => setNewToken(null)} className="mt-2 text-xs font-medium text-seal underline">
@@ -99,7 +99,7 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-3 rounded border border-rule p-3">
+      <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-control)] bg-well/60 p-4">
         <div>
           <label className="block text-xs font-medium text-ink-soft">Name</label>
           <input
@@ -128,7 +128,7 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
           type="button"
           onClick={create}
           disabled={creating}
-          className="rounded bg-pen px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
+          className="rounded bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
         >
           {creating ? "Wird angelegt…" : "Anlegen"}
         </button>

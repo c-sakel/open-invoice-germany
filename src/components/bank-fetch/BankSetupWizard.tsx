@@ -35,7 +35,7 @@ export function TanMethodChooser({ methods, selected, onSelect, disabled }: { me
             <input type="radio" name="tanMethod" className="mt-1" disabled={optical || disabled} checked={selected === m.id} onChange={() => onSelect(m.id)} />
             <span>
               {m.name}
-              {m.decoupled ? <span className="ml-2 rounded bg-ledger/10 px-1.5 py-0.5 text-xs text-ledger">Freigabe in der App</span> : null}
+              {m.decoupled ? <span className="ml-2 rounded bg-ledger-tint/12 px-1.5 py-0.5 text-xs text-ledger">Freigabe in der App</span> : null}
               {optical ? <span className="block text-xs">{OPTICAL_CHIPTAN_HINT}</span> : null}
             </span>
           </label>
@@ -174,7 +174,7 @@ export function BankSetupWizard({ connection, onClose }: { connection: BankConne
   }
 
   return (
-    <section aria-label="Einrichtung" className="space-y-4 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Einrichtung" className="space-y-4 card p-5 text-sm">
       <ErrorBanner message={error ?? undefined} />
       {step === "login" ? (
         <form

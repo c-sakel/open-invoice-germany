@@ -17,7 +17,7 @@ export function StackedBar({
   title,
   segments,
   totalLabel,
-  height = 28,
+  height = 14,
   slim = false,
 }: {
   title: string;
@@ -46,10 +46,10 @@ export function StackedBar({
         <span className="tabular-nums text-ink-soft">{totalLabel}</span>
       </figcaption>
       {visible.length > 0 && (
-        <svg role="img" aria-labelledby={titleId} width="100%" height={height} className="block overflow-hidden rounded-sm">
+        <svg role="img" aria-labelledby={titleId} width="100%" height={height} className="block overflow-hidden rounded-full">
           <title id={titleId}>{`${title}: ${totalLabel}`}</title>
           {rects.map(({ s, x, pct }) => (
-            <rect key={s.key} x={`${x}%`} y={0} width={`${pct}%`} height={height} fill={s.color} stroke="var(--color-sheet)" strokeWidth={1}>
+            <rect key={s.key} x={`${x}%`} y={0} width={`${pct}%`} height={height} fill={s.color} stroke="var(--color-sheet)" strokeWidth={2}>
               <title>{`${s.label}: ${s.valueLabel}`}</title>
             </rect>
           ))}
@@ -58,7 +58,7 @@ export function StackedBar({
       <ul className="mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-ink-soft">
         {visible.map((s) => (
           <li key={s.key} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: s.color }} />
+            <span aria-hidden="true" className="inline-block size-2.5 rounded-full" style={{ backgroundColor: s.color }} />
             <span>{s.label}</span>
             <span className="tabular text-ink">{s.valueLabel}</span>
           </li>

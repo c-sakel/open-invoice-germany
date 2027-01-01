@@ -142,7 +142,7 @@ export function BankUploadForm({ accountingEnabled = false, first = false }: { a
       )}
       <div aria-live="polite" className="space-y-3 empty:hidden">
         {busy && !question ? <p className="text-ink-muted">Datei wird gelesen …</p> : null}
-        {message ? <p className="rounded-md border border-stamp/30 bg-stamp/10 px-3 py-2 text-stamp">{message}</p> : null}
+        {message ? <p className="rounded-md bg-stamp-tint/12 px-3 py-2 text-stamp">{message}</p> : null}
         {supplementHint ? <p className="text-ink-soft">Die Datei kann mit der Option „Nachlese“ ergänzt werden: Belastungen und Rückgaben eigener Zahlungen werden nachgetragen.</p> : null}
       </div>
       {question && file ? (

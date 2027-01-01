@@ -37,7 +37,7 @@ export function RevalidateButton({ id }: { id: string }) {
         type="button"
         disabled={busy}
         onClick={() => void run()}
-        className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
+        className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
       >
         {busy ? "Prüfung läuft …" : "Erneut prüfen"}
       </button>

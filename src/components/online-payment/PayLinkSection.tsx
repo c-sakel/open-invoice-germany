@@ -9,7 +9,7 @@ import { formatCents } from "@/lib/money";
 import { ErrorBanner } from "@/components/forms/fields";
 import { deDateTimeValue } from "./format";
 
-const btn = "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btn = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
 
 /** Bezahllink einer Rechnung: Status, Adresse, Vorgaenge und Aktionen. Interne Ansicht, nie im Beleg. */
 export function PayLinkSection({
@@ -66,9 +66,9 @@ export function PayLinkSection({
   }
 
   return (
-    <div className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+    <div className="space-y-3 card p-4">
       {isTest && (
-        <div role="status" className="rounded-md border border-seal/40 bg-seal/10 p-2 text-sm font-medium text-seal">
+        <div role="status" className="rounded-md bg-seal-tint/12 p-2 text-sm font-medium text-seal">
           {MODE_LABEL.TEST}: Zahlungen werden nicht gebucht. Der Link ist nur zum internen Ausprobieren gedacht.
         </div>
       )}

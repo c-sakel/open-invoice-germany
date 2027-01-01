@@ -75,7 +75,7 @@ export function ProductForm({
       <ErrorBanner message={state.error} />
       {product && <input type="hidden" name="id" value={product.id} />}
 
-      <div className="grid gap-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 sm:grid-cols-2">
+      <div className="grid gap-4 card p-5 sm:grid-cols-2">
         <TextField label="Bezeichnung" name="name" defaultValue={product?.name} required className="sm:col-span-2" />
         <TextAreaField label="Beschreibung" name="description" defaultValue={product?.description} className="sm:col-span-2" hint="Wird bei der Auswahl des Artikels in den Langtext der Position übernommen." />
         <TextField
@@ -131,7 +131,7 @@ export function ProductForm({
         />
       </div>
 
-      <div className="grid gap-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 sm:grid-cols-2">
+      <div className="grid gap-4 card p-5 sm:grid-cols-2">
         {/* Kennung: nur dieses Formular aendert die Lagerfelder, andere Aufrufer der Aktion lassen sie stehen. */}
         <input type="hidden" name="stockFields" value="1" />
         <div className="sm:col-span-2">

@@ -60,7 +60,7 @@ export function DatevTemplateButton({ chart }: { chart: string | null }) {
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-rule p-3 text-sm">
+    <div className="space-y-2 rounded-[var(--radius-control)] bg-well/60 p-4 text-sm">
       <p className="text-xs text-ink-soft">
         Die Vorlagen SKR03 und SKR04 sind nur Vorschläge. Sie fügen fehlende Zeilen ein und bestätigen nichts. {CONSULT_HINT}
       </p>
@@ -146,7 +146,7 @@ export function DatevMappingTable({ rows, info }: { rows: MappingUiRow[]; info: 
         <table className="w-full min-w-[34rem] text-sm">
           <caption className="sr-only">Kontenzuordnung</caption>
           <thead>
-            <tr className="border-b border-rule-strong text-left text-[13px] font-medium text-ink-muted">
+            <tr className="border-b border-rule-strong text-left text-[0.8125rem] font-medium text-ink-muted">
               <th scope="col" className="px-2 py-2">Schlüssel</th>
               <th scope="col" className="px-2 py-2 text-right">Anzahl</th>
               <th scope="col" className="px-2 py-2">Konto</th>
@@ -155,7 +155,7 @@ export function DatevMappingTable({ rows, info }: { rows: MappingUiRow[]; info: 
           </thead>
           <tbody>
             {edit.map((r, i) => (
-              <tr key={`${r.row.kind}:${r.row.key}`} className={`border-b border-rule align-top ${r.row.missing ? "bg-stamp/10" : ""}`} data-missing={r.row.missing ? "true" : undefined}>
+              <tr key={`${r.row.kind}:${r.row.key}`} className={`border-b border-rule align-top ${r.row.missing ? "bg-stamp-tint/12" : ""}`} data-missing={r.row.missing ? "true" : undefined}>
                 <td className="px-2 py-2">
                   <span className="text-xs text-ink-muted">{KIND_LABEL[r.row.kind]}</span>
                   <span className="block font-medium text-ink">{r.row.title}</span>

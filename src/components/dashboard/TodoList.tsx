@@ -6,6 +6,7 @@ import { NavIcon } from "@/components/shell/NavIcons";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { formatCents } from "@/lib/money";
+import type { NavIconName } from "@/lib/nav";
 
 interface TodoText {
   title: string;
@@ -18,18 +19,44 @@ interface TodoText {
 
 const TEXT: Readonly<Record<Exclude<TodoKey, "VAT_RETURN" | "OSS_RETURN" | "CASH">, (n: number) => TodoText>> = {
   RECEIPTS_BOOK: (n) => ({ title: n === 1 ? "Beleg buchen" : "Belege buchen", action: "Buchen", href: "/eingang" }),
-  RECEIPTS_CHECK: (n) => ({ title: n === 1 ? "Neuen Beleg prüfen" : "Neue Belege prüfen", action: "Prüfen", href: "/eingang?tab=NEW" }),
+  RECEIPTS_CHECK: (n) => ({ title: n === 1 ? "neuen Beleg prüfen" : "neue Belege prüfen", action: "Prüfen", href: "/eingang?tab=NEW" }),
   MAILBOX: (n) => ({ title: n === 1 ? "Anlage aus dem Postfach ansehen" : "Anlagen aus dem Postfach ansehen", hint: "Übernehmen, was ein Beleg ist", action: "Ansehen", href: "/eingang/postfach" }),
   PAYMENTS: (n) => ({ title: n === 1 ? "Zahlung zuordnen" : "Zahlungen zuordnen", hint: "Bankumsätze, die noch offen sind", action: "Zuordnen", href: "/bankabgleich" }),
-  PAYMENT_RETURNS: (n) => ({ title: n === 1 ? "Zurückgegebene Zahlung prüfen" : "Zurückgegebene Zahlungen prüfen", action: "Prüfen", href: "/bankabgleich?tab=RETURN", alert: true }),
+  PAYMENT_RETURNS: (n) => ({ title: n === 1 ? "zurückgegebene Zahlung prüfen" : "zurückgegebene Zahlungen prüfen", action: "Prüfen", href: "/bankabgleich?tab=RETURN", alert: true }),
   MISSING_RECEIPTS: (n) => ({ title: n === 1 ? "Beleg fehlt" : "Belege fehlen", hint: "Bezahlt, aber noch ohne Beleg", action: "Ergänzen", href: "/buchhaltung/belege-fehlen" }),
   CLARIFY: (n) => ({ title: n === 1 ? "Buchung klären" : "Buchungen klären", hint: "Hier fehlt eine Angabe von dir", action: "Klären", href: "/buchhaltung/klaeren" }),
-  EXPENSE_MISSING: (n) => ({ title: "Regelmäßige Ausgabe prüfen", hint: n === 1 ? "Beleg oder Zahlung ist nicht gekommen" : "Belege oder Zahlungen sind nicht gekommen", action: "Ansehen", href: "/buchhaltung/regelmaessig" }),
+  EXPENSE_MISSING: (n) => ({ title: n === 1 ? "regelmäßige Ausgabe prüfen" : "regelmäßige Ausgaben prüfen", hint: n === 1 ? "Beleg oder Zahlung ist nicht gekommen" : "Belege oder Zahlungen sind nicht gekommen", action: "Ansehen", href: "/buchhaltung/regelmaessig" }),
   EXPENSE_REMINDER: (n) => ({ title: n === 1 ? "Kündigungsfrist prüfen" : "Kündigungsfristen prüfen", action: "Ansehen", href: "/buchhaltung/regelmaessig" }),
-  INVOICES_OVERDUE: (n) => ({ title: n === 1 ? "Überfällige Rechnung" : "Überfällige Rechnungen", hint: "Zahlung prüfen oder erinnern", action: "Ansehen", href: "/rechnungen?status=overdue", alert: true }),
+  INVOICES_OVERDUE: (n) => ({ title: n === 1 ? "überfällige Rechnung" : "überfällige Rechnungen", hint: "Zahlung prüfen oder erinnern", action: "Ansehen", href: "/rechnungen?status=overdue", alert: true }),
   INVOICE_DRAFTS: (n) => ({ title: n === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe", hint: "Fertigstellen und senden", action: "Ansehen", href: "/rechnungen?status=draft" }),
-  INCOMES_CHECK: (n) => ({ title: n === 1 ? "Hochgeladene Einnahme prüfen" : "Hochgeladene Einnahmen prüfen", hint: "Angaben ansehen und buchen", action: "Prüfen", href: "/einnahmen?status=draft" }),
-  INCOMES_OVERDUE: (n) => ({ title: n === 1 ? "Überfällige Einnahme" : "Überfällige Einnahmen", hint: "Zahlung zuordnen oder beim Kunden nachfragen", action: "Ansehen", href: "/einnahmen?status=overdue", alert: true }),
+  INCOMES_CHECK: (n) => ({ title: n === 1 ? "hochgeladene Einnahme prüfen" : "hochgeladene Einnahmen prüfen", hint: "Angaben ansehen und buchen", action: "Prüfen", href: "/einnahmen?status=draft" }),
+  INCOMES_OVERDUE: (n) => ({ title: n === 1 ? "überfällige Einnahme" : "überfällige Einnahmen", hint: "Zahlung zuordnen oder beim Kunden nachfragen", action: "Ansehen", href: "/einnahmen?status=overdue", alert: true }),
+};
+
+/** Punkte, deren Titel schon für sich steht; weitere nennt der Hinweis darunter. */
+const NO_COUNT: ReadonlySet<TodoKey> = new Set(["VAT_RETURN", "OSS_RETURN", "CASH"]);
+
+const BLUE = "bg-pen-wash text-pen";
+const ORANGE = "bg-seal-tint/12 text-seal";
+const TEAL = "bg-teal/12 text-teal";
+const VIOLET = "bg-vio/12 text-vio";
+const TILE: Readonly<Record<TodoKey, { icon: NavIconName; color: string }>> = {
+  VAT_RETURN: { icon: "chart", color: VIOLET },
+  CASH: { icon: "cash", color: TEAL },
+  OSS_RETURN: { icon: "chart", color: VIOLET },
+  RECEIPTS_BOOK: { icon: "mail", color: ORANGE },
+  RECEIPTS_CHECK: { icon: "mail", color: ORANGE },
+  MAILBOX: { icon: "mail", color: ORANGE },
+  PAYMENTS: { icon: "credit", color: TEAL },
+  PAYMENT_RETURNS: { icon: "credit", color: TEAL },
+  MISSING_RECEIPTS: { icon: "documents", color: ORANGE },
+  CLARIFY: { icon: "check", color: BLUE },
+  EXPENSE_MISSING: { icon: "recurring", color: TEAL },
+  EXPENSE_REMINDER: { icon: "bell", color: TEAL },
+  INVOICES_OVERDUE: { icon: "invoice", color: BLUE },
+  INVOICE_DRAFTS: { icon: "invoice", color: BLUE },
+  INCOMES_CHECK: { icon: "cash", color: BLUE },
+  INCOMES_OVERDUE: { icon: "cash", color: BLUE },
 };
 
 /** Text, Ziel und Knopf eines Punktes. */
@@ -70,27 +97,32 @@ export function todoText(item: TodoItem): TodoText {
   return TEXT[item.key](item.count);
 }
 
-/** Kasten "Als Nächstes" der Startseite: je Punkt Anzahl, Text und ein Knopf; ohne offene Punkte "Alles erledigt". */
+/** Kasten "Das steht an" der Startseite: je Punkt Symbol, Anzahl, Text und ein Knopf; ohne offene Punkte "Alles erledigt". */
 export function TodoList({ items }: { items: readonly TodoItem[] }) {
   return (
-    <Card title="Als Nächstes">
+    <Card title="Das steht an">
       {items.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-ink-soft" data-todo-empty>
           <NavIcon name="check" className="h-5 w-5 text-ledger" />
           Alles erledigt
         </p>
       ) : (
-        <ul className="-my-1 divide-y divide-rule">
+        <ul className="-my-1.5">
           {items.map((item, i) => {
             const t = todoText(item);
             return (
-              <li key={item.key} data-todo={item.key} className="flex items-center gap-4 py-3">
-                <span className={`min-w-7 shrink-0 text-[22px] font-semibold tabular-nums leading-none ${t.alert ? "text-stamp" : "text-ink"}`}>{item.count}</span>
+              <li key={item.key} data-todo={item.key} className="flex items-center gap-3.5 py-2.5">
+                <span aria-hidden="true" className={`grid size-11 shrink-0 place-items-center rounded-[var(--radius-control)] ${t.alert ? "bg-stamp-tint/12 text-stamp" : TILE[item.key].color}`}>
+                  <NavIcon name={TILE[item.key].icon} className="h-5 w-5" />
+                </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium leading-snug">{t.title}</p>
+                  <p className="font-semibold leading-snug">
+                    {NO_COUNT.has(item.key) ? null : <span className="tabular-nums">{item.count} </span>}
+                    {t.title}
+                  </p>
                   {t.hint && <p className={`text-sm leading-snug ${t.alert && (item.key === "VAT_RETURN" || item.key === "OSS_RETURN") ? "text-stamp" : "text-ink-muted"}`}>{t.hint}</p>}
                 </div>
-                <Link href={t.href} aria-label={`${t.title}: ${t.action}`} className={`${buttonClass(i === 0 ? "primary" : "secondary")} min-h-11 min-w-24 shrink-0 sm:min-h-10`}>
+                <Link href={t.href} aria-label={`${t.title}: ${t.action}`} className={`${buttonClass(i === 0 ? "primary" : "tonal")} shrink-0 max-sm:px-3 sm:min-w-26`}>
                   {t.action}
                 </Link>
               </li>

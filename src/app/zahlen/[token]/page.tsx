@@ -57,7 +57,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   } catch (e) {
     if (e instanceof RateLimitError) {
       return (
-        <div className="rounded-lg border border-seal/30 bg-seal/10 p-6 text-center text-sm text-seal">
+        <div className="rounded-lg bg-seal-tint/12 p-6 text-center text-sm text-seal">
           {TEXTS.de.rateLimit} / {TEXTS.en.rateLimit}
         </div>
       );
@@ -75,28 +75,28 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   return (
     <div lang={state.language} className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t.title}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{t.title}</h1>
         <p className="text-sm text-ink-soft">
           {t.invoice} {state.invoiceNumber} {t.from} {state.sellerName}
         </p>
       </header>
 
       {zurueck === "1" && state.kind === "PAYABLE" && (
-        <p role="status" className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm text-ink-soft">
+        <p role="status" className="card p-4 text-sm text-ink-soft">
           {t.processing}
         </p>
       )}
 
       {shown.kind === "PAYABLE" && hinweis.success && hinweis.data === "busy" && (
-        <p role="status" className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm text-ink-soft">
+        <p role="status" className="card p-4 text-sm text-ink-soft">
           {t.busy}
         </p>
       )}
 
       {shown.kind === "PAYABLE" ? (
-        <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+        <section className="space-y-4 card p-5 text-sm">
           {shown.testMode && (
-            <p role="note" className="rounded-md border border-seal/30 bg-seal/10 p-2 text-center font-medium text-seal">
+            <p role="note" className="rounded-md bg-seal-tint/12 p-2 text-center font-medium text-seal">
               {t.testMode}
             </p>
           )}
@@ -113,7 +113,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
           </form>
         </section>
       ) : (
-        <p className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm text-ink-soft">{t[shown.kind]}</p>
+        <p className="card p-5 text-sm text-ink-soft">{t[shown.kind]}</p>
       )}
     </div>
   );

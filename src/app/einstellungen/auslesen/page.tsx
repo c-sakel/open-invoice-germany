@@ -11,7 +11,7 @@ export default async function ExtractionSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="auslesen" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Belege auslesen</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Belege auslesen</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Optional: ein Auslesedienst schlägt Felder aus Belegen vor. Die Vorschläge werden nie ungeprüft übernommen. Die Auslesung ist standardmäßig ausgeschaltet.
       </p>

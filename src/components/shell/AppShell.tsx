@@ -6,6 +6,7 @@ import type { UpdateNotice } from "@/domain/system/update-check";
 import { DEFAULT_APP_NAME } from "@/lib/brand-defaults";
 import { BottomNav } from "./BottomNav";
 import { CommandPalette } from "./CommandPalette";
+import { PageTransition } from "./PageTransition";
 import { ShellProvider } from "./ShellProvider";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -40,7 +41,7 @@ export function AppShell({ orgName, unreadCount, appVersion, update, brand, show
       </a>
       <div className="flex min-h-screen">
         <div className="sticky top-0 hidden h-screen lg:block">
-          <Suspense fallback={<div className="h-full w-60 border-r border-rule bg-paper" />}>
+          <Suspense fallback={<div className="h-full w-[15.5rem] bg-paper" />}>
             <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} />
           </Suspense>
         </div>
@@ -49,7 +50,9 @@ export function AppShell({ orgName, unreadCount, appVersion, update, brand, show
           <Suspense fallback={null}>
             <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} />
           </Suspense>
-          <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 has-[[data-wide]]:max-w-none sm:px-6 sm:py-6 2xl:px-9">{children}</main>
+          <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[86rem] flex-1 px-4 py-5 has-[[data-wide]]:max-w-[104rem] sm:px-7 sm:py-7 2xl:px-10">
+            <PageTransition>{children}</PageTransition>
+          </main>
           <footer className="mx-auto w-full px-4 py-6 text-xs sm:px-6 2xl:px-9 text-ink-muted">
             {/* M1 (Fix-Welle 12c): ohne eigenen Instanznamen zeigte die Fusszeile den
                 Produktnamen doppelt ("OpenInvoice Germany · powered by OpenInvoice

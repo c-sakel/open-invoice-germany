@@ -40,7 +40,7 @@ function skontoHint(draft: DraftState): string | null {
 export function TotalsBlock({ totals, draft, smallAmount = false }: { totals: DraftTotals; draft: DraftState; smallAmount?: boolean }) {
   const sym = useEditorCurrencySymbol();
   if (totals.error) {
-    return <div className="rounded-lg border border-stamp/30 bg-stamp/10 p-4 text-sm text-stamp">{totals.error}</div>;
+    return <div className="rounded-lg bg-stamp-tint/12 p-4 text-sm text-stamp">{totals.error}</div>;
   }
 
   // Kleinunternehmer: eine Summe, keine Steuer.

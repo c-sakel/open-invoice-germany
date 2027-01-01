@@ -39,7 +39,7 @@ export const ACTION_LABEL: Record<Action, string> = {
   UNARCHIVE: "Aus Archiv holen",
 };
 
-const btnCls = "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btnCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
 /** Menuezeile, optisch deckungsgleich mit `ActionMenuItem` (`src/components/detail/ActionMenu.tsx`) — auch von `DocumentActionsMenu.tsx` genutzt. */
 export const documentActionItemCls = "block w-full px-3 py-1.5 text-left hover:bg-paper disabled:opacity-60";
 
@@ -147,7 +147,7 @@ export function NoteDialog({
   onConfirm: () => void;
 }) {
   return (
-    <dialog ref={dialogRef} className="w-full max-w-md rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+    <dialog ref={dialogRef} className="w-full max-w-md p-0">
       <div className="p-5">
         <h2 className="mb-3 text-base font-semibold text-ink">
           {pendingNoteAction === "MARK_REJECTED" ? "Ablehnen" : "Annehmen"} — Notiz (optional)
@@ -160,7 +160,7 @@ export function NoteDialog({
           placeholder="z. B. telefonisch zugesagt am ..."
         />
         <div className="mt-4 flex items-center gap-3">
-          <button type="button" onClick={onConfirm} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+          <button type="button" onClick={onConfirm} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
             Bestätigen
           </button>
           <button type="button" onClick={() => dialogRef.current?.close()} className="text-sm text-ink-muted hover:text-ink">

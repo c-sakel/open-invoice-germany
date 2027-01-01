@@ -423,7 +423,7 @@ export function DocumentEditor({
     }
   }
 
-  const card = "rounded-[var(--radius-card)] border border-rule bg-sheet px-4 py-1";
+  const card = "card px-4 py-1";
   // Kleinunternehmer: ein Betrag ohne Steuer, netto und brutto.
   const hideTax = draft.taxScheme === "KLEINUNTERNEHMER";
   const meta = { mode, isEdit, draft, dispatch, paymentMethods, taxCents: totals.taxCents };

@@ -137,7 +137,7 @@ export default async function DokumentDetail({
             {billing && <BillingStateBadge state={billing.state} billedPermille={billing.billedPermille} />}
             {archived && <span className="inline-block rounded bg-rule-strong px-2 py-0.5 text-xs font-medium text-ink-soft">Archiviert</span>}
             {q.snapshotSource === "MIGRATION" && (
-              <span className="inline-block rounded bg-seal/10 px-2 py-0.5 text-xs font-medium text-seal">
+              <span className="inline-block rounded bg-seal-tint/12 px-2 py-0.5 text-xs font-medium text-seal">
                 Adressstand per Migration eingefroren
               </span>
             )}
@@ -153,7 +153,7 @@ export default async function DokumentDetail({
             <a
               href={`/api/documents/${q.id}/pdf`}
               target="_blank"
-              className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
             >
               PDF
             </a>
@@ -164,7 +164,7 @@ export default async function DokumentDetail({
                   auf der Rechnungsseite selbst umgesetzt. */}
               <Link
                 href={`/rechnungen/neu?customerId=${q.customer.id}`}
-                className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+                className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
               >
                 Neue Rechnung
               </Link>
@@ -204,11 +204,11 @@ export default async function DokumentDetail({
         }
         notice={
           q.kind === "PROFORMA" ? (
-            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+            <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
               Proforma-Rechnung — keine Rechnung im Sinne des § 14 UStG, berechtigt nicht zum Vorsteuerabzug.
             </div>
           ) : billing && billing.viaChain.length > 0 ? (
-            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+            <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
               {billing.viaChain.map((d) => (
                 <p key={d.id}>
                   Ganz oder teilweise berechnet über {KIND_TITLE[d.kind] ?? "Beleg"}{" "}

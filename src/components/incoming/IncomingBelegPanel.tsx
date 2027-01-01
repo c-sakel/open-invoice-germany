@@ -73,7 +73,7 @@ export function IncomingBelegPanel({ id, docType, editable, plain, ai, runs }: P
   }
 
   return (
-    <section aria-label="Belegtyp und Auslesen" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Belegtyp und Auslesen" className="space-y-3 card p-5 text-sm">
       <h2 className="text-base font-medium text-ink">Belegtyp und Auslesen</h2>
       <label className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-ink-soft">Belegtyp</span>

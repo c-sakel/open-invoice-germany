@@ -16,8 +16,8 @@ export function BelegStrecke({ steps, size, hideText = false }: { steps: BelegSt
             : s.state === "todo"
               ? "bg-ink-muted/40"
               : s.stamp
-                ? "bg-pen ring-2 ring-pen/30"
-                : "bg-pen";
+                ? "bg-pen-fill ring-2 ring-pen/30"
+                : "bg-pen-fill";
         const textClass = current
           ? `font-semibold ${s.key === "CANCELLED" ? "text-stamp" : "text-ink"}`
           : s.state === "done"
@@ -26,7 +26,7 @@ export function BelegStrecke({ steps, size, hideText = false }: { steps: BelegSt
         const showText = !small || (current && !hideText);
         return (
           <li key={s.key} aria-current={current ? "step" : undefined} className="flex items-center gap-1.5">
-            {!small && i > 0 && <span aria-hidden="true" className={`h-px w-4 sm:w-8 ${s.state === "todo" ? "bg-rule-strong" : "bg-pen"}`} />}
+            {!small && i > 0 && <span aria-hidden="true" className={`h-px w-4 sm:w-8 ${s.state === "todo" ? "bg-rule-strong" : "bg-pen-fill"}`} />}
             <span aria-hidden="true" className={`${small ? "size-1.5" : "size-2.5"} shrink-0 rounded-full ${marker}`} />
             <span className={`${showText ? "" : "sr-only"} ${small ? "text-xs" : "text-sm"} ${textClass}`}>
               {s.label}

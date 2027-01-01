@@ -134,11 +134,11 @@ export function SendByPostDialog({
       <button
         type="button"
         onClick={() => void open()}
-        className={className ?? "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"}
+        className={className ?? "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"}
       >
         {label}
       </button>
-      <dialog ref={dialogRef} className="w-full max-w-xl rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+      <dialog ref={dialogRef} className="w-full max-w-xl p-0">
         <div className="max-h-[85vh] space-y-3 overflow-y-auto p-5 text-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">{docType === "DUNNING" ? "Mahnung per Post senden" : "Rechnung per Post senden"}</h2>
@@ -148,7 +148,7 @@ export function SendByPostDialog({
           </div>
 
           {loading && <p className="text-ink-muted">Lade Angebot…</p>}
-          {loadError && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-stamp">{loadError}</div>}
+          {loadError && <div className="rounded-md bg-stamp-tint/12 p-3 text-stamp">{loadError}</div>}
 
           {quote && !done && (
             <>
@@ -195,7 +195,7 @@ export function SendByPostDialog({
               <div
                 role="status"
                 className={`rounded-md border p-3 ${
-                  eff === "LIVE" ? "border-stamp/30 bg-stamp/10 text-stamp" : eff === "TEST" ? "border-seal/30 bg-seal/10 text-seal" : "border-rule bg-well text-ink-soft"
+                  eff === "LIVE" ? "border-stamp-tint/30 bg-stamp-tint/12 text-stamp" : eff === "TEST" ? "border-seal-tint/30 bg-seal-tint/12 text-seal" : "border-rule bg-well text-ink-soft"
                 }`}
               >
                 {eff === "OFF_DRY_RUN" && "Postversand ist ausgeschaltet. Es wird nur ein Trockenlauf protokolliert; nichts wird an den Briefdienst übertragen."}
@@ -207,7 +207,7 @@ export function SendByPostDialog({
               </div>
 
               {problems.length > 0 && (
-                <ul className="list-disc space-y-0.5 rounded-md border border-stamp/30 bg-stamp/10 p-3 pl-7 text-stamp">
+                <ul className="list-disc space-y-0.5 rounded-md bg-stamp-tint/12 p-3 pl-7 text-stamp">
                   {problems.map((p) => (
                     <li key={p}>{p}</li>
                   ))}
@@ -215,19 +215,19 @@ export function SendByPostDialog({
               )}
 
               {testBlocksLive && quote.activeJob && (
-                <div role="alert" className="space-y-2 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-stamp">
+                <div role="alert" className="space-y-2 rounded-md bg-stamp-tint/12 p-3 text-stamp">
                   <p className="font-medium">Testauftrag zuerst stornieren.</p>
                   <p>Für diesen Beleg besteht ein Testauftrag in der Postbox des Briefdienstes. Er kann dort manuell versendet werden; ein Live-Versand würde den Brief doppelt auslösen.</p>
                   {quote.activeJob.cancellable ? (
                     confirmCancel ? (
-                      <div role="alertdialog" aria-label="Storno bestätigen" className="space-y-2 rounded-md border border-stamp/40 bg-sheet p-3">
+                      <div role="alertdialog" aria-label="Storno bestätigen" className="space-y-2 rounded-md border border-stamp-tint/40 bg-sheet p-3">
                         <p className="font-medium">Testauftrag beim Briefdienst wirklich stornieren?</p>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => void cancelActive()}
-                            className="rounded-md border border-stamp/40 bg-stamp px-3 py-1.5 font-medium text-on-accent disabled:opacity-60"
+                            className="rounded-md border border-stamp-tint/40 bg-stamp-fill px-3 py-1.5 font-medium text-on-accent disabled:opacity-60"
                           >
                             Ja, stornieren
                           </button>
@@ -241,7 +241,7 @@ export function SendByPostDialog({
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmCancel(true)}
-                        className="rounded-md border border-stamp/40 bg-sheet px-3 py-1.5 font-medium text-stamp hover:bg-stamp/10 disabled:opacity-60"
+                        className="rounded-md border border-stamp-tint/40 bg-sheet px-3 py-1.5 font-medium text-stamp hover:bg-stamp-tint/12 disabled:opacity-60"
                       >
                         Testauftrag stornieren{quote.activeJob.remainingMs !== null ? ` (noch ${remainingLabel(quote.activeJob.remainingMs)})` : ""}
                       </button>
@@ -253,14 +253,14 @@ export function SendByPostDialog({
               )}
 
               {unsettled && (
-                <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-stamp">
+                <div role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-stamp">
                   <p className="font-medium">Ausgang unklar oder Übertragung läuft.</p>
                   <p>Ein erneuter Versand ist gesperrt. Bitte den Auftrag erst im Postversand-Protokoll prüfen und manuell abschließen (beim Briefdienst nachsehen, ob der Brief dort ist).</p>
                 </div>
               )}
 
               {needsRepeat && (
-                <label className="flex items-start gap-2 rounded-md border border-seal/30 bg-seal/10 p-3 text-seal">
+                <label className="flex items-start gap-2 rounded-md bg-seal-tint/12 p-3 text-seal">
                   <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} className="mt-1 h-4 w-4" />
                   <span>
                     <span className="font-medium">Erneut senden.</span> Dieser Beleg wurde bereits per Post versendet (oder der Versand läuft). Ein weiterer Versand verursacht erneut Kosten.
@@ -268,7 +268,7 @@ export function SendByPostDialog({
                 </label>
               )}
 
-              {notice && <div className="rounded-md border border-rule bg-paper p-3 text-ink-soft">{notice}</div>}
+              {notice && <div className="card p-5 text-ink-soft">{notice}</div>}
 
               <label className="flex items-start gap-2">
                 <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-1 h-4 w-4" />
@@ -283,7 +283,7 @@ export function SendByPostDialog({
                   type="button"
                   disabled={blocked || busy}
                   onClick={() => void send()}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-60 ${eff === "LIVE" ? "bg-stamp" : "bg-pen hover:bg-pen-strong"}`}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-60 ${eff === "LIVE" ? "bg-stamp-fill" : "bg-pen-fill hover:bg-pen-fill-hover"}`}
                 >
                   {busy ? "Sende…" : sendLabel}
                 </button>
@@ -293,13 +293,13 @@ export function SendByPostDialog({
 
           {done && result && (
             <div className="space-y-3">
-              <div role="status" className="rounded-md border border-ledger/30 bg-ledger/10 p-3 text-ledger">
+              <div role="status" className="rounded-md bg-ledger-tint/12 p-3 text-ledger">
                 {result.status === "DRY_RUN"
                   ? "Trockenlauf protokolliert. Es wurde nichts versendet."
                   : `Übertragen an den Briefdienst (${MODE_LABEL[eff] ?? eff}). Stornieren ist im Postversand-Verlauf noch 15 Minuten möglich.`}
               </div>
               <div className="flex justify-end">
-                <button type="button" onClick={close} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+                <button type="button" onClick={close} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
                   Schließen
                 </button>
               </div>

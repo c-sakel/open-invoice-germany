@@ -80,7 +80,7 @@ export function RichTextField({
 
   const html = showPreview ? renderRichTextHtml(parseRichText(value)) : "";
 
-  const btn = "rounded border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper";
+  const btn = "rounded bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper";
 
   return (
     <div className={`group flex min-w-0 flex-col gap-1 text-sm ${compact ? "relative text-xs" : ""}`}>
@@ -88,7 +88,7 @@ export function RichTextField({
         <label htmlFor={id} className={compact ? "sr-only" : "font-medium text-ink-soft"}>
           {label}
         </label>
-        <div className={compact ? "absolute right-0 top-full z-20 mt-0.5 hidden flex-wrap gap-1 rounded-md border border-rule bg-sheet p-1 shadow-md group-focus-within:flex" : "flex gap-1"}>
+        <div className={compact ? "absolute right-0 top-full z-20 mt-0.5 hidden flex-wrap gap-1 rounded-md border border-rule bg-sheet p-1 shadow-float group-focus-within:flex" : "flex gap-1"}>
           <button type="button" className={btn} title="Fett" onClick={() => wrap("**", "**")}>
             <strong>F</strong>
           </button>

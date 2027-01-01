@@ -87,7 +87,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
           {empty ? null : (
             <details className="min-w-0 text-sm open:w-full">
               <summary className={`${buttonClass("secondary")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>Kontoauszug importieren</summary>
-              <div className="mt-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+              <div className="mt-3 card p-4">
                 <BankUploadForm accountingEnabled={catalog.enabled} />
               </div>
             </details>
@@ -99,7 +99,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
         ) : (
           <>
             {catalog.enabled && missing > 0 && (
-              <p role="status" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-seal">
+              <p role="status" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-seal">
                 Bei {missing} {missing === 1 ? "Buchung" : "Buchungen"} fehlt noch ein Beleg.{" "}
                 <Link href="/buchhaltung/belege-fehlen" className="font-medium underline">
                   Belege fehlen
@@ -120,7 +120,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
           </>
         )}
         {balance && !empty && (
-          <details open={balance.accounts.some((a) => a.status === "DEVIATION")} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+          <details open={balance.accounts.some((a) => a.status === "DEVIATION")} className="card p-4 text-sm">
             <summary className="cursor-pointer font-medium text-ink">Stimmt der Kontostand?</summary>
             <div className="mt-3">
               <BalanceCheckCard check={balance} />

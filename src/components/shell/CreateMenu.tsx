@@ -38,7 +38,7 @@ export function CreateMenu({ onNavigate }: { onNavigate?: () => void }) {
         aria-expanded={open}
         aria-label="Neu anlegen"
         title="Neu anlegen"
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-pen text-on-accent hover:bg-pen-strong"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-pen-fill text-on-accent shadow-pen transition-[background-color,transform] duration-150 hover:bg-pen-fill-hover active:scale-95"
       >
         <NavIcon name="plus" className="h-[18px] w-[18px]" />
       </button>
@@ -54,7 +54,7 @@ export function CreateMenu({ onNavigate }: { onNavigate?: () => void }) {
             close();
           }
         }}
-        className="rounded-[var(--radius-card)] border border-rule bg-sheet-raised p-1.5 shadow-lg"
+        className="rounded-[var(--radius-lg)] bg-sheet-raised p-1.5 shadow-float"
       >
         {actions.map((a) => (
           <Link

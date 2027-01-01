@@ -12,7 +12,7 @@ export function ActionNote({ note }: { note: Note | null }) {
   }, [note]);
   if (!note) return null;
   return (
-    <p ref={ref} role={note.ok ? "status" : "alert"} className={`scroll-my-24 rounded-md p-3 text-sm ${note.ok ? "bg-pen-wash text-ink" : "border border-stamp/30 bg-stamp/10 text-stamp"}`}>
+    <p ref={ref} role={note.ok ? "status" : "alert"} className={`scroll-my-24 rounded-md p-3 text-sm ${note.ok ? "bg-pen-wash text-ink" : "bg-stamp-tint/12 text-stamp"}`}>
       {note.text}
       {note.link && (
         <>

@@ -227,7 +227,7 @@ export function SetupWizard({ datevChart, currentYear, today }: Props) {
           <div className="space-y-4 text-sm">
             {preview.chartMismatch && <ErrorBanner message={`Der Kontenrahmen stimmt nicht mit den DATEV-Einstellungen (${preview.datevChart ?? "–"}) überein. Bitte in Schritt 1 angleichen.`} />}
             {gaps.numberTaken.length > 0 && (
-              <p className="rounded-md bg-stamp/10 px-3 py-2 text-stamp">
+              <p className="rounded-md bg-stamp-tint/12 px-3 py-2 text-stamp">
                 Diese Nummern sind schon belegt, bitte andere wählen: {gaps.numberTaken.map((n) => `${n.number} (${n.systemKey})`).join(", ")}.
               </p>
             )}

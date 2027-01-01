@@ -117,7 +117,7 @@ export function TagPicker({
             type="button"
             onClick={() => void add()}
             disabled={!selected || busy !== null}
-            className="shrink-0 rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+            className="shrink-0 rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
           >
             {busy === selected && selected ? "…" : "Hinzufügen"}
           </button>

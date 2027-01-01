@@ -109,10 +109,10 @@ export function MailboxSettingsForm({ initial }: { initial: MailboxSettingsClien
 
   return (
     <div className="space-y-6">
-      <p role="note" className="max-w-3xl rounded-md border border-rule bg-paper p-3 text-sm text-ink-soft">
+      <p role="note" className="max-w-3xl card p-5 text-sm text-ink-soft">
         {MAILBOX_NOTICE}
       </p>
-      <p role="note" className="max-w-3xl rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
+      <p role="note" className="max-w-3xl rounded-md bg-seal-tint/12 p-3 text-sm text-ink">
         {SENDER_FILTER_WARNING}
       </p>
 
@@ -120,13 +120,13 @@ export function MailboxSettingsForm({ initial }: { initial: MailboxSettingsClien
       <ErrorBanner message={error ?? undefined} />
       {info ? <p className="text-sm text-ledger">{info}</p> : null}
       {savedOnce && !view.hasPassword ? (
-        <p role="alert" className="max-w-3xl rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
+        <p role="alert" className="max-w-3xl rounded-md bg-seal-tint/12 p-3 text-sm text-ink">
           {PASSWORD_AGAIN_NOTICE}
         </p>
       ) : null}
 
       <form onSubmit={submit} className="space-y-6">
-        <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+        <section className="space-y-4 card p-5">
           <h2 className="font-semibold text-ink">Zugang</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -178,7 +178,7 @@ export function MailboxSettingsForm({ initial }: { initial: MailboxSettingsClien
         </section>
       </form>
 
-      <section className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-3 card p-5">
         <h2 className="font-semibold text-ink">Prüfen, einschalten, abrufen</h2>
         <p className="text-xs text-ink-muted">Der Verbindungstest geht nur zum oben eingetragenen und gespeicherten Server. Einschalten ist erst nach einem erfolgreichen Test möglich.</p>
         <div className="flex flex-wrap gap-2">

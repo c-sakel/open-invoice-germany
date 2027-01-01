@@ -132,7 +132,7 @@ export function SplitList({
   const split = selectedId !== null;
   return (
     <SplitContext.Provider value={{ selectedId, wide, rowClick, close: () => toggle(false) }}>
-      <div ref={root} className={split ? "xl:grid xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start xl:gap-4" : undefined}>
+      <div ref={root} className={split ? "xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start xl:gap-5" : undefined}>
         {!open && ids.length > 0 ? (
           <div className="mb-2 hidden justify-end xl:flex">
             <Button variant="quiet" size="sm" onClick={() => toggle(true)}>
@@ -145,10 +145,10 @@ export function SplitList({
           <aside
             aria-label={label}
             data-split-preview=""
-            className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[var(--radius-card)] border border-rule bg-sheet p-4 xl:block"
+            className="sticky top-5 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto card p-4 xl:block"
           >
             {/* Je Zeile neu: offene Eingaben gehoeren nie zur naechsten Zeile. */}
-            <div key={selectedId}>{preview(selectedId)}</div>
+            <div key={selectedId} className="pop-in">{preview(selectedId)}</div>
           </aside>
         ) : null}
       </div>
@@ -193,9 +193,9 @@ export function PreviewHead({ title, children }: { title: ReactNode; children?: 
 /** Angaben der Vorschau: Bezeichnung links, Wert rechts. */
 export function PreviewFacts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
   return (
-    <dl className="mt-3 divide-y divide-rule border-y border-rule text-sm">
+    <dl className="mt-3 divide-y divide-rule text-sm">
       {rows.map((r) => (
-        <div key={r.label} className="flex items-baseline justify-between gap-3 py-1.5">
+        <div key={r.label} className="flex items-baseline justify-between gap-3 py-2">
           <dt className="shrink-0 text-ink-muted">{r.label}</dt>
           <dd className="min-w-0 text-right text-ink [overflow-wrap:anywhere]">{r.value}</dd>
         </div>

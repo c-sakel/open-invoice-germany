@@ -1,5 +1,6 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { PageContainer } from "@/components/PageContainer";
@@ -98,9 +99,10 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
     <PageContainer width="wide">
     <div className="space-y-4">
       <IncomingDropzone booking={scope !== null} scan={scan === "1"} />
+      <div className="flex flex-wrap items-center gap-3 empty:hidden">
       {queue ? (
         <IfAllowed>
-          <Link href={queue.href} className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm font-medium text-pen hover:border-pen sm:inline-flex">
+          <Link href={queue.href} className={`${buttonClass("tonal")} max-sm:w-full`}>
             {bookAllLabel(queue.count)} <span aria-hidden="true">→</span>
           </Link>
         </IfAllowed>
@@ -108,7 +110,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
       {mailboxOpen !== null ? (
         <IfAllowed href="/eingang/postfach">
           <p className="text-sm">
-            <Link href="/eingang/postfach" className="inline-flex min-h-10 items-center rounded-md border border-rule-strong px-3 py-1 font-medium text-ink-soft hover:bg-paper">
+            <Link href="/eingang/postfach" className={buttonClass("secondary")}>
               Postfach ({mailboxOpen})
             </Link>
             <span className="ml-2 text-ink-muted">Anlagen aus dem Rechnungs-Postfach zur Sichtung</span>
@@ -116,6 +118,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
         </IfAllowed>
       ) : null}
       <RereadIncoming state={await rereadState(org.id)} />
+      </div>
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />
       <CategoryTotals totals={totals} active={report?.params.kategorie} params={{ q, kontakt: kontakt?.id, kostenstelle: report?.params.kostenstelle, von: report?.params.von, bis: report?.params.bis }} />
       <IncomingList preview={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)} rows={rows.map((r) => ({ ...r, extras: extras.rows[r.id] }))} bulk={{ ...choices, today, lastAccount }} suggestions={suggestions} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} report={report} costCenters={await costCenterFilterOptions(org.id)} />

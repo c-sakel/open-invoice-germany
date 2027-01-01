@@ -40,7 +40,7 @@ export function BookedNotice({ id, booked }: { id: string; booked: BookedNoticeD
   if (!undone && booked === null) return null;
   if (!mayEdit) return null;
   return (
-    <div className="space-y-1 rounded-[var(--radius-card)] border border-rule bg-sheet px-4 py-3 text-sm">
+    <div className="space-y-1 card px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p role="status" className="min-w-0 text-ink [overflow-wrap:anywhere]">
           {undone || booked === null ? (

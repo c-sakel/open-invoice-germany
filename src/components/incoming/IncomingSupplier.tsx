@@ -77,7 +77,7 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
   }
 
   return (
-    <section aria-label="Lieferant" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Lieferant" className="space-y-3 card p-5 text-sm">
       <h2 className="text-base font-medium text-ink">Lieferant</h2>
       {contact ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -111,7 +111,7 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
               <p className="font-medium text-ink-soft">Vorschläge</p>
               <ul className="mt-1 space-y-1">
                 {suggestions.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule bg-sheet px-3 py-2">
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-well px-3 py-2">
                     <span className="min-w-0 break-words">
                       {s.name}
                       {s.customerNumber ? <span className="text-ink-soft"> ({s.customerNumber})</span> : null}
@@ -142,7 +142,7 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
 
           {form ? (
             <form
-              className="space-y-2 rounded-md border border-rule bg-sheet p-3"
+              className="space-y-2 card p-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 void create(form.values);

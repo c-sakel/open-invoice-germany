@@ -145,7 +145,7 @@ export function BookingPanel({
       </div>
 
       {result && (
-        <p role={result.ok ? "status" : "alert"} className={`rounded-md p-3 text-sm ${result.ok ? "bg-pen-wash text-ink" : "border border-stamp/30 bg-stamp/10 text-stamp"}`}>
+        <p role={result.ok ? "status" : "alert"} className={`rounded-md p-3 text-sm ${result.ok ? "bg-pen-wash text-ink" : "bg-stamp-tint/12 text-stamp"}`}>
           {result.text}
         </p>
       )}

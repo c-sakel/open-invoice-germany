@@ -32,7 +32,7 @@ export default async function NeuesAboPage() {
 
   if (customerCount === 0) {
     return (
-      <div className="rounded-lg border border-seal/30 bg-seal/10 p-6 text-sm text-seal">
+      <div className="rounded-lg bg-seal-tint/12 p-6 text-sm text-seal">
         Noch keine Kunden angelegt. Lege zuerst einen{" "}
         <Link href="/kunden/neu" className="font-medium underline">
           Kunden an
@@ -48,7 +48,7 @@ export default async function NeuesAboPage() {
         <Link href="/abos" className="text-sm text-ink-muted hover:text-ink">
           ← Abos
         </Link>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Neues Abo</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Neues Abo</h1>
       </div>
       <NewRecurringForm
         products={products}
