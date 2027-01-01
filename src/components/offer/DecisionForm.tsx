@@ -1,7 +1,7 @@
 "use client";
 
 import { buttonClass } from "@/components/ui/Button";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import type { ActionResult } from "@/app/actions/result";
 import { ActionForm } from "@/components/forms/ActionForm";
 import type { DocLanguage, DocStrings } from "@/lib/i18n/doc";
@@ -21,6 +21,17 @@ export function DecisionForm({
   strings: DocStrings["publicOffer"]["form"];
 }) {
   const [state, action, pending] = useActionState<ActionResult, FormData>(decide, initialState);
+  // Nach der Antwort verschwindet das Formular; die Bestaetigung steht oben, am Handy sonst ausserhalb des Bildes.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (pending) sent.current = true;
+  }, [pending]);
+  useEffect(
+    () => () => {
+      if (sent.current) window.scrollTo({ top: 0 });
+    },
+    [],
+  );
 
   return (
     <ActionForm action={action} state={state} className="space-y-4 card p-5">

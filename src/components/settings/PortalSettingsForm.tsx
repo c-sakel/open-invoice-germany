@@ -80,8 +80,6 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
       >
         {enabled ? "Das Kundenportal ist eingeschaltet." : "Das Kundenportal ist ausgeschaltet. Bestehende Links zeigen nichts an."}
       </div>
-      <ErrorBanner message={error ?? undefined} />
-      {done && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
       <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Allgemein</h2>
@@ -137,9 +135,13 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
         </div>
       </section>
 
-      <Button type="submit" variant="primary" disabled={pending}>
-        {pending ? "Speichern …" : "Speichern"}
-      </Button>
+      <ErrorBanner message={error ?? undefined} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Speichern …" : "Speichern"}
+        </Button>
+        {done && <p role="status" className="text-sm text-ledger">Einstellungen gespeichert.</p>}
+      </div>
     </form>
   );
 }

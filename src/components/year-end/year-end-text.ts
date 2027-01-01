@@ -192,7 +192,7 @@ export function yearEndText(item: YearEndItem, year: number, accounting: boolean
         title: `Geschäftsjahr ${next} anlegen`,
         text: clear
           ? `Das Geschäftsjahr ${next} ist da. Prüf kurz, ob die Versteuerung noch passt.`
-          : `Im Dezember entsteht es von selbst, mit den Einstellungen von ${year}. Du kannst es auch gleich anlegen.`,
+          : `Es entsteht ab Dezember von selbst, mit den Einstellungen von ${year}. Du kannst es auch gleich anlegen.`,
         href: "/einstellungen/buchhaltung",
         button: "Zu den Einstellungen",
         ...(clear ? {} : { createYear: next }),

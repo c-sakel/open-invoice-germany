@@ -32,7 +32,7 @@ export function PortalOfferList({ offers, token, lang }: { offers: PortalOffer[]
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="mr-auto font-medium tabular-nums text-ink sm:mr-2">{formatDocMoney(o.grossCents, o.currency, lang)}</span>
+            <span className="w-full font-medium tabular-nums text-ink sm:mr-2 sm:w-auto">{formatDocMoney(o.grossCents, o.currency, lang)}</span>
             <Link href={`/portal/${token}/angebot/${o.id}`} prefetch={false} className={buttonClass(o.status === "OPEN" ? "primary" : "secondary", "sm")}>
               {o.status === "OPEN" ? t.answer : t.view}
             </Link>

@@ -16,12 +16,12 @@ function UndoButton({ row, assignmentId, recorded, label, amount, onDone }: { ro
   const key = useRef<string | null>(null);
   return (
     <BankReasonDialog
-      triggerLabel="Zurücknehmen"
+      triggerLabel={recorded ? "Verbindung lösen" : "Zurücknehmen"}
       title={recorded ? "Verbindung lösen" : "Zuordnung zurücknehmen"}
       tone="danger"
       message={recorded ? `Der Umsatz über ${amount} ist danach wieder offen und wird nicht noch einmal verbunden. Die eingetragene Zahlung bleibt bestehen.` : `Die Zuordnung „${label}“ über ${amount} wird per Gegenbuchung storniert. Die ursprüngliche Buchung bleibt erhalten. Liegt sie in einer geschlossenen Periode, wird am 1. des Folgemonats storniert.`}
       fieldLabel="Grund (mindestens 10 Zeichen)"
-      confirmLabel="Zurücknehmen"
+      confirmLabel={recorded ? "Verbindung lösen" : "Zurücknehmen"}
       minLength={10}
       onSubmit={async (reason) => {
         key.current ??= newUuid();

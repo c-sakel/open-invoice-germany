@@ -45,10 +45,13 @@ export function YearEndList({ list }: { list: YearEndChecklist }) {
                         {item.checkedOn === null ? <p className="text-ink-soft">{t.text}</p> : <p className="text-ink-muted">Von dir abgehakt am {formatIsoDayDe(item.checkedOn)}.</p>}
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {t.createYear !== undefined && <CreateYearButton year={t.createYear} variant="secondary" />}
-                        <Link href={t.href} className={`${buttonClass(item.state === "OPEN" ? "secondary" : "quiet", "sm")} min-h-11 ${item.state === "OPEN" ? "" : "-ml-2.5"}`}>
-                          {t.button}
-                        </Link>
+                        {t.createYear !== undefined ? (
+                          <CreateYearButton year={t.createYear} variant="secondary" />
+                        ) : (
+                          <Link href={t.href} className={`${buttonClass(item.state === "OPEN" ? "secondary" : "quiet", "sm")} min-h-11 ${item.state === "OPEN" ? "" : "-ml-2.5"}`}>
+                            {t.button}
+                          </Link>
+                        )}
                         <IfAllowed>
                           {item.checkedOn !== null ? (
                             <Button variant="quiet" size="sm" className="min-h-11" disabled={pending} onClick={() => check(item, false)}>

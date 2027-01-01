@@ -55,7 +55,7 @@ export async function openPortal(token: string): Promise<{ link: ResolvedPortalL
       <div lang={lang} className="mx-auto max-w-md space-y-4">
         <p className="text-sm text-ink-soft">{company}</p>
         {gate.reason === "ASK" ? (
-          <PostalCodeForm enter={enterPostalCodeAction.bind(null, token)} strings={{ ...t.postal, intro: t.postal.intro(company) }} />
+          <PostalCodeForm enter={enterPostalCodeAction.bind(null, token)} strings={{ heading: t.postal.heading, intro: t.postal.intro(company), label: t.postal.label, submit: t.postal.submit, checking: t.postal.checking }} />
         ) : (
           <p role="status" className="card p-6 text-ink">
             {postalMessage(gate, company, lang)}

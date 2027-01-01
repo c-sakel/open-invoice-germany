@@ -3,6 +3,7 @@
  * Angebotsannahme) und die Abfrage der Postleitzahl mit dauerhaftem Zaehler. Eigenes Jahr 2194.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const req = vi.hoisted(() => ({ headers: new Headers(), cookies: new Map<string, string>() }));
@@ -200,6 +201,22 @@ describe("Postleitzahl", () => {
     await reload();
   };
   const wrong = (now: Date) => enterPostalCode(link, "99999", now);
+
+  it("die Abfrage bekommt nur Texte: Funktionen lassen sich nicht an den Browser geben", async () => {
+    await lock();
+    const el = (await PortalPage({ params: Promise.resolve({ token }) })) as ReactElement;
+    const strings: unknown[] = [];
+    const walk = (n: unknown): void => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (typeof n !== "object" || n === null || !("props" in n)) return;
+      const props = n.props as { strings?: object; children?: unknown };
+      if (props.strings) strings.push(...Object.values(props.strings));
+      walk(props.children);
+    };
+    walk(el);
+    expect(strings.length).toBeGreaterThan(3);
+    expect(strings.every((x) => typeof x === "string")).toBe(true);
+  });
 
   it("Schreibweisen: Leerzeichen, Landeskürzel, Kleinbuchstaben", () => {
     expect([" 20 095", "D-20095", "de 20095", "20095"].map(normalizePostalCode)).toEqual(["20095", "20095", "20095", "20095"]);
