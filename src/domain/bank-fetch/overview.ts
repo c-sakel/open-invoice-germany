@@ -1,6 +1,6 @@
 /**
- * Alle Geldkonten der Firma auf einen Blick (Kontenleiste der Bankseite): verbundene Konten, Konten aus hochgeladenen
- * Dateien und im Kontenplan hinterlegte. Nur lesend; die IBAN verlaesst den Dienst nur maskiert, `key` ist ein kurzer
+ * Alle Bankkonten der Firma auf einen Blick (Kontenleiste der Bankseite): verbundene Konten und Konten aus hochgeladenen
+ * Dateien. Nur lesend; die IBAN verlaesst den Dienst nur maskiert, `key` ist ein kurzer
  * Hash fuer die Adresse der Seite.
  */
 import { createHash } from "node:crypto";
@@ -51,7 +51,7 @@ export async function loadBankOverview(orgId: string, now: Date = new Date()): P
       take: MAX_FETCH_ACCOUNTS * 2,
     }),
     dbInternal.ledgerAccount.findMany({ where: { orgId, iban: { not: null }, archived: false }, select: { iban: true, name: true, systemKey: true }, orderBy: { number: "asc" } }),
-    dbInternal.bankTransaction.groupBy({ by: ["accountIban", "status"], where: { orgId }, _count: { _all: true } }),
+    dbInternal.bankTransaction.groupBy({ by: ["accountIban", "status"], where: { orgId }, _count: { _all: true }, _max: { createdAt: true } }),
     dbInternal.bankStatementImport.groupBy({ by: ["accountIban"], where: { orgId, accountIban: { not: null } }, _max: { createdAt: true } }),
     dbInternal.bankStatementBalance.findMany({
       where: { orgId, currency: "EUR", code: { in: ["CLBD", "ITBD"] } },
@@ -61,14 +61,17 @@ export async function loadBankOverview(orgId: string, now: Date = new Date()): P
     }),
   ]);
   const open = new Map<string, number>();
+  const latest = new Map<string, Date>();
   for (const g of counted) {
     const iban = normalizeIban(g.accountIban);
     open.set(iban, (open.get(iban) ?? 0) + (["MATCHED", "IGNORED", "RETURN_DONE"].includes(g.status) ? 0 : g._count._all));
+    const at = g._max.createdAt;
+    if (at !== null && at > (latest.get(iban) ?? new Date(0))) latest.set(iban, at);
   }
   const imported = new Map(imports.flatMap((i) => (i.accountIban === null ? [] : [[normalizeIban(i.accountIban), i._max.createdAt] as const])));
   const stated = new Map(balances.map((b) => [normalizeIban(b.accountIban), b] as const));
   const nameByIban = new Map(ledger.map((l) => [normalizeIban(l.iban!), l.systemKey === "BANK" ? null : l.name] as const));
-  const ibans = [...new Set([...linked.map((l) => normalizeIban(l.iban)), ...nameByIban.keys(), ...open.keys()])].filter((i) => i !== "");
+  const ibans = [...new Set([...linked.map((l) => normalizeIban(l.iban)), ...open.keys()])].filter((i) => i !== "");
 
   const ibanByKey = new Map<string, string>();
   const warnBefore = now.getTime() + CONSENT_WARN_DAYS * 86_400_000;
@@ -103,7 +106,7 @@ export async function loadBankOverview(orgId: string, now: Date = new Date()): P
       source,
       connectionId: link?.connection.id ?? null,
       autoEnabled: link?.connection.autoEnabled ?? false,
-      lastAt: link ? (link.lastFetchedTo === null ? null : link.connection.lastSuccessAt) : (imported.get(iban) ?? null),
+      lastAt: link ? (link.lastFetchedTo === null ? null : link.connection.lastSuccessAt) : (imported.get(iban) ?? latest.get(iban) ?? null),
       consentUntil: until,
       health,
       openCount: open.get(iban) ?? 0,

@@ -73,8 +73,8 @@ const noop = () => {};
 describe("Produkt-ID", () => {
   it("ohne ID: Hinweis mit Link, Feld leer", () => {
     const html = renderToStaticMarkup(<ProductIdForm configured={false} />);
-    expect(html).toContain("Die Registrierung ist bei der Deutschen Kreditwirtschaft kostenlos");
-    expect(html).toContain('href="https://www.fints.org"');
+    expect(html).toContain("Du beantragst sie einmal bei der Deutschen Kreditwirtschaft");
+    expect(html).toContain('href="https://www.fints.org/de/hersteller/produktregistrierung"');
     expect(html).not.toMatch(/name="productId"[^>]*value="[^"]/);
     expect(html).not.toContain("hinterlegt\"");
   });
@@ -105,7 +105,7 @@ describe("PIN-Felder", () => {
     expect(html).toMatch(/autoComplete|autocomplete="off"/i);
     expect(html).not.toMatch(/name="pin"[^>]*value="[^"]/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>PIN speichern<\/button>/);
-    expect(html).toContain("Zahlungen in Ihrem Online-Banking");
+    expect(html).toContain("Zahlungen in deinem Online-Banking");
   });
   it("abgelehnter Zugang verlangt die ausdrueckliche Bestaetigung", () => {
     const rejected = renderToStaticMarkup(<StoredPinForm connectionId="c1" state="PIN_REJECTED" lastErrorCode="PIN_REJECTED" onSaved={noop} onError={noop} />);
@@ -134,7 +134,7 @@ describe("Automatischer Abruf", () => {
 describe("Freigabe", () => {
   it("Freigabe in der App: Hinweis und Challenge-Text, kein TAN-Feld", () => {
     const html = renderToStaticMarkup(<ScaDialog challenge={CHALLENGE} busy={false} onContinue={noop} onCancel={noop} />);
-    expect(html).toContain("Bitte in Ihrer Banking-App freigeben.");
+    expect(html).toContain("Bitte in deiner Banking-App freigeben.");
     expect(html).toContain("Bitte freigeben");
     expect(html).not.toContain('type="password"');
     expect(html).toContain("Abbrechen");

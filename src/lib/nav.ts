@@ -137,9 +137,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     icon: "credit",
     href: "/bankabgleich",
     items: [
-      { href: "/bankabgleich", label: "Bank", icon: "credit", keywords: "bankabgleich bank kontoauszug umsätze konto zahlungen" },
+      { href: "/bankabgleich", label: "Bank", icon: "credit", keywords: "bankabgleich bank kontoauszug umsätze kontoumsätze buchungen konto konten zahlungen zahlung zuordnen zahlungsabgleich banking finanzen multibanking paypal camt csv" },
+      { href: "/buchhaltung/kasse", label: "Kassenbuch", icon: "cash", keywords: "kasse kassenbuch bargeld bar barzahlung bareinnahme barausgabe barkasse kassenbericht kassensturz kasse zählen wechselgeld handkasse" },
+      { href: "/bankabgleich/verbinden", label: "Konto verbinden", icon: "plus", keywords: "bank verbinden bank anbinden konto hinzufügen bankkonto hinzufügen onlinebanking online-banking kontoabruf umsätze abrufen fints hbci psd2 paypal verbinden paypal anbinden kontoauszug hochladen csv camt import sparkasse volksbank multibanking" },
       { href: "/buchhaltung/ueberweisungen", label: "Lieferanten bezahlen", icon: "credit", keywords: "überweisung überweisen sepa sammelüberweisung pain.001 onlinebanking rechnung bezahlen" },
-      { href: "/buchhaltung/kasse", label: "Kasse", icon: "cash", keywords: "kassenbuch bargeld kassensturz" },
       { href: "/buchhaltung/geldvorschau", label: "Geldvorschau", icon: "chart", keywords: "liquidität kontostand vorschau planung cashflow" },
     ],
   },

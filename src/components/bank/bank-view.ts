@@ -67,6 +67,9 @@ export interface DebitSuggestionView {
   reasons: string[];
 }
 
+/** Wie ein Umsatz hereinkam: Datei, Bank direkt (FinTS), Kontodienst oder PayPal. */
+export type BankOrigin = "UPLOAD" | "FINTS" | "ONLINE" | "PAYPAL";
+
 /** Vorschlag einer Buchungsregel (Kategorie); die Zuordnung bestaetigt immer ein Mensch. */
 export interface RuleSuggestionView {
   ruleId: string;
@@ -107,7 +110,7 @@ export interface BankRowView {
   /** Auszahlung eines Zahlungsanbieters: keine Rechnungsvorschlaege. */
   payoutHint: string | null;
   /** Herkunft des Imports: Datei-Upload oder Kontoabruf (nur gesetzt, wenn bekannt). */
-  origin?: "UPLOAD" | "FINTS";
+  origin?: BankOrigin;
   /** REGULAR oder OWN_RETURN (Rueckgabe einer eigenen Zahlung: nie einer Kundenrechnung zuordenbar). */
   kind?: "REGULAR" | "OWN_RETURN";
   /** Nur bei eingeschalteter Buchhaltung. */
@@ -411,7 +414,11 @@ export function describeReturnResult(r: { feeCents: number; partial: boolean }, 
   return out;
 }
 
+export function bankOrigin(raw: string): BankOrigin {
+  return raw === "FINTS" || raw === "ONLINE" || raw === "PAYPAL" ? raw : "UPLOAD";
+}
+
 /** Beschriftung der Herkunft eines Umsatzes; Datei-Uploads bleiben unbeschriftet. */
 export function originBadge(origin: BankRowView["origin"]): string | null {
-  return origin === "FINTS" ? "Kontoabruf" : null;
+  return origin === "FINTS" || origin === "ONLINE" ? "Kontoabruf" : origin === "PAYPAL" ? "PayPal" : null;
 }
