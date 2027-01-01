@@ -21,6 +21,9 @@ export function mobileItemsFor(who: Role | Grant): NavItem[] {
     .filter((g) => g.key !== "einstellungen" && g.key !== "home")
     .flatMap((g) => {
       const head = g.items.find((i) => i.href === g.href)!;
+      // Unterwegs zaehlt die Uhr, nicht die Projektliste.
+      const times = g.items.find((i) => i.href === "/zeiten");
+      if (times) return [times, head];
       const own = edits(head) ? undefined : g.items.find(edits);
       return own ? [head, own] : [head];
     });

@@ -272,6 +272,8 @@ const FIELD_LABELS: Record<string, string> = {
   retentionDays: "Aufbewahrung (Tage)",
   maxRows: "Maximale Zeilen",
   scopes: "Scopes",
+  rights: "Rechte",
+  allowedIps: "Erlaubte Adressen",
   events: "Ereignisse",
   rotateSecret: "Neues Geheimnis",
   showFooter: "Fußzeile",

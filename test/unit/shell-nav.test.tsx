@@ -53,8 +53,8 @@ describe("eigene Rechte im Menü", () => {
   const hrefs = (rights: Parameters<typeof rightsOf>[1]) => mobileItemsFor({ role: "INDIVIDUELL", rights: rightsOf("NONE", rights) }).map((i) => i.href);
 
   it("die untere Leiste füllt sich mit dem, was die Person bearbeiten darf", () => {
-    expect(mobileItemsFor("ZEITEN").map((i) => i.href)).toEqual(["/", "/zeiten"]);
-    expect(hrefs({ PROJEKTE: "WRITE", KUNDEN: "READ" })).toEqual(["/", "/zeiten", "/kunden", "/produkte"]);
+    expect(mobileItemsFor("ZEITEN").map((i) => i.href)).toEqual(["/", "/zeiten", "/projekte"]);
+    expect(hrefs({ PROJEKTE: "WRITE", KUNDEN: "READ" })).toEqual(["/", "/zeiten", "/projekte", "/kunden"]);
     expect(mobileItemsFor("MITARBEIT")).toEqual(mobileItemsFor("INHABER"));
   });
 

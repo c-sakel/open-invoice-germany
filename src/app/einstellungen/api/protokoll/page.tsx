@@ -87,7 +87,7 @@ export default async function ApiLogPage({ searchParams }: { searchParams: Promi
       <div id="liste" className="scroll-mt-20">
         <Card title="Anfragen" action={total > 0 ? <CsvLink href={`/api/settings/api-log/csv${logQueryString(query)}`} what="Protokoll" /> : undefined}>
           {(filtered || stats.total > 0 || rows.length > 0) && (
-            <form action={PATH} className="mb-4 space-y-3">
+            <form method="get" action={PATH} className="mb-4 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="flex flex-col gap-1 text-sm sm:col-span-2">
                   <span className="font-medium text-ink-soft">Suche</span>

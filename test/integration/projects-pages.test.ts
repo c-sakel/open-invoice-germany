@@ -3,12 +3,17 @@ import { renderToReadableStream } from "react-dom/server";
 import type { ReactElement } from "react";
 import { NextRequest } from "next/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { toGrant } from "@/lib/auth/roles";
 
 const session = vi.hoisted(() => ({ userId: "u1" as string | null, orgId: "" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }), usePathname: () => "/", useSearchParams: () => new URLSearchParams(), notFound: () => { throw new Error("notFound"); } }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000", "sec-fetch-site": "same-origin" }), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => session.userId }));
+vi.mock("@/lib/auth/viewer-access", async (orig) => {
+  const real = await orig<typeof import("@/lib/auth/viewer-access")>();
+  return { ...real, pageRights: async () => real.rightsFor("INHABER"), getAccessViewer: async () => ({ id: "tester", ...toGrant("INHABER") }), accessViewerFromToken: async () => (session.userId === null ? null : { id: session.userId, ...toGrant("INHABER") }) };
+});
 vi.mock("@/lib/org", () => ({ getActiveOrg: async () => ({ id: session.orgId }) }));
 
 import { assignProjectAction, saveProjectAction } from "@/app/actions/projects";

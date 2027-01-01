@@ -12,8 +12,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => null }));
 
 const ROOT = path.resolve(__dirname, "../../src/app");
-/** Bewusst oeffentlich: Kundenentscheidung ueber den geheimen Angebotslink (eigene Token-Pruefung). */
-const PUBLIC_ACTIONS = new Set(["angebot/[token]/actions.ts"]);
+/** Bewusst oeffentlich: Kundenentscheidung ueber den geheimen Angebots- oder Portallink (eigene Token-Pruefung). */
+const PUBLIC_ACTIONS = new Set(["angebot/[token]/actions.ts", "portal/[token]/actions.ts"]);
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
@@ -43,7 +43,7 @@ describe("Server-Aktionen verlangen eine Sitzung", () => {
     const exported: { name: string; text: string }[] = [];
     // Lokale Huell-Funktionen (nicht exportiert), die selbst die Sitzung verlangen, z. B. ctx() oder guard().
     const helpers = new Set<string>(["requireActionOrg", "requireSessionActor"]);
-    const AUTH = (text: string): boolean => [...helpers].some((h) => new RegExp(`\\b${h}\\(`).test(text));
+    const AUTH = (text: string): boolean => [...helpers].some((h) => new RegExp(`\\b${h}(<[^(]*>)?\\(`).test(text));
     for (const st of source.statements) {
       const isExported = ts.canHaveModifiers(st) && ts.getModifiers(st)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
       if (ts.isFunctionDeclaration(st) && st.name) {
