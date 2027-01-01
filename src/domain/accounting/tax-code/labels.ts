@@ -1,4 +1,4 @@
-/** Bezeichnung je Steuerschluessel in Alltagsdeutsch, fuer die Oberflaeche und die Tabelle im Pruefpaket. Reine Daten. */
+/** Steuerschlüssel in Worten (Oberfläche, Verfahrensdokumentation). Rein. */
 import type { TaxCodeValue } from "./codes";
 
 export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {

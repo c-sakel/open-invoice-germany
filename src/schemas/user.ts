@@ -14,15 +14,38 @@ const accessUntilSchema = z
   .transform((v) => v || null)
   .refine((v) => v === null || isIsoDay(v), "Bitte ein gültiges Datum wählen.");
 
-const rights = { role: roleSchema, totpRequired: z.boolean().default(false), accessUntil: accessUntilSchema };
+/** Jahr der Pruefung; leer bei allen anderen Rollen. */
+const auditYearSchema = z.coerce.number("Bitte ein Jahr mit vier Ziffern eingeben.").int().min(2000, "Bitte ein Jahr ab 2000 eingeben.").max(2999, "Bitte ein Jahr mit vier Ziffern eingeben.");
+
+const rights = {
+  role: roleSchema,
+  totpRequired: z.boolean().default(false),
+  accessUntil: accessUntilSchema,
+  auditFromYear: auditYearSchema.nullish().transform((v) => v ?? null),
+  auditToYear: auditYearSchema.nullish().transform((v) => v ?? null),
+};
+
+/** Ein Pruefzugang endet immer und nennt seine Jahre; bei anderen Rollen gibt es keine Jahre. */
+function checkAuditor(v: { role: string; accessUntil: string | null; auditFromYear: number | null; auditToYear: number | null }, ctx: z.RefinementCtx): void {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  if (v.role !== "PRUEFUNG") {
+    if (v.auditFromYear !== null || v.auditToYear !== null) issue("auditFromYear", "Jahre der Prüfung gibt es nur beim Zugang für die Betriebsprüfung.");
+    return;
+  }
+  if (v.accessUntil === null) issue("accessUntil", "Bitte angeben, bis wann der Zugang gilt.");
+  if (v.auditFromYear === null || v.auditToYear === null) issue("auditFromYear", "Bitte angeben, welche Jahre geprüft werden.");
+  else if (v.auditToYear < v.auditFromYear) issue("auditToYear", "Das letzte Jahr darf nicht vor dem ersten liegen.");
+}
+
+export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email("Bitte eine gültige E-Mail-Adresse eingeben."));
 
 export const inviteUserSchema = z.object({
-  email: z.string().trim().toLowerCase().max(254).pipe(z.email("Bitte eine gültige E-Mail-Adresse eingeben.")),
+  email: emailSchema,
   ...rights,
-});
+}).superRefine(checkAuditor);
 export type InviteUserInput = z.input<typeof inviteUserSchema>;
 
-export const updateUserSchema = z.object(rights);
+export const updateUserSchema = z.object(rights).superRefine(checkAuditor);
 export type UpdateUserInput = z.input<typeof updateUserSchema>;
 
 /** Stufe je Bereich; jeder Bereich muss genannt sein. */
@@ -32,6 +55,7 @@ export const areaRightsSchema = z.record(z.enum(AREAS), z.enum(LEVELS));
 export const memberRightsSchema = z
   .object({ ...rights, rights: areaRightsSchema.nullish() })
   .superRefine((v, ctx) => {
+    checkAuditor(v, ctx);
     if (v.role !== "INDIVIDUELL") return;
     if (!v.rights || AREAS.every((a) => v.rights![a] === "NONE")) ctx.addIssue({ code: "custom", path: ["rights"], message: "Bitte mindestens einen Bereich freigeben." });
   });

@@ -15,7 +15,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { inviteUser, revokeInvitation, type CreatedInvitation } from "@/domain/auth/invitations";
 import { accessUntilOf, assertOwner, lockUsers, resolveAccessEnd, updateUser } from "@/domain/auth/users";
 import { InvalidOperationError, NotFoundError } from "@/domain/errors";
-import { inviteUserSchema, memberRightsSchema, type InviteMemberInput, type UpdateMemberInput } from "@/schemas/user";
+import { emailSchema, memberRightsSchema, type InviteMemberInput, type UpdateMemberInput } from "@/schemas/user";
 
 /** Rechte eines Kontos mit der Rolle "Eigene Auswahl"; ohne Zeile keine. */
 export async function loadStoredRights(userId: string): Promise<AreaRights> {
@@ -60,7 +60,7 @@ export async function updateMember(orgId: string, userId: string, raw: UpdateMem
 /** Einladen mit Rechten. Scheitert das Speichern der Rechte, wird die Einladung zurueckgezogen: sie haette sonst keine. */
 export async function inviteMember(orgId: string, raw: InviteMemberInput, actor: string, now: Date = new Date()): Promise<CreatedInvitation> {
   const { rights, ...member } = memberRightsSchema.parse(raw);
-  const { email } = inviteUserSchema.pick({ email: true }).parse(raw);
+  const email = emailSchema.parse(raw.email);
   const invitation = await inviteUser(orgId, { email, ...member }, actor, now);
   if (member.role !== "INDIVIDUELL") return invitation;
   try {

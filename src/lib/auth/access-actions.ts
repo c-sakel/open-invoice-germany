@@ -203,6 +203,10 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
   "src/app/actions/accounting-datev.ts": { previewDatevBatchAction: "work", runDatevBatchAction: "work", saveDatevBatchSettingsAction: "owner", setDatevCreditorAction: "work" },
 
   // ── Einstellungen: `work` braucht den Bereich Einstellungen. Zugangsdaten, Benutzer und Buchungsregeln: nur Inhaber ──
+  "src/app/actions/audit-package.ts": {
+    startAuditPackageAction: "owner",
+    removeAuditPackageAction: "owner",
+  },
   "src/app/actions/users.ts": {
     inviteUserAction: "owner",
     renewInvitationAction: "owner",
@@ -299,5 +303,7 @@ export function actionNeed(name: { file: string; name: string } | null): Need {
   const access = actionAccess(name);
   if (!name || access === "owner") return OWNER_ONLY;
   const scope = scopeOfAction(name.file, name.name) ?? [];
-  return access === "public" || access === "self" || scope.length > 0 ? { access, scope } : OWNER_ONLY;
+  if (access === "public" || access === "self") return { access, scope };
+  // Der Pruefzugang fuehrt keine Aktion aus, auch keine lesende.
+  return scope.length > 0 ? { access, scope, auditor: false } : OWNER_ONLY;
 }

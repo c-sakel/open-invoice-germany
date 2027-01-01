@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useSlidingMark } from "./use-sliding-mark";
 import { NAV_GROUPS, type NavGroup } from "@/lib/nav";
 import { canAccess, settingsHome } from "@/lib/auth/access-routes";
-import type { Grant, Role } from "@/lib/auth/roles";
+import { toGrant, type Grant, type Role } from "@/lib/auth/roles";
 import { useGrant } from "@/components/auth/RoleProvider";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { Brand } from "@/domain/settings/brand";
@@ -26,7 +26,7 @@ const COLLAPSED_KEY = "oig.sidebar.collapsed";
 export function navGroupsFor(who: Role | Grant, showStock: boolean): NavGroup[] {
   return NAV_GROUPS.flatMap((g) => {
     if (g.key === "einstellungen") return [{ ...g, href: settingsHome(who) }];
-    const items = g.items.filter((i) => (showStock || !i.onlyWithStock) && canAccess(who, i.href));
+    const items = g.items.filter((i) => (showStock || !i.onlyWithStock) && (!i.onlyRole || i.onlyRole === toGrant(who).role) && canAccess(who, i.href));
     const first = items[0];
     return first ? [{ ...g, items, href: items.some((i) => i.href === g.href) ? g.href : first.href }] : [];
   });

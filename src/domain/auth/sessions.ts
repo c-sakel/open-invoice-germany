@@ -5,6 +5,7 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
+import { recordAuditorLogin } from "@/domain/audit/auditor-log";
 import { SESSION_MAX_AGE, createSessionToken } from "@/lib/auth/session";
 
 export type SessionMethod = "PASSWORT" | "ZWEI_FAKTOR" | "PASSKEY";
@@ -38,6 +39,7 @@ export async function openSession(userId: string, meta: SessionMeta): Promise<st
     },
     select: { id: true },
   });
+  await recordAuditorLogin(userId, { device: meta.device, ip: meta.ip, method: meta.method ?? (user.totpEnabledAt ? "ZWEI_FAKTOR" : "PASSWORT"), now });
   return createSessionToken(userId, user.passwordChangedAt?.getTime() ?? null, user.sessionVersion, row.id);
 }
 

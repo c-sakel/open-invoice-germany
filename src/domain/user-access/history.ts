@@ -5,6 +5,8 @@
  */
 import { dbInternal } from "@/lib/db";
 import { ACTIVITY_TYPES } from "@/domain/activity/log";
+import { viewedPath } from "@/domain/audit/auditor-log";
+import { auditorViewLabels } from "@/domain/audit/auditor-view-label";
 
 export interface UserEvent {
   id: string;
@@ -64,6 +66,7 @@ const TARGETS: Readonly<Record<string, Target>> = {
   ORGANIZATION: { label: "Firmendaten" },
   WEBHOOK_ENDPOINT: { label: "Webhook" },
   USER: { label: "Benutzer" },
+  AUDIT_EXPORT: { label: "Daten für die Prüfung" },
   USER_INVITATION: { label: "Einladung" },
   API_KEY: { label: "API-Schlüssel" },
   TAG: { label: "Tag" },
@@ -83,6 +86,7 @@ const ACTIONS: Readonly<Record<string, string>> = {
   UPDATE_ACCESS: "Zugang geändert",
   UPDATE_LOGIN: "Anmeldung geändert",
   UPDATE_RIGHTS: "Rechte geändert",
+  AUDITOR_LOGIN: "angemeldet",
   BLOCK: "gesperrt",
   UNBLOCK: "freigegeben",
   FINALIZE: "festgeschrieben",
@@ -178,24 +182,26 @@ export async function userHistory(orgId: string, userId: string, opts: { limit?:
       where: { orgId, OR: [{ actor: userId }, { entityType: "USER", entityId: userId }], ...at },
       orderBy: [{ at: "desc" }, { id: "desc" }],
       take: limit + 1,
-      select: { id: true, entityType: true, entityId: true, type: true, at: true },
+      select: { id: true, entityType: true, entityId: true, type: true, at: true, dataJson: true },
     }),
   ]);
   const seen = new Map<string, number[]>();
   for (const c of changes) seen.set(c.entityId, [...(seen.get(c.entityId) ?? []), c.at.getTime()]);
-  const fresh = activities.filter((a) => !(seen.get(a.entityId) ?? []).some((t) => Math.abs(t - a.at.getTime()) <= SAME_MS));
+  const fresh = activities.filter((a) => a.type === "AUDITOR_VIEW" || !(seen.get(a.entityId) ?? []).some((t) => Math.abs(t - a.at.getTime()) <= SAME_MS));
   const all = [
-    ...changes.map((c) => ({ id: `c${c.id}`, at: c.at, entity: c.entity, entityId: c.entityId, what: TARGETS[c.entity]?.label ?? "Daten", did: ACTIONS[c.action] ?? "geändert" })),
-    ...fresh.map((a) => ({ id: a.id, at: a.at, entity: a.entityType, entityId: a.entityId, what: a.entityType === "USER" ? null : (TARGETS[a.entityType]?.label ?? null), did: activityText(a.type) })),
+    ...changes.map((c) => ({ viewed: null, id: `c${c.id}`, at: c.at, entity: c.entity, entityId: c.entityId, what: TARGETS[c.entity]?.label ?? "Daten", did: ACTIONS[c.action] ?? "geändert" })),
+    ...fresh.map((a) => ({ id: a.id, at: a.at, entity: a.entityType, entityId: a.entityId, what: a.entityType === "USER" ? null : (TARGETS[a.entityType]?.label ?? null), did: activityText(a.type), viewed: a.type === "AUDITOR_VIEW" ? viewedPath(a.dataJson) : null })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const page = all.slice(0, limit);
   const names = await targetNames(orgId, page.map((e) => ({ entity: e.entity, id: e.entityId })));
+  const views = page.filter((e) => e.viewed !== null);
+  const viewLabels = new Map((await auditorViewLabels(orgId, views.map((e) => e.viewed!))).map((label, i) => [views[i]!.id, label]));
   return {
     events: page.map((e) => {
       const name = names.get(`${e.entity}:${e.entityId}`) ?? null;
       const path = TARGETS[e.entity]?.path;
       // Nur was es noch gibt, bekommt einen Link; bei Arten ohne Namen laesst sich das nicht sagen.
-      return { id: e.id, at: e.at.toISOString(), what: e.what, did: e.did, target: name, href: path && name ? path + e.entityId : null };
+      return { id: e.id, at: e.at.toISOString(), what: e.what, did: viewLabels.has(e.id) ? `angesehen: ${viewLabels.get(e.id)}` : e.did, target: name, href: path && name ? path + e.entityId : null };
     }),
     before: all.length > limit ? page.at(-1)!.at.toISOString() : null,
   };

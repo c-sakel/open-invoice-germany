@@ -2,6 +2,9 @@ import type { UserListItem } from "@/domain/auth/users";
 
 export const dateTime = (iso: string): string => new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(new Date(iso));
 
+/** Jahre eines Zugangs für die Betriebsprüfung, z. B. "2024 bis 2026". */
+export const yearSpan = (from: number, to: number | null): string => (to === null || to === from ? String(from) : `${from} bis ${to}`);
+
 const CHIP = { plain: "bg-well text-ink-soft", good: "bg-ledger-tint/12 text-ledger", warn: "bg-seal-tint/12 text-seal", bad: "bg-stamp-tint/12 text-stamp" } as const;
 
 export function Chip({ tone, children }: { tone: keyof typeof CHIP; children: string }) {

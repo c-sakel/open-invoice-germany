@@ -68,7 +68,7 @@ export function resolveAccessEnd(role: Role, until: string | null, now: Date): D
   return end;
 }
 
-const targetSelect = { id: true, email: true, role: true, blockedAt: true, accessExpiresAt: true, totpRequired: true } as const;
+const targetSelect = { id: true, email: true, role: true, blockedAt: true, accessExpiresAt: true, totpRequired: true, auditFromYear: true, auditToYear: true } as const;
 type Target = Prisma.UserGetPayload<{ select: typeof targetSelect }>;
 
 interface Change {
@@ -109,6 +109,9 @@ async function changeUser(orgId: string, userId: string, actor: string, now: Dat
   );
 }
 
+/** Jahre eines Pruefzugangs fuer das Protokoll, z. B. "2024-2026". */
+export const yearsLabel = (v: { auditFromYear: number | null; auditToYear: number | null }): string | null => (v.auditFromYear === null ? null : `${v.auditFromYear}-${v.auditToYear}`);
+
 export async function updateUser(orgId: string, userId: string, raw: UpdateUserInput, actor: string, now: Date = new Date()): Promise<void> {
   const input = updateUserSchema.parse(raw);
   await changeUser(orgId, userId, actor, now, (user) => {
@@ -116,20 +119,24 @@ export async function updateUser(orgId: string, userId: string, raw: UpdateUserI
     const sameEnd = accessUntilOf(user.accessExpiresAt) === input.accessUntil;
     // Ein bereits abgelaufener, unveraenderter Zugang darf stehen bleiben (z. B. nur 2FA umstellen).
     const end = sameEnd && !roleChanged ? user.accessExpiresAt : resolveAccessEnd(input.role, input.accessUntil, now);
-    if (!roleChanged && sameEnd && user.totpRequired === input.totpRequired) return null;
+    const sameYears = user.auditFromYear === input.auditFromYear && user.auditToYear === input.auditToYear;
+    if (!roleChanged && sameEnd && sameYears && user.totpRequired === input.totpRequired) return null;
     return {
       // Die eigene 2FA-Pflicht darf man setzen; Rolle und Ablauf des eigenen Kontos nicht.
-      action: roleChanged ? "UPDATE_ROLE" : sameEnd ? "UPDATE_LOGIN" : "UPDATE_ACCESS",
+      action: roleChanged ? "UPDATE_ROLE" : sameEnd && sameYears ? "UPDATE_LOGIN" : "UPDATE_ACCESS",
       diff: {
         role: { from: user.role, to: input.role },
         accessUntil: { from: accessUntilOf(user.accessExpiresAt), to: input.accessUntil },
         totpRequired: { from: user.totpRequired, to: input.totpRequired },
+        ...(sameYears ? {} : { auditYears: { from: yearsLabel(user), to: yearsLabel(input) } }),
       },
       data: {
         role: input.role,
         accessExpiresAt: end,
         totpRequired: input.totpRequired,
-        ...(roleChanged || !sameEnd ? { sessionVersion: { increment: 1 } } : {}),
+        auditFromYear: input.auditFromYear,
+        auditToYear: input.auditToYear,
+        ...(roleChanged || !sameEnd || !sameYears ? { sessionVersion: { increment: 1 } } : {}),
       },
     };
   });
@@ -168,6 +175,8 @@ export interface UserListItem {
   totpRequired: boolean;
   totpEnabled: boolean;
   lastLoginAt: string | null;
+  auditFromYear: number | null;
+  auditToYear: number | null;
 }
 
 export async function listUsers(orgId: string, now: Date = new Date()): Promise<UserListItem[]> {
@@ -186,5 +195,7 @@ export async function listUsers(orgId: string, now: Date = new Date()): Promise<
     totpRequired: u.totpRequired,
     totpEnabled: u.totpEnabledAt !== null,
     lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
+    auditFromYear: u.auditFromYear,
+    auditToYear: u.auditToYear,
   }));
 }

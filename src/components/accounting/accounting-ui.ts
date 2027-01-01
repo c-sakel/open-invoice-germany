@@ -6,7 +6,7 @@ import type { PostingOrigin } from "@/domain/accounting/posting/enqueue";
 import { ACCOUNTING_ERROR_MESSAGES, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { parseDecimalInput } from "@/lib/money";
 import { berlinDateKey } from "@/lib/berlin-time";
-import { TAX_CODE_LIST, type TaxCode, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
+import { TAX_CODE_LIST, type TaxCode } from "@/domain/accounting/tax-code/codes";
 import type { ClarifyAction } from "@/domain/accounting/clarify-texts";
 import type { ClarificationItem } from "@/domain/accounting/clarify";
 import type { PeriodView } from "@/domain/accounting/period";

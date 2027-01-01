@@ -1,6 +1,7 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { pageRights, withoutInternal } from "@/lib/auth/viewer-access";
 import { getActiveOrg } from "@/lib/org";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { dbInternal } from "@/lib/db";
@@ -52,11 +53,12 @@ export default async function LieferscheinDetail({
   const { id } = await params;
   const liste = firstOf((await searchParams).liste);
   const org = await getActiveOrg();
-  const dn = await dbInternal.deliveryNote.findFirst({
+  const found = await dbInternal.deliveryNote.findFirst({
     where: { id, orgId: org.id },
     include: { lines: { orderBy: { position: "asc" } }, customer: true },
   });
-  if (!dn) notFound();
+  if (!found) notFound();
+  const dn = withoutInternal(await pageRights(), found, "internalNotes");
 
   const archived = dn.archivedAt !== null;
   const attachments = await listAttachments(org.id, "DELIVERY_NOTE", dn.id);

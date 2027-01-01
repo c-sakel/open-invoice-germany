@@ -12,7 +12,7 @@ import { invitationPath, openInvitationRole, renewInvitation, revokeInvitation, 
 import { ownerState, removeUser, setUserBlocked } from "@/domain/auth/users";
 import { InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
-import { inviteUserSchema, memberRightsSchema, userIdSchema, type InviteMemberInput, type UpdateMemberInput } from "@/schemas/user";
+import { emailSchema, memberRightsSchema, userIdSchema, type InviteMemberInput, type UpdateMemberInput } from "@/schemas/user";
 import { actionError } from "./action-error";
 import type { ActionResult } from "./result";
 
@@ -50,7 +50,7 @@ export async function inviteUserAction(input: InviteMemberInput, sendMail: boole
     const actor = await requireSessionActor("owner");
     // Erst die Eingabe pruefen: Ein Code gilt nur einmal und soll nicht an einem Tippfehler verloren gehen.
     const { role } = memberRightsSchema.parse(input);
-    inviteUserSchema.pick({ email: true }).parse(input);
+    emailSchema.parse(input.email);
     if (role === "INHABER") await confirmOwner(actor, proof);
     const inv = await inviteMember(org.id, input, actor);
     return await invitationResult(org.id, inv, input.role, sendMail === true);

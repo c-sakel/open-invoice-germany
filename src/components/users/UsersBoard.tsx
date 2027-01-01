@@ -2,7 +2,7 @@
 
 /** Benutzer: einladen in einem Schritt, Uebersicht, offene Einladungen. Rechte aendern und sperren steht je Person (MemberPanel). */
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { inviteUserAction, renewInvitationAction, revokeInvitationAction, type InvitationResult } from "@/app/actions/users";
 import { useConfirmed } from "@/components/auth/use-confirmed";
 import { inputCls } from "@/components/forms/fields";
@@ -16,10 +16,11 @@ import type { InvitationListItem } from "@/domain/auth/invitations";
 import type { UserListItem } from "@/domain/auth/users";
 import { ROLE_LABELS, ROLE_RIGHTS } from "@/lib/auth/roles";
 import { formatIsoDayDe } from "@/lib/iso-day";
+import { InvitationLink, type NewInvitation } from "./InvitationLink";
 import { RightsFields, type Rights } from "./RightsFields";
-import { StateChip, TotpChip, dateTime } from "./user-ui";
+import { StateChip, TotpChip, dateTime, yearSpan } from "./user-ui";
 
-const NEW_RIGHTS: Rights = { role: "MITARBEIT", rights: ROLE_RIGHTS.MITARBEIT, accessUntil: "", totpRequired: false };
+const NEW_RIGHTS: Rights = { role: "MITARBEIT", rights: ROLE_RIGHTS.MITARBEIT, accessUntil: "", totpRequired: false, auditFromYear: null, auditToYear: null };
 
 interface Props {
   users: (UserListItem & { summary: string })[];
@@ -35,29 +36,15 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
   const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState("");
   const [rights, setRights] = useState<Rights>(NEW_RIGHTS);
-  const [link, setLink] = useState<{ url: string; email: string; mailed: boolean } | null>(null);
-  const [copied, setCopied] = useState(false);
-  const linkRef = useRef<HTMLInputElement>(null);
-
-  async function copy(url: string) {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      // Ohne Zugriff auf die Zwischenablage (http, Berechtigung) bleibt der Link markiert stehen.
-      linkRef.current?.select();
-    }
-  }
+  const [link, setLink] = useState<NewInvitation | null>(null);
 
   function showLink(res: InvitationResult) {
     if (!res.ok || !res.link) return;
     const mailed = res.message !== undefined;
     setLink({ url: res.link, email: res.email ?? "", mailed });
-    setCopied(false);
     setInviting(false);
     setEmail("");
     setRights(NEW_RIGHTS);
-    if (!mailed) void copy(res.link);
     if (res.mailError) return { ok: false, text: res.mailError };
   }
 
@@ -66,22 +53,7 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
       <ActionNote note={note} />
       {confirmDialog}
 
-      {link && (
-        <Card title={link.mailed ? "Einladung ist verschickt" : "Einladung ist fertig"}>
-          <p className="text-sm text-ink-soft">
-            {link.mailed ? `${link.email} bekommt den Link per E-Mail. Du kannst ihn auch selbst weitergeben.` : `Schick diesen Link an ${link.email}.`} Er gilt 7 Tage und nur einmal. Du siehst ihn nur jetzt, später kannst du aber einen neuen erstellen.
-          </p>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <input ref={linkRef} readOnly aria-label="Einladungslink" value={link.url} onFocus={(e) => e.target.select()} className={`${inputCls} min-w-0 flex-1`} />
-            <Button variant="primary" onClick={() => void copy(link.url)}>
-              {copied ? "Kopiert" : "Link kopieren"}
-            </Button>
-            <Button variant="quiet" onClick={() => setLink(null)}>
-              Fertig
-            </Button>
-          </div>
-        </Card>
-      )}
+      {link && <InvitationLink key={link.url} link={link} onDone={() => setLink(null)} />}
 
       {inviting ? (
         <Card title="Person einladen">
@@ -161,6 +133,7 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
               cell: (u) => (
                 <span title={u.summary} className="text-ink-soft">
                   {u.role ? ROLE_LABELS[u.role] : "Unbekannte Rolle"}
+                  {u.auditFromYear !== null && <span className="block text-xs text-ink-muted">Jahre {yearSpan(u.auditFromYear, u.auditToYear)}</span>}
                   {u.accessUntil && <span className="block text-xs text-ink-muted">bis {formatIsoDayDe(u.accessUntil)}</span>}
                 </span>
               ),
@@ -180,7 +153,8 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
                 <div className="min-w-0">
                   <p className="font-medium break-all text-ink">{i.email}</p>
                   <p className="text-ink-muted">
-                    {i.role ? ROLE_LABELS[i.role] : "Unbekannte Rolle"}, {i.expired ? "Link abgelaufen" : `Link gilt bis ${dateTime(i.expiresAt)}`}
+                    {i.role ? ROLE_LABELS[i.role] : "Unbekannte Rolle"}
+                    {i.auditFromYear !== null && ` für ${yearSpan(i.auditFromYear, i.auditToYear)}`}, {i.expired ? "Link abgelaufen" : `Link gilt bis ${dateTime(i.expiresAt)}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1">

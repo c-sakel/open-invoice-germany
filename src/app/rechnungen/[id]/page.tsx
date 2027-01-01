@@ -46,7 +46,7 @@ import { CorrectionSection } from "./_parts/CorrectionSection";
 import { PaymentSection } from "./_parts/PaymentSection";
 import { PayLinkSection } from "@/components/online-payment/PayLinkSection";
 import { loadInvoicePayLink } from "@/domain/online-payment/views";
-import { pageRights } from "@/lib/auth/viewer-access";
+import { pageRights, withoutInternal } from "@/lib/auth/viewer-access";
 import { loadOnlinePaymentSettings } from "@/domain/online-payment/settings";
 import { finalizeWarningMessage, parseWarningCodes } from "@/domain/invoice/finalize-warnings";
 import { normalizeVatId } from "@/lib/vat-id";
@@ -78,7 +78,7 @@ export default async function InvoiceDetail({
   const may = await pageRights();
   // G7 (Fix-Runde 2): findUnique(id) ohne orgId erlaubte fremden Organisationen den Zugriff
   // auf eine Rechnungsseite ueber die reine ID — jetzt mandantengeprueft.
-  const invoice = await prisma.invoice.findFirst({
+  const found = await prisma.invoice.findFirst({
     where: { id, orgId: org.id },
     include: {
       lines: { orderBy: { position: "asc" } },
@@ -92,7 +92,8 @@ export default async function InvoiceDetail({
       finalDeductions: { orderBy: { issueDate: "asc" } },
     },
   });
-  if (!invoice) notFound();
+  if (!found) notFound();
+  const invoice = withoutInternal(may, found, "internalNotes");
   const isSmallBusiness = invoice.taxScheme === "KLEINUNTERNEHMER";
 
   const vm = buildInvoiceViewModel(invoice);
