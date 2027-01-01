@@ -1,16 +1,11 @@
-import { TabLinks } from "@/components/ui/TabLinks";
+import Link from "next/link";
+import { REPORTS_BASE } from "./result-ui";
 
-const ITEMS = [
-  { href: "/buchhaltung/auswertungen", label: "Übersicht" },
-  { href: "/buchhaltung/auswertungen/euer", label: "EÜR" },
-  { href: "/buchhaltung/auswertungen/umsatzsteuer", label: "Umsatzsteuer" },
-  { href: "/buchhaltung/auswertungen/zm", label: "Zusammenfassende Meldung" },
-  { href: "/buchhaltung/auswertungen/kurzauswertung", label: "Kurzauswertung" },
-  { href: "/buchhaltung/auswertungen/salden", label: "Summen und Salden" },
-  { href: "/buchhaltung/auswertungen/zehn-tage", label: "10-Tage-Regel" },
-] as const;
-
-/** Unterpunkte der Auswertungen (das Berichtsjahr bleibt erhalten). */
-export function ReportNav({ current, year }: { current: string; year: number }) {
-  return <TabLinks label="Auswertungen" active={current} tabs={ITEMS.map((i) => ({ key: i.href, label: i.label, href: `${i.href}?year=${year}` }))} />;
+/** Zurück zur Übersicht aller Auswertungen; steht über jeder einzelnen. */
+export function ReportNav() {
+  return (
+    <Link href={REPORTS_BASE} className="-mt-2 inline-flex min-h-9 items-center text-sm text-ink-muted hover:text-ink print:hidden">
+      ← Alle Auswertungen
+    </Link>
+  );
 }

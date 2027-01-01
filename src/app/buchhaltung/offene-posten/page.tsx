@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
+import { reportFileHref } from "@/components/accounting/report/result-ui";
 import { PrintButton } from "@/components/accounting/report/PrintButton";
 import { Pagination } from "@/components/list/Pagination";
 import { OPEN_BASE, filterInputCls, readOpenParams, type SearchParams } from "@/components/reporting/open-items-ui";
@@ -148,6 +149,7 @@ export default async function OffenePostenPage({ searchParams }: { searchParams:
         actions={
           <span className="flex flex-wrap gap-2 print:hidden">
             <a href={listHref(`${OPEN_BASE}/csv`, values)} className={buttonClass("secondary", "sm")}>CSV herunterladen</a>
+            <a href={reportFileHref("offene-posten", "pdf", { year: Number(r.asOf.slice(0, 4)), asOf: r.asOf })} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}>PDF öffnen</a>
             {print ? <PrintButton /> : <Link href={hrefWith({ druck: "1" })} className={buttonClass("secondary", "sm")}>Druckansicht</Link>}
           </span>
         }

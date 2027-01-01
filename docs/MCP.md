@@ -454,6 +454,9 @@ Berichte und Aktionen mit denselben Funktionen und Zod-Schemas wie die REST-Endp
 | `get_zm_report` | Zusammenfassende Meldung (`year`, `period`): Zeilen je USt-IdNr. und Art in vollen Euro, Klärposten, Warnungen; nur lesend | „Zeig die ZM für das erste Quartal." |
 | `get_zm_csv` | ZM-Datei für den Portal-Import (`filename`, `csv`, UTF-8 ohne BOM); Klärposten verhindern sie; nur lesend | „Gib mir die ZM-Datei für Q1." |
 | `get_report_summary` | Kurzauswertung eines Jahres: Einnahmen und Ausgaben nach Kategorie und Monat mit Vorjahr (keine BWA); nur lesend | „Wie stehen Einnahmen und Ausgaben dieses Jahr?" |
+| `get_bwa` | BWA (`year`, `period` `01` bis `12`, `Q1` bis `Q4` oder `YEAR`): Umsatz, Kostenarten, Betriebsergebnis und vorläufiges Ergebnis mit Vorjahr, Abweichung und Anteil, auch seit Jahresbeginn; nur lesend | „Was ist im Dezember übrig geblieben?" |
+| `get_guv` | Gewinn- und Verlustrechnung nach § 275 Abs. 2 HGB (`year`, `period`) als Entwurf für die Kanzlei, mit Vorjahr; nur lesend | „Zeig die GuV für 2026." |
+| `get_account_sheet` | Kontenblatt (`account`, `year`, optional `period`, `offset`, `limit`): Buchungen eines Kontos mit laufendem Saldo und Beleg; nur lesend | „Zeig alle Buchungen auf Konto 1200 im März." |
 | `list_tax_report_snapshots` | Als übermittelt markierte Meldungen (`kind`, `year`, `periodKey`) mit festgehaltenen Werten und Berichtigungskette; nur lesend | „Welche Voranmeldungen sind übermittelt?" |
 | `get_report_deviation` | Abweichung zwischen letzter markierter Meldung und Neuberechnung (`kind`, `year`, `periodKey`): Hinweis „berichtigte Meldung nötig" nur bei Abweichung im Vordruck; nur lesend | „Hat sich die Voranmeldung Januar seit der Übermittlung geändert?" |
 | `list_ten_day_candidates` | Geldbuchungen im Fenster 22.12. bis 10.01. mit Zieljahr, Fälligkeitsvorschlag und aktiver Entscheidung (`year`); nur lesend | „Welche Zahlungen zum Jahreswechsel muss ich zuordnen?" |

@@ -61,6 +61,11 @@ export function IfAllowed({ href, scope = [], children }: { href?: string; scope
   return ok ? <>{children}</> : null;
 }
 
+/** Nur wenn das Konto `href` NICHT oeffnen darf: sagt, wer weiterhilft, statt eines Knopfs, der nichts bewirkt. */
+export function IfDenied({ href, children }: { href: string; children: ReactNode }) {
+  return canAccess(useGrant(), href) ? null : <>{children}</>;
+}
+
 /** Gegenstueck zu `IfAllowed`: nur fuer Konten, die hier nichts aendern duerfen (zum Beispiel Angaben statt eines Formulars). */
 export function IfReadOnly({ children }: { children: ReactNode }) {
   return useMayEdit() ? null : <>{children}</>;

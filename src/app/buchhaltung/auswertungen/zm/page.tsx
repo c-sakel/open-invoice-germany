@@ -51,7 +51,7 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
 
   return (
     <div className="space-y-6">
-      <ReportNav current={BASE} year={ctx.year} />
+      <ReportNav />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Zusammenfassende Meldung</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
@@ -81,6 +81,7 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
             meta={`Meldezeitraum ${report.zmPeriod === "MONTH" ? "monatlich" : "vierteljährlich"}, Importformat ZM-CSV Version 3.0`}
             complete={report.clarify.length === 0}
             notices={report.complete ? [] : [{ code: "PERIOD_NOT_ENDED", text: "Der Meldezeitraum ist noch nicht beendet; die Werte können sich ändern." }]}
+            file={{ kind: "zm", year: report.year, period }}
           />
           <ZmTable report={report} csvHref={`${BASE}/csv?${new URLSearchParams({ year: String(report.year), period }).toString()}`} csvBlockedText={csvBlocked} />
           <SnapshotPanel

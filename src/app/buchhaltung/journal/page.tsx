@@ -6,6 +6,8 @@ import { listHref } from "@/lib/list-query";
 import { LIST_SEARCH_MAX, searchParam } from "@/schemas/list-search";
 import { describeError } from "@/lib/safe-error";
 import { berlinYear } from "@/lib/berlin-time";
+import { PageHeader } from "@/components/PageHeader";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { ErrorBanner } from "@/components/forms/fields";
 import { buttonClass } from "@/components/ui/Button";
 import { listJournalEntries } from "@/domain/accounting/journal/read";
@@ -84,7 +86,15 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Journal</h1>
+      <PageHeader
+        title="Journal"
+        actions={
+          <>
+            <IfAllowed href="/buchhaltung/handbuchung"><Link href="/buchhaltung/handbuchung" className={buttonClass("secondary", "sm")}>Handbuchung</Link></IfAllowed>
+            <Link href="/buchhaltung/perioden" className={buttonClass("secondary", "sm")}>Perioden</Link>
+          </>
+        }
+      />
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Das Journal wird nie geändert; Korrekturen laufen ausschließlich über Gegenbuchungen (bei Handbuchungen und von Hand gelösten Buchungen unter „Gegenbuchen“).
       </p>

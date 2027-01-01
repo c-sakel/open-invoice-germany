@@ -1066,7 +1066,7 @@ Der Vorschlag richtet sich nach deinen eigenen Buchungen. Gebucht wird nie von s
 
 Eine Übersicht aller gelernten Lieferanten mit „Vergessen“ steht unter **Einstellungen → Buchhaltung → Bankregeln**.
 
-### Handbuchung und Privat (`Auswertungen → Handbuchung`)
+### Handbuchung und Privat (`Auswertungen → Journal → Handbuchung`)
 Für alles ohne Beleg im System: **Kategorie** (Betrag brutto, Richtung, Steuerschlüssel, Geldkonto) oder **Kontenpaar** (frei, mehrere Zeilen mit Summenprüfung). Schnellwahl **Privatentnahme** und **Privateinlage**. Pflicht sind Datum und Begründung. Die Seite vergibt je Aufruf eine Kennung; zweimal Absenden ergibt eine Buchung. Bei Leistungen nach **§ 13b** und innergemeinschaftlichem Erwerb gibst du den gezahlten Betrag ein (die Rechnung enthält keine Steuer); Steuer und Vorsteuer bucht das System gleich hoch dazu. Kleinunternehmer schulden die Steuer ebenfalls, ziehen sie aber nicht ab. Auch sonst ziehen sie keine Vorsteuer ab: Der Standard der Kategorie bucht den ganzen Bruttobetrag als Ausgabe, ein Vorsteuerschlüssel wird abgelehnt (beim Eingangsbeleg „Vorsteuer nicht abziehbar“ nehmen, so schlägt es das System vor). Das gilt genauso für Bankzuordnung und Kasse. Einfuhrumsatzsteuer geht nur über den Eingangsbeleg (Betrag aus dem Zollbescheid); Sammel- und Steuersystemkonten sind gesperrt. Eine Handbuchung (und eine gelöste Klärbuchung) stornierst du im Journal mit „Gegenbuchen“ und Begründung.
 
 ### Buchungen klären (`Auswertungen → Buchungen klären`)
@@ -1081,7 +1081,7 @@ Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Que
 - **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
 Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.
 
-### Perioden: schließen, öffnen, übergeben (`Auswertungen → Perioden`)
+### Perioden: schließen, öffnen, übergeben (`Auswertungen → Journal → Perioden`)
 - **Schließen:** Monate werden **der Reihe nach** geschlossen (alle Vormonate ab Buchführungsbeginn zuerst, der Monat muss abgelaufen sein). Offene oder blockierte Aufgaben im Monat verhindern das Schließen; die Seite nennt sie mit Link nach „Buchungen klären“. Danach bucht nichts mit Datum in diesem Monat.
 - **Wieder öffnen:** jeder Monat mit Pflichtgrund. Wird ein bereits übergebener Monat geöffnet, markiert ihn die Anwendung als **Nachtrag** und verlangt dafür eine Bestätigung; die nächste Übergabe hebt die Markierung auf.
 - **An Kanzlei übergeben:** nur aus „Geschlossen“; mit Bestätigungsdialog. Der Knopf setzt nur den Vermerk und erzeugt keine Datei. Den Vermerk samt Datei setzt der DATEV-Stapel (siehe unten); von Hand brauchst du ihn nur, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Übergeben heißt „der Kanzlei gemeldet“, nicht „unveränderbar“; ein Wiederöffnen bleibt mit Grund möglich.
@@ -1178,7 +1178,7 @@ Diese Seite braucht **keine eingeschaltete Buchhaltung**. Sie rechnet aus Rechnu
 
 Das ist eine **Schätzung**, keine Anlage EÜR und keine Voranmeldung. Abschreibungen, private Anteile, Bankgebühren, § 13b und Zahlungen ohne Beleg fehlen. „CSV herunterladen“ gibt die Monatstabelle aus.
 
-### Kostenstellen (`Auswertungen → Kostenstellen`)
+### Kostenstellen (`Auswertungen → Alle Auswertungen → Kostenstellen`)
 Damit siehst du, was ein Bereich bringt und was er kostet, zum Beispiel Werkstatt und Laden.
 
 1. **Anlegen:** unter **Einstellungen → Kostenstellen** mit Name und, wenn du magst, Nummer. Vorher siehst du nirgends ein Feld dafür.
@@ -1217,7 +1217,7 @@ Die Seite führt in sechs Schritten durch die Voranmeldung und öffnet den Zeitr
 
 **Mitten im Jahr umgestiegen?** Hast du eine Voranmeldung schon im alten Programm oder über die Kanzlei abgegeben, klickst du unten auf der Seite beim Zeitraum auf **„Schon woanders abgegeben“**. Startseite, Checkliste und Fristhinweise erinnern dann nicht mehr daran. „Rückgängig“ holt den Zeitraum zurück.
 
-Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Umsatzsteuer.
+Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Alle Auswertungen → Umsatzsteuer-Voranmeldung.
 
 ### OSS-Meldung (`Steuern → OSS-Meldung`)
 Für Verkäufe an Privatkunden in anderen EU-Ländern, wenn du beim One-Stop-Shop (OSS) angemeldet bist. Das geht auch ohne eingeschaltete Buchhaltung.
@@ -1231,12 +1231,24 @@ Für Verkäufe an Privatkunden in anderen EU-Ländern, wenn du beim One-Stop-Sho
 
 Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Abschnitt „One-Stop-Shop“.
 
-### Auswertungen (`Auswertungen → Berichte`)
+### Auswertungen (`Auswertungen → Alle Auswertungen`)
+Alle Auswertungen stehen auf einer Seite, in drei Gruppen: **Wie läuft das Geschäft?**, **Für das Finanzamt** und **Für die Steuerberatung**. Jede Karte zeigt gleich die wichtigste Zahl. Oben suchst du nach dem Namen, den du kennst, zum Beispiel „BWA“, „GuV“, „OP-Liste“ oder „Kontenblatt“. Im Menü links stehen nur die häufigen Seiten, alte Lesezeichen gelten weiter.
+
+- **BWA:** Was blieb übrig, und wofür ging das Geld weg? Oben steht die Antwort in Sätzen, darunter ein Diagramm mit Umsatz und Ergebnis je Monat und die Tabelle: Zeitraum, aufgelaufen seit Jahresanfang, Vorjahr, Abweichung und Anteil an der Gesamtleistung. Du wählst Monat, Quartal oder Jahr. Tippe auf eine Zeile, dann auf ein Konto, dann auf eine Buchung, und du bist beim Beleg. Es zählt das Datum der Rechnung, nicht der Tag der Zahlung (bei Ist-Versteuerung auch). Unter der Tabelle steht, was noch fehlen kann, zum Beispiel nicht gebuchte Belege oder die Abschreibung. Konten ohne feste Zeile stehen unter „Noch nicht zugeordnet“ und zählen mit.
+- **Warum BWA und EÜR verschieden sind:** Die Jahresansicht rechnet den Unterschied vor, zum Beispiel noch nicht bezahlte Rechnungen oder die Umsatzsteuer, die nur in der EÜR zählt.
+- **Gewinn- und Verlustrechnung:** dieselben Zahlen, geordnet wie im Jahresabschluss. Ein Entwurf für die Kanzlei. Wer eine EÜR abgibt, braucht keine GuV.
+- **Kontenblatt:** ein Konto wählen und alle Buchungen mit laufendem Saldo sehen. Du kommst auch aus „Summen und Salden“ mit einem Klick dorthin.
+- **PDF und CSV:** BWA, GuV, EÜR, Umsatzsteuer, ZM, Summen und Salden, Kontenblatt und Offene Posten lädst du oben auf der Seite herunter. Die PDFs tragen dein Logo und deine Farbe. Sie sind nicht das amtliche Formular.
+- **An Steuerberatung senden:** Zeitraum und Auswertungen wählen, E-Mail ansehen, senden. Die Adresse hinterlegst du einmal dort oder unter Einstellungen → Buchhaltung. Auf Wunsch geht der Vormonat jeden Monat von selbst hinaus, den Tag wählst du. Das ist **ausgeschaltet**, bis du es einschaltest. Klappt ein Versand nicht, bekommst du eine Benachrichtigung und sendest von Hand.
+
+Ohne eingeschaltete Buchhaltung erklären die Seiten, was fehlt, und führen mit einem Knopf zur Einrichtung. Finanzübersicht, Offene Posten, Umsätze und Ausgaben und die Planung gehen auch ohne.
+
+Die einzelnen Steuerberichte:
 - **EÜR:** Jahr und Formularjahr wählen. Je Zeile der Anlage EÜR (Zeile, Kennzahl, Spalte) der Betrag in Euro und Cent, darunter die Buchungen als Aufriss mit Link ins Journal. Zahlungsbezogen: eine Rechnung zählt, wenn sie bezahlt ist, Teilzahlungen anteilig. Was sich nicht sicher zuordnen lässt, steht als **Klärposten**; solange einer offen ist, ist der Bericht „unvollständig“. Zeilen mit „ungeprüft“ sind eine eigene Einordnung. Der Vordruck 2027 ist noch nicht veröffentlicht (Stand 30.12.2026): Das Jahr 2027 rechnet die Anwendung nach dem Vordruck 2026 und sagt das im Bericht. Ohne Tabelle für das Formularjahr zeigt die Seite die Werte je EÜR-Schlüssel. Druckansicht und CSV stehen bereit.
 - **Zehn-Tage-Regel:** Zahlungen zwischen dem 22.12. und dem 10.01. für regelmäßig wiederkehrende Posten oder die Umsatzsteuer werden mit einem Zieljahr vorgeschlagen. Du bestätigst jede Buchung mit dem Fälligkeitstag (nie automatisch) oder widerrufst die Entscheidung.
 - **Umsatzsteuer:** Zeitraum wählen. Die Seite zeigt die Zeilen und Kennzahlen des Vordrucks USt 1 A des Jahres (2026 und 2027; die Zeilen 2027 tragen „ungeprüft“, bis sie am Vordruck selbst verglichen sind): Bemessungsgrundlagen in vollen Euro (abgeschnitten, der Cent-Wert steht darunter, die Rundung ist als „ungeprüft“ markiert), Steuer in Cent, Kennzahl 83 (Rest), Fälligkeit (mit Hinweis, dass Landesfeiertage nicht berücksichtigt sind), Hinweise je Rechnung und die Sondervorauszahlung. Die Umsätze von Kleinunternehmern (Kennzahl 48) stehen dort nicht.
 - **ZM:** Zeilen je USt-IdNr. und Art (L = Lieferung, S = sonstige Leistung) in vollen Euro; Rechnungen ohne gültige USt-IdNr. stehen als Klärposten. Die Schaltfläche „CSV für das Portal“ erzeugt die Importdatei (UTF-8, Komma), sobald nichts zu klären ist und der Meldezeitraum zu Ende ist; die „Prüfansicht“ als CSV gibt es jederzeit. Du lädst die Datei selbst im Portal hoch.
-- **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr und Summe (gleich dem Überschuss der EÜR); keine BWA.
+- **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr und Summe (gleich dem Überschuss der EÜR), nach dem Tag der Zahlung. Für das Ergebnis nach Rechnungsdatum gibt es die BWA.
 - **Summen und Salden:** je Konto Vortrag (nur Bestandskonten), Soll, Haben und Saldo. Der Knopf **Journal-Export** lädt das Jahr für die Kanzlei als ZIP: Buchungssätze (Soll an Haben), Journalzeilen, Saldenliste, Kontenplan und eine LIESMICH. Netto und Steuer stehen getrennt; beim Einlesen in DATEV muss die Automatik der Konten aufgehoben werden. Zum Einlesen in DATEV ist der DATEV-Stapel gedacht. Was schon übergeben wurde, ist gekennzeichnet.
 - **Als übermittelt markieren:** Nachdem du eine Voranmeldung, ZM oder EÜR selbst abgegeben hast, hältst du die Werte hier fest (erst nach Ende des Zeitraums, mit Bestätigung). Es ist ein Merker, keine Übermittlung. Ändert eine spätere Buchung einen Wert, zeigt die Seite „berichtigte Meldung nötig“ mit der Differenz je Zeile; die Berichtigung markierst du erneut.
 - **Gut zu wissen:** Wird eine bezahlte Buchung ohne Ersatz storniert, erscheint ein Klärposten im Jahr der Zahlung. Die Kennzahlen 45 und 60 sind bei Ist-Versteuerung vorläufig nach dem Rechnungsdatum gemeldet; kläre den Zeitpunkt mit dem Steuerberater. Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)).

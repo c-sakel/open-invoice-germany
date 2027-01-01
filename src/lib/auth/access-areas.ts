@@ -89,6 +89,7 @@ const PATH_SCOPE: Readonly<Record<string, Scope>> = {
   "/buchhaltung/planung": ["AUSWERTUNGEN"],
   "/buchhaltung/auswertungen": [["AUSWERTUNGEN", "STEUERN"]],
   "/buchhaltung/auswertungen/journal-export": ["STEUERN"],
+  "/buchhaltung/auswertungen/senden": ["STEUERN"],
   "/api/reports": ["AUSWERTUNGEN"],
 
   "/einstellungen": ["EINSTELLUNGEN"],
@@ -146,6 +147,8 @@ const ACTION_SCOPE: Readonly<Record<string, Scope>> = {
   forecast: ["BANK"],
   "accounting-cash": ["BANK"],
   "accounting-cash#loadMissingReceiptsCountAction": ["BELEGE"],
+  // Der Versand nimmt immer Auswertungen und Steuerunterlagen zusammen.
+  "advisor-report": ["STEUERN"],
   accounting: ["STEUERN"],
   "accounting-asset": ["STEUERN"],
   "accounting-report": ["STEUERN"],

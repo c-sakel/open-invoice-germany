@@ -15,7 +15,8 @@ import { reportHeaderTexts, REPORT_TX_OPTIONS, type ReportHeaderTexts } from "./
 
 type Tx = Prisma.TransactionClient;
 
-const CARRIED_KINDS: ReadonlySet<string> = new Set(["MONEY", "ASSET", "LIABILITY", "TAX"]);
+/** Bestandskonten: ihr Saldo geht ins nächste Jahr über. */
+export const CARRIED_KINDS: ReadonlySet<string> = new Set(["MONEY", "ASSET", "LIABILITY", "TAX"]);
 
 export interface BalanceRow {
   accountNumber: number;

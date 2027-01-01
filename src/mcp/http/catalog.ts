@@ -107,7 +107,7 @@ const CATALOG: readonly { scope: Scope; tools: Partial<Record<ToolKind, string>>
       read:
         "get_oss_threshold get_oss_return list_datev_exports get_datev_status get_datev_settings get_datev_journal_status get_accounting_status list_journal_entries get_journal_entry " +
         "list_ledger_accounts list_booking_categories list_posting_tasks list_accounting_periods list_clarifications get_euer_report get_vat_return get_special_prepayment get_zm_report " +
-        "get_zm_csv get_report_summary list_tax_report_snapshots get_report_deviation list_ten_day_candidates list_fixed_assets get_fixed_asset list_asset_candidates " +
+        "get_zm_csv get_report_summary get_bwa get_guv get_account_sheet list_tax_report_snapshots get_report_deviation list_ten_day_candidates list_fixed_assets get_fixed_asset list_asset_candidates " +
         "preview_depreciation get_asset_register",
       write:
         "set_datev_creditor_account create_manual_entry reverse_journal_entry retry_posting_tasks resolve_posting_task confirm_ist_credit book_posting_task_next_month " +

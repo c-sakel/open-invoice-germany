@@ -176,6 +176,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     extendChartAction: "owner",
   },
   "src/app/actions/accounting-report.ts": { markReportSubmittedAction: "work", decideTenDayAction: "work", setVatElsewhereAction: "work" },
+  "src/app/actions/advisor-report.ts": { saveAdvisorSettingsAction: "owner", sendAdvisorReportsAction: "work" },
   "src/app/actions/accounting-datev.ts": { previewDatevBatchAction: "work", runDatevBatchAction: "work", saveDatevBatchSettingsAction: "owner", setDatevCreditorAction: "work" },
 
   // ── Einstellungen: `work` braucht den Bereich Einstellungen. Zugangsdaten, Benutzer und Buchungsregeln: nur Inhaber ──

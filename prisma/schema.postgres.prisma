@@ -113,6 +113,7 @@ model Organization {
   bankFetchRuns           BankFetchRun[]
   datevExportItems        DatevExportItem[]
   accountingSettings      AccountingSettings?
+  advisorReportSettings   AdvisorReportSettings?
   fiscalYears             FiscalYear[]
   ledgerAccounts          LedgerAccount[]
   bookingCategories       BookingCategory[]
@@ -3045,6 +3046,22 @@ model AccountingSettings {
 }
 
 /// Geschaeftsjahr je Firma: Versteuerungsart als Snapshot, Vollstaendigkeit COMPLETE | PARTIAL (kein Status FINAL).
+/// Versand der Auswertungen an die Steuerberatung: hoechstens eine Zeile je Firma. Automatik ist ohne ausdrueckliches Einschalten aus.
+model AdvisorReportSettings {
+  id             String       @id @default(cuid())
+  orgId          String       @unique
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  email          String
+  kindsJson      String       @default("[]") // Auswertungen (SENDABLE_KINDS)
+  includeCsv     Boolean      @default(true)
+  autoEnabled    Boolean      @default(false)
+  autoDay        Int          @default(10) // Tag im Monat, ab dem der Vormonat verschickt wird (1 bis 28)
+  lastAutoPeriod String? // zuletzt automatisch verschickter Monat JJJJ-MM (hoechstens ein Versand je Monat)
+  updatedBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
 model FiscalYear {
   id                      String       @id @default(cuid())
   orgId                   String
