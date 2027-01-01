@@ -271,7 +271,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/automatisierung", label: "Automatisierung", key: "automatisierung", keywords: "zeitplan automatik scheduler" },
   { href: "/einstellungen/zahlungsregeln", label: "Nach Zahlungseingang", key: "zahlungsregeln", keywords: "bezahlt dankesmail webhook" },
   { href: "/einstellungen/api", label: "API & Verbindungen", key: "api", keywords: "schnittstelle api schlüssel key token webhooks webhook protokoll dokumentation swagger openapi ki assistent claude chatgpt mcp connector zapier make n8n shop anbinden verknüpfen lexware public api sevdesk api token" },
-  { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung", keywords: "gobd export betriebsprüfung sicherung backup protokoll finanzamt archiv" },
+  { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung", keywords: "gobd export betriebsprüfung sicherung backup protokoll finanzamt archiv verfahrensdokumentation verfahrensbeschreibung ablauf beschreiben belege scannen papier wegwerfen vernichten steuerprüfung" },
   { href: "/einstellungen/datev", label: "DATEV", key: "datev", keywords: "kanzlei konten kontenzuordnung steuerberater" },
   { href: "/einstellungen/buchhaltung", label: "Buchhaltung", key: "buchhaltung", keywords: "skr03 skr04 kontenrahmen geschäftsjahr buchführungsbeginn eür oss" },
   { href: "/einstellungen/buchhaltung/geldkonten", label: "Geldkonten", key: "geldkonten", keywords: "bankkonto kasse paypal konto" },

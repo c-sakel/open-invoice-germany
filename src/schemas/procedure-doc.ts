@@ -47,3 +47,6 @@ export const approveProcedureDocSchema = z.object({
   confirmed: z.literal(true, { error: "Bitte bestätigen, dass es bei euch wirklich so läuft." }),
 });
 export type ApproveProcedureDocInput = z.infer<typeof approveProcedureDocSchema>;
+
+/** Nummer einer Fassung in der Adresse. */
+export const procedureVersionParam = z.string().regex(/^[1-9]\d{0,4}$/, "Ungültige Nummer.").transform(Number);

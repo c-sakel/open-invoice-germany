@@ -12,7 +12,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { readArchiveFile, removeArchiveFile, sha256Hex, writeArchiveFile } from "@/lib/archive/storage";
 import { berlinDateKey, berlinMidnight } from "@/lib/berlin-time";
 import { answerChanges, openCount, snapshotChanges, snapshotOf } from "@/lib/procedure-doc/changes";
-import type { Answers } from "@/lib/procedure-doc/questions";
+import { effectiveAnswers, type Answers } from "@/lib/procedure-doc/questions";
 import type { FactSnapshot, ProcedureFacts } from "@/lib/procedure-doc/types";
 import { renderProcedureHtml } from "@/lib/procedure-doc/html";
 import { DEFAULT_PDF_FONT_FAMILY, type PdfFontFamily } from "@/lib/pdf/font-families";
@@ -51,10 +51,10 @@ export function parseAnswers(json: string): Answers {
 
 export async function loadDraft(orgId: string): Promise<{ answers: Answers; updatedAt: Date } | null> {
   const row = await dbInternal.procedureDocDraft.findUnique({ where: { orgId }, select: { answersJson: true, updatedAt: true } });
-  return row ? { answers: parseAnswers(row.answersJson), updatedAt: row.updatedAt } : null;
+  return row ? { answers: effectiveAnswers(parseAnswers(row.answersJson)), updatedAt: row.updatedAt } : null;
 }
 
-/** Antworten eines Schritts zwischenspeichern; andere bleiben, wie sie sind. */
+/** Antworten eines Schritts zwischenspeichern; andere bleiben, wie sie sind, auch gerade ausgeblendete. */
 export async function saveAnswers(orgId: string, input: unknown, actor: string): Promise<Answers> {
   const patch = procedureAnswersSchema.parse(input);
   return dbInternal.$transaction(async (tx) => {
@@ -72,7 +72,7 @@ const VERSION_SELECT = { version: true, validFrom: true, approvedAt: true, appro
 export interface VersionView {
   version: number;
   validFrom: Date;
-  /** null = gilt bis heute. */
+  /** Letzter Tag, null = gilt bis heute. */
   validUntil: Date | null;
   approvedAt: Date;
   approvedBy: string;
@@ -84,10 +84,16 @@ export interface VersionView {
   size: number;
 }
 
+/** Letzter Tag einer Fassung: der Tag vor dem Beginn der naechsten, fruehestens der eigene Beginn (zwei Fassungen an einem Tag). */
+export function lastDay(validFrom: Date, nextFrom: Date): Date {
+  const before = new Date(nextFrom.getTime() - 12 * 3_600_000);
+  return before < validFrom ? validFrom : before;
+}
+
 /** Alle Fassungen, neueste zuerst. */
 export async function listVersions(orgId: string): Promise<VersionView[]> {
   const rows = await dbInternal.procedureDocVersion.findMany({ where: { orgId }, orderBy: { version: "desc" }, select: VERSION_SELECT });
-  return rows.map(({ approvedByName, changesJson, ...r }, i) => ({ ...r, approvedBy: approvedByName, changes: JSON.parse(changesJson) as string[], validUntil: rows[i - 1]?.validFrom ?? null }));
+  return rows.map(({ approvedByName, changesJson, ...r }, i) => ({ ...r, approvedBy: approvedByName, changes: JSON.parse(changesJson) as string[], validUntil: rows[i - 1] ? lastDay(r.validFrom, rows[i - 1]!.validFrom) : null }));
 }
 
 export interface LastVersion {
@@ -147,7 +153,8 @@ export async function approveProcedureDoc(orgId: string, raw: ApproveProcedureDo
 
   const [y, m, d] = input.validFrom.split("-").map(Number) as [number, number, number];
   const validFrom = berlinMidnight(y, m, d);
-  const doc = buildDocument({ ...base, approval: { version, validFrom: dayDe(validFrom), approvedAt: dayDe(now), approvedBy: input.name, reason: input.reason } });
+  const earlier = base.earlier.map((v) => (last && v.version === last.version ? { ...v, validUntil: dayDe(lastDay(last.validFrom, validFrom)) } : v));
+  const doc = buildDocument({ ...base, earlier, approval: { version, validFrom: dayDe(validFrom), approvedAt: dayDe(now), approvedBy: input.name, reason: input.reason } });
   const bytes = await renderProcedurePdf(doc, { createdAt: now, ...(await loadStyle(orgId)) });
   const sha256 = sha256Hex(bytes);
   const path = `verfahrensdokumentation/${orgId}/fassung-${version}-${sha256.slice(0, 16)}.pdf`;
@@ -197,7 +204,7 @@ export async function approveProcedureDoc(orgId: string, raw: ApproveProcedureDo
   return { version, sha256 };
 }
 
-export class ProcedureDocFileError extends Error {
+export class ProcedureDocFileError extends InvalidOperationError {
   constructor(version: number) {
     super(`Die Datei zu Fassung ${version} fehlt im Archiv oder wurde verändert. Spiele sie aus einer Sicherung zurück.`);
     this.name = "ProcedureDocFileError";

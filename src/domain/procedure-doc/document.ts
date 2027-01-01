@@ -90,8 +90,8 @@ export function buildDocument(input: DocumentInput): ProcedureDoc {
         table(
           [["Fassung", 1], ["Gültig von", 1.3], ["Gültig bis", 1.3], ["Freigegeben von", 2.4], ["Anlass", 4]],
           [
-            ...input.earlier.map((v) => [String(v.version), v.validFrom, v.validUntil ?? approval?.validFrom ?? "heute", v.approvedBy, v.reason]),
-            approval ? [String(approval.version), approval.validFrom, "heute", approval.approvedBy, approval.reason] : ["Entwurf", "noch nicht freigegeben", "", "", ""],
+            ...input.earlier.map((v) => [String(v.version), v.validFrom, v.validUntil ?? "heute", v.approvedBy, v.reason]),
+            approval ? [String(approval.version), approval.validFrom, "heute", approval.approvedBy, approval.reason] : ["Entwurf", "offen", "", "", "Noch nicht freigegeben"],
           ],
         ),
       ],
@@ -108,7 +108,7 @@ export function buildDocument(input: DocumentInput): ProcedureDoc {
     ["Rechnungen aus Portalen", has("inWays", "PORTAL") || f.systems.some((s) => s.key.startsWith("plugin:") && s.used) ? "Kommen vor" : a.inWays === undefined || a.inWays === null ? OPEN_TEXT : "Kommen nicht vor", "Herunterladen und hochladen, bei verbundenen Anbietern automatisch"],
     ["Onlineshop-Bestellungen", used("shops") ? "Kommen vor" : "Kommen nicht vor", "Werden über die Schnittstelle als Rechnung oder Einnahme übernommen"],
     ["Kontoumsätze", used("bankFetch") || used("bankFile") ? "Kommen vor" : "Werden nicht im Programm geführt", "Jeder Umsatz wird einem Beleg oder Konto zugeordnet"],
-    ["Bargeld", is("cash", "NO") ? "Kommt nicht vor" : is("cash", "PRIVATE") ? "Nur privat ausgelegte Ausgaben" : is("cash", "REGISTER") ? "Elektronische Kasse" : is("cash", "BOOK") || used("cash") ? "Kassenbuch im Programm" : OPEN_TEXT, "Einzeln und täglich festgehalten"],
+    ["Bargeld", is("cash", "NO") ? "Kommt nicht vor" : is("cash", "PRIVATE") ? "Nur privat ausgelegte Ausgaben" : is("cash", "REGISTER") ? "Elektronische Kasse" : is("cash", "BOOK") || used("cash") ? "Kassenbuch im Programm" : OPEN_TEXT, is("cashWhen", "LATER") ? "Einzeln festgehalten, nicht am selben Tag" : is("cash", "NO") ? "Entfällt" : "Einzeln und täglich festgehalten"],
     ["Fahrten und Reisen", used("travel") ? "Kommen vor" : "Werden nicht im Programm erfasst", "Pauschalen werden berechnet, Belege angehängt"],
     ["Arbeitszeiten für Rechnungen", used("time") ? "Kommen vor" : "Werden nicht im Programm erfasst", "Erfasste Stunden gehen in Rechnungen ein"],
   ];

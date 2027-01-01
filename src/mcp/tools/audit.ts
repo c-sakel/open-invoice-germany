@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { AuditExportPendingError, AuditExportTooLargeError, buildAuditExportFile, removeAuditExportFile } from "@/domain/audit/export";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
+import { procedureDocOverview } from "@/domain/procedure-doc/status";
 import { auditChainVerifyInputSchema, auditExportQuerySchema, auditExportRange } from "@/schemas/audit";
 import { z } from "zod";
 import { RateLimitError } from "@/lib/rate-limit";
@@ -27,6 +28,24 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
         auditChainVerifyInputSchema.parse(args ?? {});
         const org = await ctx.requireOrg();
         return ctx.ok(JSON.stringify(await verifyOrgChain(org.id, "MCP"), null, 2));
+      } catch (e) {
+        return ctx.failUnknown(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_procedure_documentation",
+    {
+      title: "Stand der Verfahrensdokumentation",
+      description:
+        "Liefert den Stand der Verfahrensdokumentation (GoBD Rz. 151 bis 155): state (none = nicht begonnen, draft = begonnen, approved = gültige Fassung, outdated = seitdem hat sich etwas geändert), Nummer und Datum der letzten Fassung, Zahl offener Angaben, Änderungen seit der letzten Fassung und alle freigegebenen Fassungen mit SHA-256. Beantworten und freigeben kann nur der Inhaber in der Oberfläche.",
+      inputSchema: {},
+    },
+    async (): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        return ctx.ok(JSON.stringify(await procedureDocOverview(org.id), null, 2));
       } catch (e) {
         return ctx.failUnknown(e);
       }

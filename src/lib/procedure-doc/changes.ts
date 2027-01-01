@@ -94,7 +94,6 @@ export function suggestAnswers(f: ProcedureFacts): Record<string, string | strin
     cClose: "MONTHLY",
     cAudit: "MONTHLY",
     cUsers: "QUARTERLY",
-    cRestore: "YEARLY",
     onError: "FIX_NOTE",
     scanWho: "OWNER",
     scanWhen: "RECEIPT",

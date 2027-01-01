@@ -22,6 +22,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
   },
   "src/app/actions/customer-notes.ts": { saveCustomerNoteAction: "work", deleteCustomerNoteAction: "work" },
   "src/app/actions/task.ts": { saveTaskAction: "work", completeTaskAction: "work", reopenTaskAction: "work", deleteTaskAction: "work" },
+  "src/app/actions/procedure-doc.ts": { saveProcedureAnswersAction: "owner", approveProcedureDocAction: "owner" },
   "src/app/actions/oss.ts": { saveOssSettingsAction: "owner", decideOssInvoicesAction: "owner", markOssReturnAction: "work", reopenOssReturnAction: "owner" },
   "src/app/actions/year-end.ts": { setYearEndCheckAction: "work" },
   "src/app/actions/plan.ts": { savePlanAction: "work", prefillPlanAction: "work" },

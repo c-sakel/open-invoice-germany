@@ -194,7 +194,7 @@ export const STEPS: readonly Step[] = [
       { key: "backupWho", label: "Wer prüft, ob die Sicherung geklappt hat?", kind: "text", showIf: (a) => !is("backupRhythm", "NEVER")(a) },
       { key: "restoreDone", label: "Wurde schon einmal geprüft, ob sich eine Sicherung zurückspielen lässt?", kind: "choice", options: [o("YES", "Ja"), o("NO", "Nein, noch nie")], showIf: (a) => !is("backupRhythm", "NEVER")(a) },
       { key: "restoreDate", label: "Wann zuletzt?", kind: "date", showIf: is("restoreDone", "YES") },
-      { key: "emergency", label: "Wer hilft, wenn das Programm ausfällt?", kind: "text", placeholder: "Name oder Firma", hint: "Steht hier nur der Name, keine Zugangsdaten." },
+      { key: "emergency", label: "Wer hilft, wenn das Programm ausfällt?", kind: "text", placeholder: "Name oder Firma", hint: "Nur der Name, keine Zugangsdaten." },
     ],
   },
   {
@@ -267,6 +267,22 @@ const BY_KEY = new Map(QUESTIONS.map((q) => [q.key, q]));
 
 export const questionOf = (key: string): Question | undefined => BY_KEY.get(key);
 export const stepIndex = (key: string): number => STEPS.findIndex((s) => s.key === key);
+
+/**
+ * Nur Antworten auf Fragen, die gerade gestellt werden. Haengt eine Frage an einer anderen, die selbst entfallen ist (erst "wird
+ * gescannt", dann doch nicht), entfaellt auch sie.
+ */
+export function effectiveAnswers(a: Answers): Answers {
+  let now = a;
+  for (;;) {
+    const kept = Object.entries(now).filter(([k]) => {
+      const q = BY_KEY.get(k);
+      return q !== undefined && (!q.showIf || q.showIf(now));
+    });
+    if (kept.length === Object.keys(now).length) return now;
+    now = Object.fromEntries(kept);
+  }
+}
 
 /** Sichtbare Fragen eines Schritts bei diesen Antworten. */
 export const visibleQuestions = (step: Step, a: Answers): readonly Question[] => step.questions.filter((q) => !q.showIf || q.showIf(a));
