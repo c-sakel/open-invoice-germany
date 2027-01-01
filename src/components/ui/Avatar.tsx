@@ -1,4 +1,4 @@
-const HUES = ["bg-pen/12 text-pen", "bg-seal-tint/12 text-seal", "bg-teal/12 text-teal", "bg-vio/12 text-vio", "bg-ledger-tint/12 text-ledger"] as const;
+const HUES = ["bg-pen/12 text-pen-strong", "bg-seal-tint/12 text-seal", "bg-teal/12 text-teal", "bg-vio/12 text-vio", "bg-ledger-tint/12 text-ledger"] as const;
 const LEGAL_FORM = /^(gmbh|ug|ag|kg|ohg|gbr|e\.?\s?k\.?|e\.?\s?v\.?|co\.?|und|mbh|&|\+|se|eg|inc\.?|ltd\.?)$/i;
 
 /** Zwei Buchstaben eines Namens, ohne Rechtsform und Zusaetze. */

@@ -16,7 +16,7 @@
   --color-pen-strong: #0f48dc;
   --color-stamp: #c3213a;
   --color-seal: #a04a00;
-  --color-ledger: #0b7a4b;
+  --color-ledger: #08683f;
   --color-focus: #1557ff;
   --color-on-accent: #ffffff;
   /* Gefüllte Flächen (Knöpfe, Markierungen) mit weißer Schrift, in Hell und Dunkel gleich. */
@@ -30,7 +30,7 @@
   --color-stamp-tint: #ff3b57;
   --color-ledger-tint: #12b76a;
   --color-vio: #6a35d6;
-  --color-teal: #00737f;
+  --color-teal: #006670;
 
   --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
