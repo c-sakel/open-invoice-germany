@@ -728,17 +728,17 @@ Rechnungen (`docType` `INVOICE`, alle Rechnungstypen) und Mahnungen (`DUNNING`) 
 
 ## Kundenportal
 
-Ein Portal-Link gibt einem Kunden ohne Anmeldung Einsicht in seine festgeschriebenen Rechnungen, Gutschriften und versendeten Mahnungen (Seite `/portal/<token>`, Downloads unter `/api/public/portal/<token>/…`). Die Routen verwalten Link, Versand, Protokoll und Einstellungen.
+Ein Portal-Link gibt einem Kunden ohne Anmeldung Einsicht in seine festgeschriebenen Rechnungen, Gutschriften, versendeten Mahnungen, verschickten Angebote und Auftragsbestätigungen (Seite `/portal/<token>`, Downloads unter `/api/public/portal/<token>/…`). Die Routen verwalten Link, Versand, Protokoll und Einstellungen.
 
 | Route | Scope | Zweck |
 |---|---|---|
-| `GET /api/v1/Contact/{id}/portal-link` | `read` | Status des jüngsten Links (`active`, `expiresAt`, `revokedAt`, `lastViewedAt`, `viewCount`); nie Token oder URL; `null` ohne Link |
+| `GET /api/v1/Contact/{id}/portal-link` | `read` | Status des jüngsten Links (`active`, `expiresAt`, `revokedAt`, `lastViewedAt`, `viewCount`, `postalFails` falsche Postleitzahlen seit der letzten richtigen, `postalLockedUntil`); nie Token oder URL; `null` ohne Link |
 | `POST /api/v1/Contact/{id}/portal-link` | `write` | Link anlegen (Body optional `expiresInDays` 1–730); ein aktiver Link wird widerrufen; Antwort `201` mit `link` und `url` |
 | `POST /api/v1/Contact/{id}/portal-link/reveal` | `write` | URL des aktiven Links erneut abrufen (`404` ohne aktiven Link) |
 | `DELETE /api/v1/Contact/{id}/portal-link` | `write` | aktiven Link widerrufen |
 | `POST /api/v1/Contact/{id}/portal-link/send` | `send` | Link per E-Mail senden (Body optional `to`; sonst Rechnungs-E-Mail, dann E-Mail des Kunden); höchstens 3 Mails je Kunde und Stunde |
 | `GET /api/v1/Contact/{id}/portal-events` | `read` | Abrufprotokoll (neueste zuerst, ohne IP; `limit` 1–200, `cursor`) |
-| `GET`/`PUT /api/v1/Settings/portal` | `admin` | Einstellungen (`enabled`, `linkDays`, `showDunnings`, `showEInvoice`, `mailSubject`, `mailBody`); `PUT` ist ein Teil-Update |
+| `GET`/`PUT /api/v1/Settings/portal` | `admin` | Einstellungen (`enabled`, `linkDays`, `showDunnings`, `showEInvoice`, `showQuotes`, `requirePostalCode`, `mailSubject`, `mailBody`); `PUT` ist ein Teil-Update |
 
 - **Fehler `409`** mit `reason` `PORTAL_DISABLED` (Portal aus), `CUSTOMER_ARCHIVED`, `NO_BASE_URL` (`APP_BASE_URL` nicht gesetzt), beim Senden zusätzlich `NO_ACTIVE_LINK` und `NO_RECIPIENT`; ein fehlgeschlagener Mailversand liefert `409` mit der Protokoll-ID in der Meldung.
 - **Kein Idempotenz-Replay** für Anlegen und `reveal`: ein `Idempotency-Key` wird ignoriert, weil die URL nie gespeichert und wiedergegeben wird.
@@ -944,8 +944,8 @@ Schreibende Aufrufe nur bei eingeschalteter Buchhaltung (sonst `409` `NOT_ENABLE
 
 | Endpunkt | Zweck |
 |---|---|
-| `GET /api/v1/BankTransaction/{id}/accounting` | Zuordnungsstand: Rest, Geldkonto, Zuordnungen (auch zurückgenommene), zulässige Ziele und Kategorien, Gegenumsatz-Vorschläge für Umbuchungen; liest nur |
-| `POST /api/v1/BankTransaction/{id}/assign` | zuordnen: `assignments` (1 bis 20) mit `target` `INCOMING_PAYMENT` (`incomingInvoiceId`, `amountCents`, optional `skontoCents`), `INCOMING_PAID` (beide optional `fxSettled` für Belege in Fremdwährung), `CATEGORY` (`categoryKey`, `amountCents`, optional `taxCode`, `counterpartTransactionId`) oder `CASH` (`cashBookId`, `amountCents`), dazu `expectedAllocatedCents` (Pflicht); `409` bei Überzuordnung oder paralleler Änderung |
+| `GET /api/v1/BankTransaction/{id}/accounting` | Zuordnungsstand: Rest, Geldkonto, Zuordnungen (auch zurückgenommene; `target` `RECORDED` mit `recordedKey` = mit einer schon eingetragenen Shop- oder Online-Zahlung verbunden), zulässige Ziele und Kategorien, Gegenumsatz-Vorschläge für Umbuchungen; liest nur |
+| `POST /api/v1/BankTransaction/{id}/assign` | zuordnen: `assignments` (1 bis 20) mit `target` `INCOMING_PAYMENT` (`incomingInvoiceId`, `amountCents`, optional `skontoCents`), `INCOMING_PAID` (beide optional `fxSettled` für Belege in Fremdwährung), `CATEGORY` (`categoryKey`, `amountCents`, optional `taxCode`, `counterpartTransactionId`) oder `CASH` (`cashBookId`, `amountCents`), dazu `expectedAllocatedCents` (Pflicht); `409` bei Überzuordnung, paralleler Änderung oder `ALREADY_RECORDED` (die Zahlung hat ein Onlineshop oder Zahlungsanbieter schon eingetragen) |
 | `POST /api/v1/BankTransaction/{id}/assign/{assignmentId}/undo` | Zuordnung per Gegenbuchung zurücknehmen (`reason` 10 bis 500 Zeichen); liegt der Monat im geschlossenen Zeitraum, wird das Datum der Gegenbuchung verschoben (`shifted`) |
 | `POST /api/v1/BankTransaction/{id}/receipt` | Eingangsbeleg mit einer Kategorie-Zuordnung verknüpfen (`assignmentId`, `incomingInvoiceId`); Bruttobetrag muss übereinstimmen (`RECEIPT_AMOUNT_MISMATCH`), und der Beleg darf nicht weniger Umsatzsteuer ausweisen als gebucht (`RECEIPT_TAX_MISMATCH`) |
 | `GET /api/v1/Accounting/MissingReceipt?limit&cursor` | Kategorie-Buchungen von Bank und Kasse mit Belegpflicht ohne Beleg, älteste zuerst, mit höchstens 3 Belegvorschlägen je Zeile (ein Hinweis, keine Sperre) |

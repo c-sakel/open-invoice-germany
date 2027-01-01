@@ -484,7 +484,7 @@ Tippe den Namen deiner Bank, die Bankleitzahl oder deine IBAN ein. Die Seite zei
 | **Datei hochladen** | Online-Banking | kostenlos | jedes Mal von Hand |
 
 - **open-banking.io:** Du legst dort ein Konto an, verbindest deine Bank und lädst die Datei `credentials.json` herunter. Diese Datei legst du im Assistenten ab. Das Programm prüft sie, zeigt die gefundenen Konten und holt die Umsätze. Der Dienst ist ein fremder Anbieter: Er sieht deine Umsätze, weil er sie bei der Bank abholt, und du schließt mit ihm einen eigenen Vertrag.
-- **PayPal:** Im PayPal-Entwicklerbereich legst du eine App an, schaltest „Transaction search“ ein und kopierst Client ID und Secret. PayPal braucht danach bis zu neun Stunden, bis die Freigabe wirkt. Jede Zahlung kommt mit vollem Betrag, die Gebühr steht als eigener Umsatz daneben und wird als Bankgebühr vorgeschlagen, eine Abhebung aufs Bankkonto als Umbuchung. Zahlungen zu offenen Rechnungen werden wie bei jedem Konto vorgeschlagen.
+- **PayPal:** Im PayPal-Entwicklerbereich legst du eine App an, schaltest „Transaction search“ ein und kopierst Client ID und Secret. PayPal braucht danach bis zu neun Stunden, bis die Freigabe wirkt. Jede Zahlung kommt mit vollem Betrag, die Gebühr steht als eigener Umsatz daneben und wird als Bankgebühr vorgeschlagen, eine Abhebung aufs Bankkonto als Umbuchung. Zahlungen zu offenen Rechnungen werden wie bei jedem Konto vorgeschlagen. Hat dein Onlineshop oder dein Zahlungsanbieter eine PayPal-Zahlung schon eingetragen, erkennt das Programm den Umsatz und verbindet ihn damit. In der Liste steht dann „Schon eingetragen“, und eine zweite Zahlung entsteht nicht.
 - **Zustand je Konto:** Oben auf der Seite **Bank** steht für jedes Konto eine Karte mit Name, Stand, letztem Abruf und dem Tag, bis zu dem die Freigabe gilt. Ein Klick auf die Karte zeigt nur dieses Konto. **Jetzt abrufen** holt neue Umsätze sofort.
 - **Freigabe erneuern:** Banken lassen den Zugriff höchstens 180 Tage zu. Kurz vorher erinnert dich eine Benachrichtigung. Auf der Karte führt ein Knopf direkt zur Erneuerung.
 - **Trennen** entfernt die Zugangsdaten. Alle Umsätze und das Protokoll bleiben.
@@ -837,13 +837,14 @@ Tags sind ein freies Ordnungsmerkmal über Rechnungen, Angeboten/AB/Proforma und
 
 ## 6f. Kundenportal
 
-Mit dem Kundenportal können Kunden ihre Belege selbst abrufen, ohne Konto und ohne Anhänge in jeder Mail. Das Portal ist **standardmäßig aus**.
+Mit dem Kundenportal sehen Kunden ihre Rechnungen und Angebote an einer Stelle, ohne Konto und ohne Anhänge in jeder Mail. Offene Angebote können sie dort gleich annehmen oder ablehnen. Das Portal ist **standardmäßig aus**.
 
 ### Einschalten (`Einstellungen → Kundenportal`)
 
 - **Kundenportal einschalten:** Solange es ausgeschaltet ist, lassen sich keine Links anlegen, und bestehende Links zeigen nichts an.
 - **Gültigkeit neuer Links:** 1 bis 730 Tage, Standard 365.
-- **Versendete Mahnungen anzeigen** und **E-Rechnung (XML) zum Download anbieten:** je ein Schalter (Standard an).
+- **Angebote und Auftragsbestätigungen zeigen**, **Verschickte Mahnungen zeigen** und **E-Rechnung (XML) zum Herunterladen anbieten:** je ein Schalter (Standard an).
+- **Nach der Postleitzahl fragen** (Standard aus): Der Kunde gibt zuerst die Postleitzahl ein, die du bei ihm gespeichert hast. Das gilt sofort für alle Links, auch für schon verschickte. Nach fünf falschen Eingaben macht der Link 15 Minuten Pause, später länger; nach 20 falschen Eingaben ist er gesperrt und du erzeugst einen neuen. Nach einer richtigen Eingabe fragt dasselbe Gerät 30 Tage lang nicht mehr. Hat der Kunde keine Postleitzahl gespeichert, kommt er nicht hinein; trag sie zuerst nach.
 - **Mail mit dem Portal-Link:** eigener Betreff und Text (leer = eingebauter Text in der Sprache des Kunden). Platzhalter u. a. `{{portal.url}}`, `{{portal.validUntil}}`, `{{customer.name}}`, `{{company.name}}`.
 - Links entstehen aus der Umgebungsvariable `APP_BASE_URL`; ohne sie meldet die Oberfläche, dass keine Basisadresse gesetzt ist.
 
@@ -856,11 +857,15 @@ Mit dem Kundenportal können Kunden ihre Belege selbst abrufen, ohne Konto und o
 
 ### Was der Kunde sieht
 
-Eine Seite in der Sprache des Kunden mit Firmenname, offenen Posten je Währung (davon überfällig) und einer Tabelle seiner **festgeschriebenen** Rechnungen, Gutschriften/Stornos und **versendeten** Mahnungen, jeweils mit Status und Download als PDF und (wenn eingeschaltet) E-Rechnung (XML). Die Dateien kommen unverändert aus dem Belegarchiv, es ist derselbe Stand wie bei der ersten Ausgabe. Entwürfe, interne Notizen, Tags, Abos und andere Kunden erscheinen nie. Das Portal ist nur eine Ansicht: der Kunde kann nichts eingeben. Ist die Online-Zahlung eingeschaltet (6h), erscheint bei offenen Rechnungen zusätzlich ein Knopf „Jetzt bezahlen".
+Eine Seite in der Sprache des Kunden mit Firmenname, offenen Posten je Währung (davon überfällig) und einer Tabelle seiner **festgeschriebenen** Rechnungen, Gutschriften/Stornos und **versendeten** Mahnungen, jeweils mit Status und Download als PDF und (wenn eingeschaltet) E-Rechnung (XML). Diese Dateien kommen unverändert aus dem Belegarchiv, es ist derselbe Stand wie bei der ersten Ausgabe. Entwürfe, interne Notizen, Tags, Abos und andere Kunden erscheinen nie.
+
+Darüber stehen seine **verschickten Angebote** und **Auftragsbestätigungen**. Ein Klick öffnet das Angebot, es lässt sich als PDF laden. Ist es noch offen und gültig, steht darunter **„Angebot annehmen“** und **„Ablehnen“**. Es gilt dasselbe wie beim Annahme-Link aus der Angebotsmail: Angenommen wird genau der Stand, den der Kunde gesehen hat. Hast du das Angebot inzwischen geändert, sieht er zuerst die neue Fassung. Du bekommst eine Nachricht, und im Verlauf des Angebots steht die Antwort.
+
+ Ist die Online-Zahlung eingeschaltet (6h), erscheint bei offenen Rechnungen zusätzlich ein Knopf „Jetzt bezahlen".
 
 ### Abrufprotokoll
 
-Auf der Kundenkarte stehen die letzten Abrufe. Protokolliert werden das Öffnen der Seite (höchstens einmal je Link und Berliner Kalendertag) und jeder Download, **ohne IP-Adresse und ohne Browserkennung**. Die Einträge sind unveränderlich und werden nach 24 Monaten gelöscht. Auch REST (`GET /api/v1/Contact/{id}/portal-events`) und MCP liefern sie.
+Auf der Kundenkarte steht, wann der Kunde zuletzt geschaut hat, darunter die letzten Abrufe. Protokolliert werden das Öffnen der Seite (höchstens einmal je Link und Berliner Kalendertag) und jeder Download, **ohne IP-Adresse und ohne Browserkennung**. Die Einträge sind unveränderlich und werden nach 24 Monaten gelöscht. Auch REST (`GET /api/v1/Contact/{id}/portal-events`) und MCP liefern sie.
 
 ---
 
@@ -1035,7 +1040,7 @@ Voraussetzung: DATEV-Einstellungen (siehe 6i); die Bestätigung der Kontenzuordn
 5. **Anfangsbestände:** Eröffnungswerte der Geldkonten (Bank, Kasse) zum Beginn, Soll oder Haben, bis zu 20 Zeilen. Eine Eröffnung wird einmal gebucht und später nur per Gegenbuchung korrigiert.
 6. **Zusammenfassung** und „Einrichten“.
 
-Nach der ersten Buchung sind Kontenrahmen und die Versteuerung des Jahres gesperrt. Den Beginn änderst du unter „Einstellungen → Buchhaltung“ mit „Ändern“; liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Ist schon gebucht, lässt er sich nur noch nach hinten verschieben, höchstens bis zum Tag der ersten Buchung und nur ohne geschlossene Monate. Ab dem 1. Dezember erinnert die Anwendung an das fehlende Folgejahr; es wird unter „Einstellungen → Buchhaltung“ angelegt (Versteuerung ist wieder Pflichtwahl).
+Nach der ersten Buchung sind Kontenrahmen und die Versteuerung des Jahres gesperrt. Den Beginn änderst du unter „Einstellungen → Buchhaltung“ mit „Ändern“; liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Ist schon gebucht, lässt er sich nur noch nach hinten verschieben, höchstens bis zum Tag der ersten Buchung und nur ohne geschlossene Monate. Das **neue Geschäftsjahr** entsteht ab dem 1. Dezember von selbst, spätestens mit der ersten Buchung im neuen Jahr. Es übernimmt Versteuerung, Voranmeldung und Dauerfristverlängerung vom Vorjahr, nicht die festgesetzte Sondervorauszahlung. Du bekommst eine Nachricht. Ändert sich die Versteuerung, stellst du sie unter „Einstellungen → Buchhaltung“ beim Jahr mit „Ändern“ um, solange für das Jahr noch nichts gebucht ist.
 
 ### Einschalten und Bestand aufbauen
 - **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt oder der Betreiber das Einschalten gesperrt hat (Umgebung `ACCOUNTING_ENABLE=0`). Gebucht wird mit den Konten aus der Vorlage bzw. deiner Zuordnung; bestätigen musst du sie nur für den DATEV-Export und den DATEV-Stapel. Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
@@ -1402,6 +1407,7 @@ Oben schreibst du, was zu tun ist, auf Wunsch mit Datum, und tippst auf **Anlege
 
 Eine Liste, die dich durch das Jahresende führt. Ein grüner Haken heißt: Die Software hat nachgesehen, der Punkt ist erledigt. Bei offenen Punkten steht, was fehlt, und ein Knopf führt zur richtigen Seite. „…“ heißt: Das geht erst später, zum Beispiel die Kasse am 31.12. zählen.
 - Was die Software nicht sehen kann, hakst du mit **„Abhaken“** selbst ab. Passt ein offener Punkt nicht zu dir, geht **„Trotzdem abhaken“**. Beides lässt sich zurücknehmen und gilt nur für das gewählte Jahr.
+- **Neues Geschäftsjahr:** Es entsteht im Dezember von selbst. Fehlt es noch, legst du es hier mit einem Knopf an („2027 anlegen, alles wie 2026“).
 - Oben wechselst du das Jahr. Ohne Buchhaltung ist die Liste kürzer.
 - **Hochgeladene Einnahmen**, die noch Entwurf sind, stehen auch in der Liste. Fehlt das Rechnungsdatum, zählt der Tag des Hochladens.
 
@@ -1450,7 +1456,7 @@ Holt die Bestellungen aus deinem Shop und macht daraus Rechnungen oder Einnahmen
 - **Vorkasse und Rechnungskauf:** Eine Bestellung, auf deren Zahlung der Shop noch wartet, steht unter „Wartet“.
 - **Steuer:** Das Programm nimmt Satz und Betrag aus der Bestellung und prüft, ob sie zu Land und Käufer passen: Kleinunternehmer, Firmen mit USt-IdNr., Privatkunden in der EU ([OSS](#oss-meldung-steuern--oss-meldung)), Verkauf außerhalb der EU.
 - **Bitte prüfen:** Was nicht eindeutig ist, wird nicht gebucht. Der Grund steht dabei. Du kannst einen Entwurf anlegen, es noch einmal versuchen oder „Ich kümmere mich selbst“ wählen. Die Glocke meldet neue Fälle.
-- **Bezahlt mit PayPal, Karte und ähnlichem:** Die Rechnung gilt gleich als bezahlt, das Geld liegt bis zur Auszahlung auf dem Konto Geldtransit. Hast du PayPal hier als Konto verbunden, schalte „Bezahlte Bestellungen als bezahlt eintragen“ aus, sonst zählt die Zahlung doppelt. Überweisungen findet der Bankabgleich.
+- **Bezahlt mit PayPal, Karte und ähnlichem:** Die Rechnung gilt gleich als bezahlt, das Geld liegt bis zur Auszahlung auf dem Konto Geldtransit. Ist PayPal hier als Konto verbunden, wird der PayPal-Umsatz von selbst mit dieser Zahlung verbunden und nicht noch einmal gebucht. Passt eine Verbindung nicht, löst du sie am Umsatz mit „Verbindung lösen“. Überweisungen findet der Bankabgleich.
 - **Erstattung im Shop:** Schreibst du Rechnungen gleich fertig, entsteht die Gutschrift von selbst. Sonst erscheint der Fall unter „Bitte prüfen“ mit dem Knopf „Gutschrift schreiben“. Einnahmen werden von selbst berichtigt.
 - **Gebühren:** Nennt der Shop sie (WooCommerce, Shopify Payments), zeigt die Seite die Summe je Monat. Lade dazu die Abrechnung des Zahlungsdienstes unter `Belege` hoch, dann zählt die Gebühr als Ausgabe.
 - **Artikel und Lager** (unter „Artikel, Lager und mehr“, ab Werk aus): Artikel aus dem Shop übernehmen und verkaufte Ware hier abbuchen. Zugeordnet wird über die Artikelnummer.
