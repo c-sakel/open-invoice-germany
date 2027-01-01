@@ -8,6 +8,7 @@
  */
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
+import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { InvalidOperationError } from "@/domain/errors";
@@ -110,6 +111,7 @@ export async function setRetentionHold(orgId: string, raw: unknown, actor: strin
   const input = retentionHoldSchema.parse(raw);
   await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
       const last = await tx.retentionHold.findFirst({ where: { orgId, year: input.year }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { active: true } });
       if ((last?.active ?? false) === input.active) throw new InvalidOperationError(input.active ? "Für dieses Jahr läuft die Frist schon weiter." : "Für dieses Jahr ist nichts angehalten.");
       const row = await tx.retentionHold.create({ data: { orgId, ...input, actor, createdAt: now }, select: { id: true } });

@@ -21,19 +21,20 @@ export const cashCount: ControlDef = {
         id: true,
         name: true,
         entries: { orderBy: [{ entryDate: "desc" }, { seq: "desc" }], take: 1, select: { entryDate: true } },
+        createdAt: true,
         counts: { orderBy: { countDate: "desc" }, take: 1, select: { countDate: true, differenceCents: true } },
       },
     });
     // Eine ruhende Kasse (seit der letzten Zaehlung kein Eintrag) muss niemand erneut zaehlen.
     const due = books.filter((b) => {
       const last = b.counts[0]?.countDate;
-      if (!last) return true;
+      if (!last) return dayDiff(b.createdAt, now) > CASH_COUNT_DAYS;
       return b.entries[0].entryDate > last && dayDiff(last, now) > CASH_COUNT_DAYS;
     });
     if (books.length === 0) return null;
     if (due.length === 0) {
-      const last = books.map((b) => b.counts[0].countDate).sort((a, b) => b.getTime() - a.getTime())[0];
-      return { state: "OK", count: 0, text: `Zuletzt gezählt am ${germanDay(last)}.` };
+      const last = books.flatMap((b) => b.counts.map((c) => c.countDate)).sort((a, b) => b.getTime() - a.getTime())[0];
+      return { state: "OK", count: 0, text: last ? `Zuletzt gezählt am ${germanDay(last)}.` : "Die Kasse ist neu. Zähl sie zum ersten Mal innerhalb eines Monats." };
     }
     return {
       state: "HINT",
