@@ -1004,6 +1004,12 @@ Organisation, in `Einstellungen → API` anpassbar), zusätzlich existiert im UI
 ein sofortiger Löschknopf („Protokoll leeren") für das gesamte Protokoll der
 eigenen Organisation.
 
+### KI-Assistent über `/api/mcp`
+
+Der Zugang ist **ab Werk aus**, nur der Inhaber schaltet ihn ein und verbindet einen Assistenten. Ab dann gehen die Antworten der aufgerufenen Werkzeuge (Kundendaten, Belege, Umsätze) an den Anbieter des Assistenten, der sie im Auftrag des Betreibers verarbeitet (**Art. 28 DSGVO**, bei Anbietern außerhalb der EU zusätzlich Art. 44 ff.). Der Betreiber braucht dafür einen Vertrag zur Auftragsverarbeitung und einen Eintrag im Verarbeitungsverzeichnis. **[ungesichert]** Ob ein bestimmter Tarif diesen Vertrag enthält, prüft die Software nicht.
+
+Technische Maßnahmen: Umfang je Verbindung (lesen, schreiben, Unwiderrufliches getrennt), kurzlebige Token, nur als Prüfsumme gespeichert, Trennen wirkt sofort. Jeder Aufruf steht mit Werkzeugname, Zeit, IP-Adresse und Ergebnis im Anfrageprotokoll, **auch wenn das Protokoll für die REST-API ausgeschaltet ist**; es gelten dieselben Aufbewahrungsgrenzen, Inhalte stehen nur mit `logBodies` darin.
+
 ### VIES-Abfrage der USt-IdNr.
 
 Die USt-IdNr.-Prüfung (§ 8) ist **standardmäßig eingeschaltet** und übermittelt bei jeder Abfrage die USt-IdNr. des Kunden und die eigene USt-IdNr. an die **Europäische Kommission** (VIES-Dienst, ec.europa.eu). Betroffen sind Daten von Unternehmen (bei Einzelunternehmern ggf. personenbezogen). Rechtsgrundlage ist die Erfüllung der steuerlichen Nachweispflicht (Art. 6 Abs. 1 lit. c DSGVO i. V. m. § 6a UStG, § 18e UStG); der Verantwortliche sollte die Abfrage in seinem Verzeichnis der Verarbeitungstätigkeiten aufführen. Es werden keine Beleg-, Namens- oder Anschriftsdaten übermittelt. Das Prüfprotokoll (Antwort inkl. Name/Anschrift laut Dienst) bleibt lokal und unterliegt der Aufbewahrung nach § 147 AO. **Abschaltbar** unter „Einstellungen → Belege": Schalter „USt-IdNr.-Prüfung über VIES freischalten" (aus = keinerlei Verbindung zum Dienst, der Knopf am Kunden ist deaktiviert) und „Beim Festschreiben innergemeinschaftlicher Rechnungen automatisch prüfen". Es fließen keine Daten ohne Auslöser: Abfragen erfolgen nur per Knopf/REST/MCP oder, wenn eingeschaltet (Standard aus), beim Festschreiben einer ig. Lieferung/Leistung.

@@ -9,6 +9,8 @@ import { Card } from "@/components/ui/Card";
 import type { TaskDue } from "@/domain/task/due";
 import { doneTasks, openTasks } from "@/domain/task/tasks";
 import { defaultYearEndYear } from "@/domain/year-end/checklist";
+import { taskWhere } from "@/domain/user-access/visible";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { berlinDateKey, berlinParts } from "@/lib/berlin-time";
 import { formatIsoDayDe } from "@/lib/iso-day";
 import { getActiveOrg } from "@/lib/org";
@@ -27,7 +29,9 @@ export default async function AufgabenPage() {
   const org = await getActiveOrg().catch(() => null);
   if (!org) return <NeedOrgNotice />;
   const now = new Date();
-  const [open, done] = await Promise.all([openTasks(org.id, now), doneTasks(org.id, DONE_LIMIT)]);
+  const may = await pageRights();
+  const visible = taskWhere(may);
+  const [open, done] = await Promise.all([openTasks(org.id, now, undefined, visible), doneTasks(org.id, DONE_LIMIT, visible)]);
   const { month } = berlinParts(now);
 
   return (
@@ -37,7 +41,7 @@ export default async function AufgabenPage() {
         <Card>
           <TaskForm />
         </Card>
-        {(month === 12 || month <= 2) && (
+        {(month === 12 || month <= 2) && may.read("STEUERN") && (
           <p className="rounded-md bg-pen-wash p-3 text-sm text-ink">
             Rund um den Jahreswechsel ist einiges zu tun.{" "}
             <Link href="/jahreswechsel" className="font-medium text-pen hover:underline">

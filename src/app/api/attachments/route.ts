@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
-import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
+import { attachmentScope } from "@/lib/auth/entity-areas";
+import { AccessDeniedError, AuthRequiredError, authRequiredResponse, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
 import { addAttachment, AttachmentDocType } from "@/domain/attachment/manage";
 import { AttachmentValidationError } from "@/lib/attachments/storage";
 import { RelationError } from "@/domain/relations";
@@ -82,7 +83,9 @@ export async function POST(req: Request) {
   try {
     org = await getActiveOrg();
     actor = await requireSessionActor();
+    await requireEditScope(...attachmentScope(docType));
   } catch (e) {
+    if (e instanceof AccessDeniedError) return NextResponse.json({ error: e.message }, { status: 403 });
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     console.error("POST /api/attachments:", describeError(e));
     return NextResponse.json({ error: "Anhang konnte nicht gespeichert werden." }, { status: 500 });

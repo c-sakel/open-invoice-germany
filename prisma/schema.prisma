@@ -150,6 +150,7 @@ model Organization {
   ossReturns              OssReturn[]
   users                   User[]
   userInvitations         UserInvitation[]
+  userAccess              UserAccess[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -1275,7 +1276,7 @@ model User {
   // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
   orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
   org             Organization? @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO
+  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO | ZEITEN | INDIVIDUELL
   blockedAt       DateTime? // gesperrt: keine Anmeldung, keine Sitzung
   accessExpiresAt DateTime? // Zugang endet zu diesem Zeitpunkt (nie bei INHABER)
   totpRequired    Boolean       @default(false) // ohne 2FA nur die Seite Konto
@@ -1332,7 +1333,7 @@ model UserInvitation {
   orgId           String
   org             Organization @relation(fields: [orgId], references: [id])
   email           String
-  role            String // INHABER | MITARBEIT | STEUERBUERO
+  role            String // wie User.role
   totpRequired    Boolean      @default(false)
   accessExpiresAt DateTime?
   tokenHash       String       @unique
@@ -1343,6 +1344,21 @@ model UserInvitation {
   createdAt       DateTime     @default(now())
 
   @@index([orgId, createdAt])
+}
+
+/// Eigene Rechte je Bereich fuer Konten mit der Rolle INDIVIDUELL. Je Adresse statt je Konto: die Auswahl steht schon bei der
+/// Einladung fest. Eine Zeile allein gibt keine Rechte, massgeblich ist zuerst User.role.
+model UserAccess {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id])
+  email      String
+  rightsJson String // {"RECHNUNGEN":"READ",...}, Stufen NONE | READ | WRITE
+  updatedBy  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([orgId, email])
 }
 
 /// Einmalige Wiederherstellungscodes fuer den zweiten Faktor (nur HMAC gespeichert).
@@ -1389,6 +1405,7 @@ model ChangeLog {
   @@unique([orgId, prevHash])
   @@index([orgId])
   @@index([entity, entityId])
+  @@index([orgId, actor, at])
 }
 
 /// Angebotsannahme-Link (Phase 3b). orgId wie EmailLog als reines Feld ohne Relation
@@ -1735,6 +1752,7 @@ model ActivityLog {
   dataJson   String?
 
   @@index([orgId, entityType, entityId, at])
+  @@index([orgId, actor, at])
 }
 
 /// In-App-Benachrichtigung je Organisation (Phase 8b, Task 3) — erzeugt vom Scheduler-Job
@@ -1808,17 +1826,24 @@ model InvoiceAutoSend {
 /// scopesJson: kommagetrennte Liste aus read/write/send/admin, via Zod geparst — kein
 /// Prisma-Enum/Array fuer SQLite/Postgres-Portabilitaet (siehe Kopfkommentar der Datei).
 model ApiKey {
-  id         String    @id @default(cuid())
-  orgId      String
-  name       String
-  keyHash    String    @unique
-  prefix     String
-  scopesJson String
-  lastUsedAt DateTime?
-  expiresAt  DateTime?
-  revokedAt  DateTime?
-  createdBy  String?
-  createdAt  DateTime  @default(now())
+  id             String    @id @default(cuid())
+  orgId          String
+  name           String
+  keyHash        String    @unique
+  prefix         String
+  scopesJson     String
+  lastUsedAt     DateTime?
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  createdBy      String?
+  createdAt      DateTime  @default(now())
+  /// Stufe je Arbeitsbereich als JSON (src/lib/auth/areas.ts); NULL = alle Bereiche (Schluessel von frueher).
+  rightsJson     String?
+  /// Erlaubte Absender als JSON-Liste (Adresse oder CIDR); NULL = von ueberall.
+  allowedIpsJson String?
+  lastUsedIp     String?
+  /// Bei einem erneuerten Schluessel: der Vorgaenger, der in der Uebergangszeit weiter gilt (ohne FK).
+  replacesId     String? @unique
 
   @@index([orgId])
 }
@@ -1866,8 +1891,13 @@ model ApiRequestLog {
   responseBody  String?
   bodyTruncated Boolean  @default(false)
   createdAt     DateTime @default(now())
+  source        String   @default("REST") // REST | MCP
+  tool          String? // nur MCP: Name des Werkzeugs
+  connectionId  String? // nur MCP: verbundener Assistent (McpConnection, ohne FK)
 
   @@index([orgId, createdAt])
+  @@index([orgId, apiKeyId, createdAt])
+  @@index([orgId, requestId])
   @@index([orgId, status, createdAt])
   // Ohne orgId-Praefix: der Aufraeumjob scannt ueber alle Organisationen
   // (gleiches Muster wie WebhookDelivery.@@index([status, nextAttemptAt])).
@@ -1882,7 +1912,60 @@ model ApiSettings {
   logBodies     Boolean  @default(false)
   retentionDays Int      @default(7)
   maxRows       Int      @default(2000)
+  /// KI-Assistenten duerfen sich ueber /api/mcp verbinden.
+  mcpEnabled    Boolean  @default(false)
   updatedAt     DateTime @updatedAt
+}
+
+/// Verbundener KI-Assistent (MCP ueber HTTP): wer zugestimmt hat und was er darf. Trennen setzt `revokedAt`, alle Token sind
+/// damit sofort ungueltig. `clientId` ist die https-Adresse der Client-Beschreibung (Client ID Metadata Document).
+model McpConnection {
+  id           String     @id @default(cuid())
+  orgId        String
+  userId       String // Inhaber, der zugestimmt hat (ohne FK); gesperrt oder kein Inhaber mehr = keine Token mehr
+  clientId     String
+  clientName   String
+  access       String // READ | WRITE
+  irreversible Boolean    @default(false) // darf festschreiben, verschicken, stornieren (nur mit WRITE)
+  createdAt    DateTime   @default(now())
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+  tokens       McpToken[]
+
+  @@index([orgId, createdAt])
+}
+
+/// Einmaliger Autorisierungscode (OAuth 2.1 mit PKCE), 60 Sekunden gueltig. Nur die Pruefsumme des Codes.
+model McpAuthCode {
+  id            String    @id @default(cuid())
+  orgId         String
+  codeHash      String    @unique
+  connectionId  String // entsteht mit der Zustimmung; wird ein Code zweimal eingeloest, faellt die Verbindung
+  clientId      String
+  redirectUri   String
+  codeChallenge String
+  resource      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+
+  @@index([expiresAt])
+}
+
+/// Zugriffs- und Erneuerungstoken eines Assistenten. Nur Pruefsummen; ein Erneuerungstoken gilt einmal (`usedAt`).
+model McpToken {
+  id           String        @id @default(cuid())
+  orgId        String
+  connectionId String
+  connection   McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  kind         String // ACCESS | REFRESH
+  tokenHash    String        @unique
+  resource     String
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([connectionId])
+  @@index([expiresAt])
 }
 
 /// Webhook-Endpunkt einer Organisation (Phase 10, Task 5/10b) — URL + verschluesseltes

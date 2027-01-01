@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useActiveTab } from "./use-active-tab";
 
 export interface TabLink {
   key: string;
@@ -8,8 +11,9 @@ export interface TabLink {
 
 /** Reiter innerhalb einer Seite als Links; am Handy einzeilig zum Wischen. */
 export function TabLinks({ tabs, active, label }: { tabs: readonly TabLink[]; active: string; label: string }) {
+  const ref = useActiveTab(active);
   return (
-    <nav aria-label={label} className="flex gap-5 overflow-x-auto whitespace-nowrap border-b border-rule text-sm [scrollbar-width:none] print:hidden">
+    <nav ref={ref} aria-label={label} className="flex gap-5 overflow-x-auto whitespace-nowrap border-b border-rule text-sm [scrollbar-width:none] print:hidden">
       {tabs.map((t) => (
         <Link
           key={t.key}

@@ -10,8 +10,8 @@
  * Start: npm run mcp   (oder ueber die MCP-Konfiguration des Clients, siehe docs/MCP.md)
  *
  * Phase 9, Task 1: Aufteilung der frueher ~2700 Zeilen langen Tool-Registrierung in
- * Bereichs-Module unter src/mcp/tools/*.ts (register<Bereich>Tools(server, ctx)) —
- * reiner Move, Verhalten identisch. `server` bleibt hier exportiert (bestehende
+ * Bereichs-Module unter src/mcp/tools/*.ts (register<Bereich>Tools(server, ctx)); alle Module stehen in tools/index.ts
+ * und dienen auch dem Zugang ueber HTTP (src/mcp/http). `server` bleibt hier exportiert (bestehende
  * Integrationstests greifen ueber server["_registeredTools"][name].handler zu),
  * ebenso `buildSimpleLines` (jetzt aus ./tools/context re-exportiert). `mcpContext`
  * ist zusaetzlich exportiert, damit Tests send_email einen Test-MailProvider injizieren
@@ -23,42 +23,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { createDefaultContext, buildSimpleLines } from "./tools/context";
-import { registerSystemTools } from "./tools/system";
-import { registerCustomerTools } from "./tools/customers";
-import { registerProductTools } from "./tools/products";
-import { registerInvoiceTools } from "./tools/invoices";
-import { registerDocumentTools } from "./tools/documents";
-import { registerPaymentTools } from "./tools/payments";
-import { registerDunningTools } from "./tools/dunning";
-import { registerEmailTools } from "./tools/email";
-import { registerAttachmentTools } from "./tools/attachments";
-import { registerSettingsTools } from "./tools/settings";
-import { registerRecurringTools } from "./tools/recurring";
-import { registerSchedulerTools } from "./tools/scheduler";
-import { registerApiKeyTools } from "./tools/api-keys";
-import { registerWebhookTools } from "./tools/webhooks";
-import { registerTemplateTools } from "./tools/templates";
-import { registerTagTools } from "./tools/tags";
-import { registerLayoutDesignTools } from "./tools/layout-design";
-import { registerAuditTools } from "./tools/audit";
-import { registerFxTools } from "./tools/fx";
-import { registerOssTools } from "./tools/oss";
-import { registerSmallBusinessTools } from "./tools/small-business";
-import { registerPortalTools } from "./tools/portal";
-import { registerOnlinePaymentTools } from "./tools/online-payment";
-import { registerPostalTools } from "./tools/postal";
-import { registerCsvTools } from "./tools/csv";
-import { registerBankTools } from "./tools/bank";
-import { registerIncomingTools } from "./tools/incoming";
-import { registerMailboxTools } from "./tools/mailbox";
-import { registerBankFetchTools } from "./tools/bank-fetch";
-import { registerPaymentRuleTools } from "./tools/payment-rules";
-import { registerDatevTools } from "./tools/datev";
-import { registerDatevJournalTools } from "./tools/datev-journal";
-import { registerAccountingTools } from "./tools/accounting";
-import { registerAccountingWriteTools } from "./tools/accounting-write";
-import { registerBankAccountingTools } from "./tools/bank-accounting";
-import { registerAccountingReportTools } from "./tools/accounting-report";
+import { registerAllTools } from "./tools";
 
 // Exportiert fuer Integrationstests (test/integration/mcp-*.test.ts): erlaubt,
 // registrierte Tool-Handler direkt aufzurufen, ohne einen Stdio-Transport zu starten.
@@ -73,42 +38,7 @@ export { buildSimpleLines };
 // mcpContext.mailProvider setzen, ohne den Server neu aufzubauen.
 export const mcpContext = createDefaultContext();
 
-registerSystemTools(server, mcpContext);
-registerCustomerTools(server, mcpContext);
-registerProductTools(server, mcpContext);
-registerInvoiceTools(server, mcpContext);
-registerDocumentTools(server, mcpContext);
-registerPaymentTools(server, mcpContext);
-registerDunningTools(server, mcpContext);
-registerEmailTools(server, mcpContext);
-registerAttachmentTools(server, mcpContext);
-registerSettingsTools(server, mcpContext);
-registerRecurringTools(server, mcpContext);
-registerSchedulerTools(server, mcpContext);
-registerApiKeyTools(server, mcpContext);
-registerWebhookTools(server, mcpContext);
-registerTemplateTools(server, mcpContext);
-registerTagTools(server, mcpContext);
-registerLayoutDesignTools(server, mcpContext);
-registerAuditTools(server, mcpContext);
-registerFxTools(server, mcpContext);
-registerOssTools(server, mcpContext);
-registerSmallBusinessTools(server, mcpContext);
-registerPostalTools(server, mcpContext);
-registerPortalTools(server, mcpContext);
-registerOnlinePaymentTools(server, mcpContext);
-registerCsvTools(server, mcpContext);
-registerBankTools(server, mcpContext);
-registerIncomingTools(server, mcpContext);
-registerMailboxTools(server, mcpContext);
-registerBankFetchTools(server, mcpContext);
-registerPaymentRuleTools(server, mcpContext);
-registerDatevTools(server, mcpContext);
-registerDatevJournalTools(server, mcpContext);
-registerAccountingTools(server, mcpContext);
-registerAccountingWriteTools(server, mcpContext);
-registerBankAccountingTools(server, mcpContext);
-registerAccountingReportTools(server, mcpContext);
+registerAllTools(server, mcpContext);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 async function main() {

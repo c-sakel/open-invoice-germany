@@ -1,45 +1,35 @@
-import { getActiveOrg } from "@/lib/org";
-import { SettingsTabs } from "@/components/SettingsTabs";
+import { headers } from "next/headers";
+import { ApiHead } from "@/components/api-keys/ApiHead";
+import { KeysBoard } from "@/components/api-keys/KeysBoard";
 import { listApiKeys } from "@/domain/api-key/list";
-import { loadApiSettings } from "@/domain/api-log/settings";
-import { ApiKeysManager } from "@/components/api-keys/ApiKeysManager";
-import { ApiRequestLogPanel } from "@/components/api-keys/ApiRequestLogPanel";
+import { berlinDateKey } from "@/lib/berlin-time";
+import { clientIpFromHeaders } from "@/lib/http/client-ip";
+import { getActiveOrg } from "@/lib/org";
 
 export const dynamic = "force-dynamic";
 
-export default async function ApiSettingsPage() {
+/** API & Verbindungen, Reiter "Schlüssel". Nur fuer Inhaber (src/lib/auth/access-routes.ts), wie alle Reiter. */
+export default async function ApiKeysPage() {
   const org = await getActiveOrg();
-  const [{ rows: keys }, apiSettings] = await Promise.all([listApiKeys(org.id, { limit: 1000, offset: 0 }), loadApiSettings(org.id)]);
-
+  const { rows } = await listApiKeys(org.id, { limit: 1000, offset: 0 });
+  const replaced = new Set(rows.map((k) => k.replacesId));
+  const now = new Date();
   return (
-    <div className="space-y-6">
-      <SettingsTabs active="api" />
-      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">API</h1>
-      <p className="text-sm text-ink-soft">
-        API-Schlüssel für den Zugriff auf <code className="rounded bg-well px-1">/api/v1</code>. Für jeden Schlüssel legst du fest, was er darf, und
-        du kannst ihn jederzeit widerrufen. Den Schlüssel selbst siehst du nur einmal, direkt nach dem Anlegen.
-      </p>
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-ink">API-Schlüssel</h2>
-        <ApiKeysManager
-          initialKeys={keys.map((k) => ({
-            id: k.id,
-            name: k.name,
-            prefix: k.prefix,
-            scopes: k.scopes,
-            lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
-            expiresAt: k.expiresAt ? k.expiresAt.toISOString() : null,
-            revokedAt: k.revokedAt ? k.revokedAt.toISOString() : null,
-            createdAt: k.createdAt.toISOString(),
-          }))}
-        />
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-ink">Anfrageprotokoll</h2>
-        <ApiRequestLogPanel initialSettings={apiSettings} initialKeys={keys.map((k) => ({ id: k.id, name: k.name }))} />
-      </section>
+    <div className="space-y-5">
+      <ApiHead active="schluessel" />
+      <KeysBoard
+        keys={rows.map((k) => ({
+          ...k,
+          lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
+          expiresAt: k.expiresAt?.toISOString() ?? null,
+          revokedAt: k.revokedAt?.toISOString() ?? null,
+          createdAt: k.createdAt.toISOString(),
+          replaced: replaced.has(k.id),
+        }))}
+        today={berlinDateKey(now)}
+        now={now.getTime()}
+        ownIp={clientIpFromHeaders(await headers())}
+      />
     </div>
   );
 }

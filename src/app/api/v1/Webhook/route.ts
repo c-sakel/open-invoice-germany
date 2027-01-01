@@ -31,6 +31,7 @@ export const POST = withApi(async (_req, ctx) => {
   const created = await createWebhookEndpoint(ctx.orgId, ctx.body, { actor: ctx.actor });
   // Das Klartext-Secret ist NUR in dieser Antwort sichtbar (siehe endpoints.ts).
   return apiData({ ...serializeWebhookEndpoint(created), secret: created.secret }, 201);
+  // `noIdempotency`: wie bei ApiKey, die Antwort mit dem Geheimnis darf nicht gespeichert werden.
 }, { scope: "admin", noIdempotency: true });
 
 export const spec = {

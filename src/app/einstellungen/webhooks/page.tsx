@@ -1,28 +1,6 @@
-import { getActiveOrg } from "@/lib/org";
-import { SettingsTabs } from "@/components/SettingsTabs";
-import { listWebhookEndpoints } from "@/domain/webhook/endpoints";
-import { WEBHOOK_EVENTS } from "@/schemas/webhook";
-import { WebhooksManager } from "@/components/webhooks/WebhooksManager";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function WebhooksSettingsPage() {
-  const org = await getActiveOrg();
-  const { rows: endpoints } = await listWebhookEndpoints(org.id);
-
-  return (
-    <div className="space-y-6">
-      <SettingsTabs active="webhooks" />
-      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Webhooks</h1>
-      <p className="max-w-2xl text-sm text-ink-soft">
-        Webhooks liefern Ereignisse (Rechnung festgeschrieben, Zahlung erfasst, Angebot
-        angenommen, …) automatisch an eine eigene URL — signiert per HMAC-SHA256, mit
-        Wiederholung bei Fehlschlag.
-      </p>
-      <WebhooksManager
-        initialEndpoints={endpoints.map((e) => ({ ...e, createdAt: e.createdAt.toISOString(), updatedAt: e.updatedAt.toISOString() }))}
-        availableEvents={[...WEBHOOK_EVENTS]}
-      />
-    </div>
-  );
+/** Webhooks stehen jetzt unter "API & Verbindungen"; alte Lesezeichen und Benachrichtigungen fuehren dorthin. */
+export default function WebhooksRedirect(): never {
+  redirect("/einstellungen/api/webhooks");
 }

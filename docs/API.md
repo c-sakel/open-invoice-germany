@@ -10,8 +10,9 @@ unverändert.
 
 Jeder API-Aufruf braucht einen **API-Schlüssel** als Bearer-Token:
 
-1. **Einstellungen → API** → „Schlüssel anlegen" → Name, Scopes (`read`, `write`,
-   `send`, `admin`), optional ein Ablaufdatum.
+1. **Einstellungen → API & Verbindungen → Neuer Schlüssel** → Name, was er darf (Scopes
+   `read`, `write`, `send`, `admin`), optional Bereiche, erlaubte IP-Adressen und ein
+   letzter Tag.
 2. Das Token (`oig_<32 Byte base64url>`) wird **einmalig** angezeigt — sicher
    aufbewahren, es lässt sich nicht erneut abrufen.
 3. Jeder Request sendet `Authorization: Bearer oig_...`.
@@ -27,6 +28,15 @@ Konto-Sicherheit (Passwort, Zwei-Faktor-Anmeldung, Passwort-Reset) läuft nur ü
 | `write` | Anlegen/Ändern/zustandsändernde Aktionen (finalisieren, stornieren, Zahlung erfassen, …) |
 | `send`  | E-Mail-Versand und Mahnungen (`/send`, `/dunning`, Portal-Link-Mail); zusätzlich zu `write` bei Abos mit automatischem Versand |
 | `admin` | Einstellungen (`/Settings`), Zahlungsmethoden anlegen und ändern (`/PaymentMethod`, wegen der Bankverbindung), Basiszinssatz-Historie (`/BaseInterestRate`), API-Schlüsselverwaltung (`/ApiKey`) und Webhook-Endpunkte (`/Webhook`) |
+
+### Bereiche, Adressen und Erneuern
+
+- **Bereiche (`rights`)**: Ein Schlüssel lässt sich auf Arbeitsbereiche begrenzen, mit denselben acht Bereichen wie bei Benutzern: `RECHNUNGEN`, `BELEGE`, `BANK`, `KUNDEN`, `PROJEKTE`, `STEUERN`, `AUSWERTUNGEN`, `EINSTELLUNGEN`, je `NONE`, `READ` oder `WRITE`. Der Scope bleibt zusätzlich nötig: `read` braucht `READ`, `write` und `send` brauchen `WRITE`. `null` heißt alle Bereiche (auch alle Schlüssel aus früheren Versionen). Fehlt der Bereich, antwortet die API mit `403 FORBIDDEN` und nennt ihn. Welche Adresse zu welchem Bereich gehört, steht in `src/lib/auth/api-areas.ts` und in der Dokumentation im Programm.
+- **Bereichsübergreifendes** (`Task`, `Tag`, `ApiRequestLog`, `AuditChain`, `AuditExport`, `Webhook`, `ApiKey`) braucht alle Bereiche. `admin` geht nur ohne Auswahl.
+- **Erlaubte Adressen (`allowedIps`)**: Liste aus Adressen oder Netzen (`203.0.113.7`, `203.0.113.0/24`, `2001:db8::/48`), `null` heißt von überall. Ein Aufruf von woanders liefert `403` und steht im Protokoll. Welche Adresse zählt, bestimmt `CLIENT_IP_SOURCE` (siehe ANLEITUNG). Ist sie nicht feststellbar, gilt der Aufruf als nicht erlaubt. Legt ein begrenzter Schlüssel einen weiteren an, gilt für diesen dieselbe Grenze.
+- **Ändern**: `PATCH /api/v1/ApiKey/{id}` mit `name`, `scopes`, `rights`, `allowedIps`, `expiresAt`; nur genannte Felder ändern sich. `{ "revoked": true }` widerruft.
+- **Erneuern**: `POST /api/v1/ApiKey/{id}/rotate` mit `{ "graceHours": 24 }` (0 bis 720) liefert einen neuen Schlüssel mit denselben Rechten. Der alte gilt bis `oldValidUntil` weiter, bei `0` sofort nicht mehr. Jeder Schlüssel lässt sich einmal erneuern (`409`).
+- Das Klartext-Token steht nur in der Antwort auf Anlegen und Erneuern. Diese beiden Aufrufe und das Anlegen eines Webhooks (`POST /Webhook`, Antwort mit Geheimnis) speichern keine Antwort für `Idempotency-Key`; der Header wird dort ignoriert.
 
 ## Antwortformat
 
@@ -81,6 +91,10 @@ ein deutscher Text und kann sich ändern.
 - Ausnahme: `PATCH …/print-options` ersetzt die Druckoptionen des Belegs vollständig.
 
 ## Interaktive Dokumentation
+
+**Einstellungen → API & Verbindungen → Dokumentation** zeigt alle Adressen nach Bereich,
+mit Suche, Feldern, Beispiel, curl-Befehl und „Ausprobieren“ mit deinem eigenen Schlüssel.
+Die Seite lädt nichts von fremden Servern; der Schlüssel bleibt nur im geöffneten Fenster.
 
 `GET /api/docs` — Swagger-UI (Session-Login oder API-Schlüssel), interaktiv gegen
 die eigene Instanz nutzbar ("Authorize" → Bearer-Token einfügen). Das zugrunde
@@ -384,17 +398,20 @@ Jede Antwort von `/api/v1/*` — Erfolg **und** Fehler — trägt den Header
 `X-Request-Id` (UUID), **mit Ausnahme von** `GET /api/v1/openapi.json` (läuft
 bewusst ohne den `withApi`-Wrapper, siehe „Was NICHT protokolliert wird"
 unten). Ist das Anfrageprotokoll für die Organisation eingeschaltet
-(**standardmäßig AUS**, `Einstellungen → API → Anfrageprotokoll`), landet zu
+(**standardmäßig AUS**, `Einstellungen → API & Verbindungen → Protokoll`), landet zu
 jeder protokollierten Anfrage eine Zeile mit **derselben** Kennung in
 `ApiRequestLog.requestId` — der Header eignet sich damit als Suchschlüssel beim
 Support/Debugging.
 
-`GET /api/v1/ApiRequestLog` (Filter: `apiKeyId`, `errorsOnly`, `path`, `from`/
-`to`, `limit`/`offset`) und `GET /api/v1/ApiRequestLog/{id}` — Scope `read`,
+`GET /api/v1/ApiRequestLog` (Filter: `apiKeyId`, `method`,
+`status` als Zahl oder Klasse wie `4xx`, `errorsOnly`, `path`, `requestId` (auch nur der
+Anfang), `minMs`, `source` (`REST` oder `MCP`), `connectionId`, `callerId` (Schlüssel oder
+Assistent), `from`/`to`,
+`limit`/`offset`) und `GET /api/v1/ApiRequestLog/{id}` — Scope `read`,
 **ausschließlich lesend**: kein `POST`/`PATCH`/`DELETE` über die API, Löschen
 ("Protokoll leeren") und die Einstellungen (`logRequests`/`logBodies`/
 `retentionDays`/`maxRows`) sind ausschließlich über die Session-Route der UI
-erreichbar (`Einstellungen → API`), nicht über `/api/v1`. Die Listenantwort
+erreichbar (`Einstellungen → API & Verbindungen → Protokoll`, dort auch Auswertung und CSV), nicht über `/api/v1`. Die Listenantwort
 enthält aus Datenminimierungsgründen **keine** Request-/Response-Bodies (immer
 `null`) — volle Bodies (sofern gespeichert) liefert nur der Einzelabruf
 `GET /api/v1/ApiRequestLog/{id}`.
@@ -406,6 +423,8 @@ sowie `email` — werden vor dem Speichern geschwärzt; scheitert die Schwärzun
 ausnahmsweise, wird der Pfad **ohne** Query gespeichert), Status, Dauer,
 `apiKeyId`, Request-ID sowie **IP-Adresse und User-Agent** des Aufrufers. Nur
 Request-/Response-Bodies hängen zusätzlich am separaten Schalter `logBodies`.
+
+**KI-Assistenten:** Aufrufe über `/api/mcp` stehen immer im Protokoll, auch wenn es für die REST-API aus ist, mit Werkzeugname statt Pfad. Bodies nur mit `logBodies`. Siehe [MCP.md](MCP.md).
 
 **Was NICHT protokolliert wird:**
 - Anfragen, die die Authentifizierung nicht passieren — ein `401` mit
@@ -1031,7 +1050,7 @@ Der genaue Grund eines Fehlers steht in `error.reason`, das Feld in `error.detai
   eine Beleg-individuelle Layout-Überschreibung setzt sich stattdessen über `PATCH
   /api/v1/{Invoice,Quote,DeliveryNote}/{id}/print-options` (siehe oben).
 - Multi-Tenant-Rollen gibt es nicht — ein API-Schlüssel gehört zu genau einer
-  Organisation, „Berechtigungen" bedeuten hier ausschließlich Scopes.
+  Organisation, „Berechtigungen" bedeuten hier Scopes und Bereiche des Schlüssels.
 - `POST /api/pdf/preview` (Beleg-Editor) ist **keine** `/api/v1`-Ressource:
   eine Session-Route (Browser-Login, kein Bearer-Token) zum Rendern eines
   ungespeicherten Editor-Entwurfs (`{kind, payload, layoutId?, draftId?}`, höchstens

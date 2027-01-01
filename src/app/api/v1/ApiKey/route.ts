@@ -10,7 +10,7 @@ import { apiDataResponseSchema, apiListResponseSchema, type RouteSpec } from "@/
 import { serializeApiKey } from "@/api/serializers/api-key";
 import { listApiKeys } from "@/domain/api-key/list";
 import { createApiKey } from "@/domain/api-key/create";
-import { createApiKeyInputSchema } from "@/schemas";
+import { createApiKeyInputSchema, type CreateApiKeyInput } from "@/schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,16 +24,12 @@ export const GET = withApi(async (req, ctx) => {
   return apiList(rows.map(serializeApiKey), { total, limit, offset });
 }, { scope: "admin" });
 
+// `noIdempotency`: die Antwort enthaelt das Klartext-Token und darf nicht fuer eine Wiederholung gespeichert werden.
 export const POST = withApi(async (_req, ctx) => {
-  const input = createApiKeyInputSchema.parse(ctx.body);
-  const created = await createApiKey(ctx.orgId, input, ctx.actor);
+  const created = await createApiKey(ctx.orgId, ctx.body as CreateApiKeyInput, ctx.actor, ctx.apiKey.allowedIps);
   // Das Klartext-Token ist NUR in dieser Antwort sichtbar (siehe create.ts) — der
   // Serialisierer selbst kennt kein Token (ApiKeySummary), daher hier explizit angehaengt.
-  // lastUsedAt/revokedAt existieren bei einem frisch erzeugten Schluessel noch nicht.
-  return apiData(
-    { ...serializeApiKey({ ...created, lastUsedAt: null, revokedAt: null }), token: created.token },
-    201,
-  );
+  return apiData({ ...serializeApiKey(created), token: created.token }, 201);
 }, { scope: "admin", noIdempotency: true });
 
 export const spec = {

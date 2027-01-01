@@ -12,9 +12,10 @@
  * Kopfdaten anzeigt (Tabelle in ApiRequestLogPanel.tsx). Volle Bodies gibt es nur ueber
  * den Einzelabruf (`findApiRequestLog`, Detail-Schublade).
  */
+import type { z } from "zod";
 import { ciContains, dbInternal } from "@/lib/db";
 import { apiRequestLogFilterSchema } from "@/schemas/api-log";
-import type { ApiRequestLog } from "@/generated/prisma/client";
+import type { ApiRequestLog, Prisma } from "@/generated/prisma/client";
 
 /** Listenzeile OHNE Bodies — siehe Modulkommentar. */
 export type ApiRequestLogListRow = Omit<ApiRequestLog, "requestBody" | "responseBody">;
@@ -26,12 +27,26 @@ export interface ApiRequestLogListResult {
   offset: number;
 }
 
-export async function listApiRequestLogs(orgId: string, rawFilter: unknown): Promise<ApiRequestLogListResult> {
-  const filter = apiRequestLogFilterSchema.parse(rawFilter);
-  const where = {
+function statusWhere(status: string | undefined, errorsOnly: boolean): Prisma.IntFilter | undefined {
+  if (!status) return errorsOnly ? { gte: 400 } : undefined;
+  if (!status.endsWith("xx")) return { equals: Number(status), ...(errorsOnly ? { gte: 400 } : {}) };
+  const from = Number(status[0]) * 100;
+  return { gte: errorsOnly ? Math.max(from, 400) : from, lt: from + 100 };
+}
+
+/** Eine Bedingung fuer Liste, CSV und Auswertung, damit alle dasselbe zaehlen. */
+export function apiLogWhere(orgId: string, filter: z.output<typeof apiRequestLogFilterSchema>): Prisma.ApiRequestLogWhereInput {
+  const status = statusWhere(filter.status, filter.errorsOnly);
+  return {
     orgId,
     ...(filter.apiKeyId ? { apiKeyId: filter.apiKeyId } : {}),
-    ...(filter.errorsOnly ? { status: { gte: 400 } } : {}),
+    ...(status ? { status } : {}),
+    ...(filter.method ? { method: filter.method } : {}),
+    ...(filter.requestId ? { requestId: { startsWith: filter.requestId } } : {}),
+    ...(filter.minMs ? { durationMs: { gte: filter.minMs } } : {}),
+    ...(filter.source ? { source: filter.source } : {}),
+    ...(filter.connectionId ? { connectionId: filter.connectionId } : {}),
+    ...(filter.callerId ? { OR: [{ apiKeyId: filter.callerId }, { connectionId: filter.callerId }] } : {}),
     ...(filter.path ? { path: ciContains(filter.path) } : {}),
     ...(filter.from || filter.to
       ? {
@@ -42,6 +57,11 @@ export async function listApiRequestLogs(orgId: string, rawFilter: unknown): Pro
         }
       : {}),
   };
+}
+
+export async function listApiRequestLogs(orgId: string, rawFilter: unknown): Promise<ApiRequestLogListResult> {
+  const filter = apiRequestLogFilterSchema.parse(rawFilter);
+  const where = apiLogWhere(orgId, filter);
   const [total, rows] = await Promise.all([
     dbInternal.apiRequestLog.count({ where }),
     dbInternal.apiRequestLog.findMany({
@@ -63,6 +83,9 @@ export async function listApiRequestLogs(orgId: string, rawFilter: unknown): Pro
         ip: true,
         userAgent: true,
         bodyTruncated: true,
+        source: true,
+        tool: true,
+        connectionId: true,
         createdAt: true,
       },
     }),
@@ -93,6 +116,9 @@ export async function findApiRequestLog(orgId: string, id: string): Promise<ApiR
       requestBody: true,
       responseBody: true,
       bodyTruncated: true,
+      source: true,
+      tool: true,
+      connectionId: true,
       createdAt: true,
     },
   });

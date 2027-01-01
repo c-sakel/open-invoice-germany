@@ -35,21 +35,21 @@ Alle Daten in den Bildern sind fiktiv.
 
 ## 🗣️ Per Sprache mit einem KI-Assistenten (MCP)
 
-Verbinde deine lokale Instanz mit einem **MCP-fähigen KI-Assistenten** und erstelle rechtssichere Rechnungen, indem du sie einfach beschreibst:
+Verbinde deine Instanz mit einem **MCP-fähigen KI-Assistenten** und erstelle rechtssichere Rechnungen, indem du sie einfach beschreibst:
 
 > „Erstelle eine Rechnung an Müller GmbH über 3 Stunden Beratung à 95 €, Leistung heute, schreib sie fest und exportier die XRechnung."
 
 Der Assistent ruft die passenden Tools auf (Kunde/Leistung anlegen → Rechnung → festschreiben → PDF + XRechnung). Das Festschreiben **erzwingt** die § 14-Pflichtangaben — nicht-konforme Rechnungen sind ausgeschlossen. Die Rechnung wird lokal erstellt und gespeichert. Setup + Beispiele: **[docs/MCP.md](docs/MCP.md)**.
 
 ```bash
-npm run mcp   # MCP-Server (stdio) starten / im MCP-Client registrieren
+npm run mcp   # lokaler MCP-Server (stdio); Claude/ChatGPT verbindest du in der App: Einstellungen → API & Verbindungen → KI-Assistent
 ```
 
 > 🔒 **Datenschutz (DSGVO).** Der App-Kern läuft **zu 100 % lokal**, das MCP-Feature ist aber optional und **nicht automatisch DSGVO-konform**: Sobald ein **Cloud-LLM** die Rechnung erstellt, werden die beschriebenen Inhalte (Kundenname, Leistungen, Beträge = personenbezogene Daten) an den Anbieter übermittelt und in deinem Auftrag verarbeitet (Auftragsverarbeitung, Art. 28 DSGVO). Für den geschäftlichen Einsatz mit echten Personendaten entweder ein **lokales Modell** nutzen (der MCP-Server ist anbieterneutral) oder einen **API-Zugang mit AVV** — Consumer-Chat-Abos haben in der Regel **keinen AVV**. Den Anbieter als Sub-Auftragsverarbeiter im Verarbeitungsverzeichnis und in der Datenschutzerklärung führen. Details: **[docs/MCP.md](docs/MCP.md)**. Keine Rechtsberatung.
 
 ## REST-API (`/api/v1`)
 
-Unter `/api/v1` steht eine versionierte, per OpenAPI dokumentierte REST-API bereit — sie ruft dieselben Domain-Funktionen wie UI und MCP-Server auf (gleiche GoBD-Regeln, gleiche § 14-Pflichtangaben-Prüfung). Authentifizierung per API-Schlüssel je Organisation (Bearer-Token, Scopes `read`/`write`/`send`/`admin`), anlegbar unter **Einstellungen → API**.
+Unter `/api/v1` steht eine versionierte, per OpenAPI dokumentierte REST-API bereit — sie ruft dieselben Domain-Funktionen wie UI und MCP-Server auf (gleiche GoBD-Regeln, gleiche § 14-Pflichtangaben-Prüfung). Authentifizierung per API-Schlüssel je Organisation (Bearer-Token, Scopes `read`/`write`/`send`/`admin`), anlegbar unter **Einstellungen → API & Verbindungen** (auf Wunsch nur für bestimmte Bereiche und IP-Adressen; Protokoll, Dokumentation und Webhooks stehen auf derselben Seite).
 
 ```bash
 curl -H "Authorization: Bearer oig_..." https://deine-instanz/api/v1/Invoice
@@ -93,8 +93,9 @@ Ereignisgetriebene **Webhooks** (`/api/v1/Webhook`, Scope `admin`) liefern Ereig
 - **Auswertungen**: Diagramme zu Umsatz, Zahlungseingang, Zahlungsverhalten, Top-Produkten, Angebotsquote und wiederkehrendem Umsatz.
 - **Belegansicht mit PDF im Mittelpunkt**: eingebettetes PDF, Statuskarte rechts (Kunde, Daten, Beträge, Zahlungen/Mahnungen), Aktionen oben, Belegkette, Blättern durch die zuletzt gefilterte Liste mit `‹`/`›` bzw. `Alt+←`/`Alt+→`.
 - **Self-hosted**: SQLite-Solo ohne Server **oder** PostgreSQL via Docker.
-- **Benutzer und Rollen**: drei feste Rollen – Inhaber, Mitarbeit, Steuerbüro (nur ansehen und herunterladen, auf Wunsch mit Enddatum). Einladung per einmaligem Link, Sperre wirkt sofort, 2FA je Benutzer verlangbar. Der Server prüft die Rechte bei jeder Anfrage; was nicht ausdrücklich freigegeben ist, darf nur der Inhaber.
-- **Anmeldung**: eingebaute Konten (scrypt-Hash + signiertes Session-Cookie, gehärtete Anmeldung, Passwort ändern) — App und API geschützt. Optional Zwei-Faktor-Authentifizierung (TOTP mit Wiederherstellungscodes) und Passwort-Reset per Mail (benötigt SMTP und `APP_BASE_URL`). API-Anfragen werden protokolliert (geschwärzt) unter Einstellungen → API. Ändernde Browser-Anfragen werden nur von der eigenen Herkunft angenommen, Seiten tragen Sicherheitsheader und eine Content-Security-Policy (Rahmen, Formularziele, Objekte; kein XSS-Filter; umschaltbar über `SECURITY_CSP`).
+- **Benutzer und Rechte**: Vorlagen für Inhaber, Mitarbeit, Steuerbüro (nur ansehen und herunterladen) und „Nur Zeiten“, dazu je Person eine eigene Auswahl: acht Bereiche, jeweils kein Zugriff, ansehen oder bearbeiten. Auf Wunsch mit Enddatum, mit Verlauf „wer hat was getan“. Einladung per einmaligem Link, Sperre wirkt sofort, 2FA je Benutzer verlangbar. Der Server prüft die Rechte bei jeder Anfrage; was nicht ausdrücklich freigegeben ist, darf nur der Inhaber.
+- **KI-Assistent verbinden**: Claude, ChatGPT oder andere über `/api/mcp` (ab Werk aus), mit Zustimmung im Browser, nur lesen oder auch schreiben, Festschreiben und Verschicken nur mit eigenem Haken, jeder Aufruf im Protokoll
+- **Anmeldung**: eingebaute Konten (scrypt-Hash + signiertes Session-Cookie, gehärtete Anmeldung, Passwort ändern) — App und API geschützt. Optional Zwei-Faktor-Authentifizierung (TOTP mit Wiederherstellungscodes) und Passwort-Reset per Mail (benötigt SMTP und `APP_BASE_URL`). API-Anfragen werden protokolliert (geschwärzt) unter Einstellungen → API & Verbindungen. Ändernde Browser-Anfragen werden nur von der eigenen Herkunft angenommen, Seiten tragen Sicherheitsheader und eine Content-Security-Policy (Rahmen, Formularziele, Objekte; kein XSS-Filter; umschaltbar über `SECURITY_CSP`).
 - **E-Rechnungs-Kennungen & USt-IdNr.-Prüfung**: Peppol-Endpunkt-IDs mit EAS-Schema (BT-34/BT-49) in UBL und CII, Prüfziffernprüfung der Leitweg-ID und optionale VIES-Prüfung der Kunden-USt-IdNr. (standardmäßig an, beim Festschreiben aus; jede Prüfung wird append-only gespeichert).
 - **Karte und SEPA-Lastschrift in der E-Rechnung** (BG-18/BG-19): Karte nur mit den letzten vier Ziffern, Lastschrift mit Gläubiger-ID (Firma), Mandat (Kunde) und Vorabankündigung im PDF; bei unvollständigen Angaben gibt die E-Rechnung den Zahlungscode 1 (nicht festgelegt) aus, das Festschreiben zeigt einen Hinweis.
 - **Einzelpreise bis 0,00001 €** (Rechnung, Angebot/AB, Abo): Zeilennetto wird kaufmännisch gerundet, BT-146 trägt fünf Nachkommastellen. Brutto-Eingabe per REST/MCP.

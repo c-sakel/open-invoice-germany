@@ -7,6 +7,7 @@
 import "dotenv/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setProjectRoot } from "./project-root";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -17,4 +18,4 @@ if (!current || current.startsWith("file:")) {
   process.env.DATABASE_URL = `file:${abs}`;
 }
 
-export const PROJECT_ROOT = projectRoot;
+setProjectRoot(projectRoot);

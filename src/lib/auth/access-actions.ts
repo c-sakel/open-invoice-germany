@@ -2,15 +2,17 @@
  * Zugriffsstufe je Server-Aktion ("use server"-Datei -> exportierter Name). Der Proxy (src/proxy.ts) und die Anmeldepruefung
  * in der Aktion (require-session.ts) schlagen hier nach. Fehlt eine Aktion, darf sie nur der Inhaber ausfuehren; der Test
  * access-coverage.test.ts schlaegt dann fehl. Neue Aktion: hier eintragen und die niedrigste passende Stufe waehlen.
- * `read` nur fuer Aktionen, die nichts schreiben und keine Zugangsdaten liefern.
+ * `read` nur fuer Aktionen, die nichts schreiben und keine Zugangsdaten liefern. Der Bereich (Rechnungen, Bank ...) steht in
+ * access-areas.ts.
  */
-import type { Access } from "@/lib/auth/roles";
+import { scopeOfAction } from "@/lib/auth/access-areas";
+import { OWNER_ONLY, type Access, type Need } from "@/lib/auth/roles";
 
 export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Access>>>> = {
   // ── Taegliche Arbeit ──
   "src/app/actions/invoices.ts": { finalizeAction: "work", cancelAction: "work", markInvoicesPaidAction: "work" },
   "src/app/actions/masterdata.ts": {
-    saveOrganization: "owner",
+    saveOrganization: "work",
     saveCustomer: "work",
     createCustomerInline: "work",
     archiveCustomer: "work",
@@ -174,7 +176,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
   "src/app/actions/accounting-report.ts": { markReportSubmittedAction: "work", decideTenDayAction: "work", setVatElsewhereAction: "work" },
   "src/app/actions/accounting-datev.ts": { previewDatevBatchAction: "work", runDatevBatchAction: "work", saveDatevBatchSettingsAction: "owner", setDatevCreditorAction: "work" },
 
-  // ── Einstellungen, Zugangsdaten, Benutzer: nur Inhaber ──
+  // ── Einstellungen: `work` braucht den Bereich Einstellungen. Zugangsdaten, Benutzer und Buchungsregeln: nur Inhaber ──
   "src/app/actions/users.ts": {
     inviteUserAction: "owner",
     renewInvitationAction: "owner",
@@ -190,11 +192,11 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     archiveBankRuleAction: "owner",
     setRuleAutoBookAction: "owner",
   },
-  "src/app/actions/base-interest-rate.ts": { upsertBaseRateAction: "owner", deleteBaseRateAction: "owner" },
-  "src/app/actions/document-settings.ts": { saveDocumentSettingsAction: "owner" },
+  "src/app/actions/base-interest-rate.ts": { upsertBaseRateAction: "work", deleteBaseRateAction: "work" },
+  "src/app/actions/document-settings.ts": { saveDocumentSettingsAction: "work" },
   "src/app/actions/email.ts": { saveMailSettingsAction: "owner", sendTestMailAction: "owner" },
-  "src/app/actions/layout-design.ts": { saveLayoutDesignAction: "owner", archiveLayoutDesignAction: "owner" },
-  "src/app/actions/payment-methods.ts": { savePaymentMethodAction: "owner", deletePaymentMethodAction: "owner" },
+  "src/app/actions/layout-design.ts": { saveLayoutDesignAction: "work", archiveLayoutDesignAction: "work" },
+  "src/app/actions/payment-methods.ts": { savePaymentMethodAction: "work", deletePaymentMethodAction: "work" },
   "src/app/einstellungen/auslesen/actions.ts": {
     saveExtractionSettingsAction: "owner",
     testExtractionConnectionAction: "owner",
@@ -221,7 +223,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     continueBankSetupAction: "owner",
     cancelBankSetupAction: "owner",
   },
-  "src/app/einstellungen/kundenportal/actions.ts": { savePortalSettingsAction: "owner" },
+  "src/app/einstellungen/kundenportal/actions.ts": { savePortalSettingsAction: "work" },
   "src/app/einstellungen/online-zahlung/actions.ts": {
     saveOnlinePaymentSettingsAction: "owner",
     saveProviderOptionsAction: "owner",
@@ -247,11 +249,11 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     fetchMailboxNowAction: "owner",
   },
   "src/app/einstellungen/zahlungsregeln/actions.ts": {
-    createPaymentRuleAction: "owner",
-    updatePaymentRuleAction: "owner",
-    archivePaymentRuleAction: "owner",
-    previewPaymentRuleAction: "owner",
-    retryPaymentRuleRunAction: "owner",
+    createPaymentRuleAction: "work",
+    updatePaymentRuleAction: "work",
+    archivePaymentRuleAction: "work",
+    previewPaymentRuleAction: "work",
+    retryPaymentRuleRunAction: "work",
   },
 
   // ── Ohne Anmeldung (Token im Link) ──
@@ -263,4 +265,12 @@ export function actionAccess(name: { file: string; name: string } | null): Acces
   if (!name) return "owner";
   const file = Object.hasOwn(ACTION_ACCESS, name.file) ? ACTION_ACCESS[name.file] : undefined;
   return file && Object.hasOwn(file, name.name) ? file[name.name]! : "owner";
+}
+
+/** Stufe und Bereich einer Aktion; ohne Bereich = nur Inhaber. */
+export function actionNeed(name: { file: string; name: string } | null): Need {
+  const access = actionAccess(name);
+  if (!name || access === "owner") return OWNER_ONLY;
+  const scope = scopeOfAction(name.file, name.name) ?? [];
+  return access === "public" || access === "self" || scope.length > 0 ? { access, scope } : OWNER_ONLY;
 }

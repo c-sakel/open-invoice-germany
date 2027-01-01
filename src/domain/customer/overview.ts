@@ -46,12 +46,21 @@ export interface CustomerOverview {
   recurring: RecurringListRow[];
 }
 
-export async function customerOverview(orgId: string, customerId: string, now: Date = new Date()): Promise<CustomerOverview> {
+function publicCustomer({ sepaDebitIban, sepaMandateSignedAt, ...rest }: Omit<CustomerOverview["customer"], "sepaMandateSignedAt" | "sepaDebitIbanMasked"> & { sepaDebitIban: string | null; sepaMandateSignedAt: Date | null }): CustomerOverview["customer"] {
+  return { ...rest, sepaMandateSignedAt: sepaMandateSignedAt ? berlinDateKey(sepaMandateSignedAt) : null, sepaDebitIbanMasked: sepaDebitIban ? maskIban(sepaDebitIban) : null };
+}
+
+/** `withDocuments: false` laesst Belege und Betraege weg (Konto ohne Zugriff auf Rechnungen): leere Listen, Summen 0. */
+export async function customerOverview(orgId: string, customerId: string, now: Date = new Date(), { withDocuments = true }: { withDocuments?: boolean } = {}): Promise<CustomerOverview> {
   const customer = await dbInternal.customer.findFirst({
     where: { id: customerId, orgId },
     select: { id: true, name: true, customerNumber: true, email: true, invoiceEmail: true, vatId: true, leitwegId: true, peppolId: true, peppolScheme: true, type: true, isArchived: true, sepaMandateReference: true, sepaMandateSignedAt: true, sepaDebitIban: true },
   });
   if (!customer) throw new NotFoundError("Kunde nicht gefunden.");
+
+  if (!withDocuments) {
+    return { customer: publicCustomer(customer), kpis: { openCents: 0, overdueCents: 0, totalRevenueCents: 0, lastActivityAt: null }, invoices: [], quotes: [], deliveryNotes: [], recurring: [] };
+  }
 
   const [invoiceList, quoteList, deliveryNoteList, recurringList] = await Promise.all([
     listInvoices(orgId, { customerId, limit: 20, sort: "issueDate_desc" }, now),
@@ -103,9 +112,8 @@ export async function customerOverview(orgId: string, customerId: string, now: D
     if (!lastActivityAt || inv.updatedAt.getTime() > lastActivityAt.getTime()) lastActivityAt = inv.updatedAt;
   }
 
-  const { sepaDebitIban, ...customerRest } = customer;
   return {
-    customer: { ...customerRest, sepaMandateSignedAt: customerRest.sepaMandateSignedAt ? berlinDateKey(customerRest.sepaMandateSignedAt) : null, sepaDebitIbanMasked: sepaDebitIban ? maskIban(sepaDebitIban) : null },
+    customer: publicCustomer(customer),
     kpis: { openCents, overdueCents, totalRevenueCents, lastActivityAt },
     invoices: invoiceList.rows,
     quotes: quoteList.rows,

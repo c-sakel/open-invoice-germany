@@ -68,7 +68,7 @@ function toRow(t: DbTask): TaskRow {
   return { id: t.id, title: t.title, note: t.note, dueOn: t.dueOn, repeat: repeatOf(t.repeat), doneAt: t.doneAt, doneBy: t.doneBy, link: linkOf(t), createdAt: t.createdAt, updatedAt: t.updatedAt };
 }
 
-const LINK_COLUMN = { CUSTOMER: "customerId", INVOICE: "invoiceId", QUOTE: "quoteId", RECEIPT: "incomingInvoiceId" } as const satisfies Record<TaskLinkType, keyof Prisma.UserTaskWhereInput>;
+export const LINK_COLUMN = { CUSTOMER: "customerId", INVOICE: "invoiceId", QUOTE: "quoteId", RECEIPT: "incomingInvoiceId" } as const satisfies Record<TaskLinkType, keyof Prisma.UserTaskWhereInput>;
 
 const linkColumns = (link: TaskLink | null) => ({ customerId: null, invoiceId: null, quoteId: null, incomingInvoiceId: null, ...(link ? { [LINK_COLUMN[link.type]]: link.id } : {}) });
 const linkWhere = (link: TaskLink): Prisma.UserTaskWhereInput => ({ [LINK_COLUMN[link.type]]: link.id });
@@ -178,9 +178,9 @@ const OPEN_ORDER = [{ dueOn: { sort: "asc", nulls: "last" } }, { createdAt: "asc
 const DONE_ORDER = [{ doneAt: "desc" }, { id: "asc" }] satisfies Prisma.UserTaskOrderByWithRelationInput[];
 
 /** Offene Aufgaben der Firma, dringendste zuerst (ueberfaellig, heute, spaeter, ohne Datum). Auch fuer die Startseite. */
-export async function openTasks(orgId: string, now: Date = new Date(), limit = 500): Promise<OpenTask[]> {
+export async function openTasks(orgId: string, now: Date = new Date(), limit = 500, visible: Prisma.UserTaskWhereInput = {}): Promise<OpenTask[]> {
   const today = berlinDateKey(now);
-  const rows = await dbInternal.userTask.findMany({ where: { orgId, doneAt: null }, orderBy: OPEN_ORDER, take: limit, include: INCLUDE });
+  const rows = await dbInternal.userTask.findMany({ where: { AND: [{ orgId, doneAt: null }, visible] }, orderBy: OPEN_ORDER, take: limit, include: INCLUDE });
   return rows.map((r) => ({ ...toRow(r), due: taskDue(r.dueOn, today) }));
 }
 
@@ -190,8 +190,8 @@ export async function openTasksFor(orgId: string, link: TaskLink): Promise<TaskR
 }
 
 /** Zuletzt erledigte zuerst; `doneByName` nur, wenn eine Anmeldung sie erledigt hat. */
-export async function doneTasks(orgId: string, limit: number): Promise<(TaskRow & { doneByName: string | null })[]> {
-  const rows = await dbInternal.userTask.findMany({ where: { orgId, doneAt: { not: null } }, orderBy: DONE_ORDER, take: limit, include: INCLUDE });
+export async function doneTasks(orgId: string, limit: number, visible: Prisma.UserTaskWhereInput = {}): Promise<(TaskRow & { doneByName: string | null })[]> {
+  const rows = await dbInternal.userTask.findMany({ where: { AND: [{ orgId, doneAt: { not: null } }, visible] }, orderBy: DONE_ORDER, take: limit, include: INCLUDE });
   const ids = [...new Set(rows.flatMap((r) => (r.doneBy === null ? [] : [r.doneBy])))];
   const users = ids.length === 0 ? [] : await dbInternal.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } });
   const names = new Map(users.map((u) => [u.id, u.email]));

@@ -1,32 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
-import { listApiRequestLogs } from "@/domain/api-log/list";
 import { clearApiRequestLogs } from "@/domain/api-log/purge";
-import { loadApiSettings, saveApiSettings } from "@/domain/api-log/settings";
+import { saveApiSettings } from "@/domain/api-log/settings";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-export async function GET(req: Request) {
-  try {
-    const org = await getActiveOrg();
-    const { searchParams } = new URL(req.url);
-    const [{ rows, total, limit, offset }, settings] = await Promise.all([
-      listApiRequestLogs(org.id, Object.fromEntries(searchParams)),
-      loadApiSettings(org.id),
-    ]);
-    return NextResponse.json({ rows, total, limit, offset, settings });
-  } catch (e) {
-    if (e instanceof z.ZodError) {
-      return validationResponse(e);
-    }
-    console.error("GET /api/settings/api-log:", describeError(e));
-    return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });
-  }
-}
 
 export async function PUT(req: Request) {
   try {

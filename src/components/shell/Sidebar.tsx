@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { useSlidingMark } from "./use-sliding-mark";
 import { NAV_GROUPS, type NavGroup } from "@/lib/nav";
 import { canAccess, settingsHome } from "@/lib/auth/access-routes";
-import type { Role } from "@/lib/auth/roles";
-import { useRole } from "@/components/auth/RoleProvider";
+import type { Grant, Role } from "@/lib/auth/roles";
+import { useGrant } from "@/components/auth/RoleProvider";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { Brand } from "@/domain/settings/brand";
 import type { UpdateNotice } from "@/domain/system/update-check";
@@ -21,11 +21,11 @@ import { useNavLocation } from "./ShellProvider";
 
 const COLLAPSED_KEY = "oig.sidebar.collapsed";
 
-/** Menue fuer eine Rolle: nur Seiten, die sie oeffnen darf; ein Bereich fuehrt dann auf seine erste erlaubte Seite. */
-export function navGroupsFor(role: Role, showStock: boolean): NavGroup[] {
+/** Menue fuer ein Konto: nur Seiten, die es oeffnen darf; ein Bereich fuehrt dann auf seine erste erlaubte Seite. */
+export function navGroupsFor(who: Role | Grant, showStock: boolean): NavGroup[] {
   return NAV_GROUPS.flatMap((g) => {
-    if (g.key === "einstellungen") return [{ ...g, href: settingsHome(role) }];
-    const items = g.items.filter((i) => (showStock || !i.onlyWithStock) && canAccess(role, i.href));
+    if (g.key === "einstellungen") return [{ ...g, href: settingsHome(who) }];
+    const items = g.items.filter((i) => (showStock || !i.onlyWithStock) && canAccess(who, i.href));
     const first = items[0];
     return first ? [{ ...g, items, href: items.some((i) => i.href === g.href) ? g.href : first.href }] : [];
   });
@@ -46,7 +46,7 @@ interface Props {
 }
 
 export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showStock = false, drawer = false, onClose }: Props) {
-  const role = useRole();
+  const grant = useGrant();
   const { pathname, search: searchStr } = useNavLocation();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -105,7 +105,7 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
       </div>
 
       <nav ref={navRef} className="flex-1 space-y-1 overflow-y-auto px-3 pb-4 pt-1">
-        {navGroupsFor(role, showStock).map((g) => (
+        {navGroupsFor(grant, showStock).map((g) => (
           <SidebarGroup key={g.key} group={g} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
         ))}
       </nav>

@@ -35,21 +35,21 @@ All data shown is fictitious. The UI is in German.
 
 ## 🗣️ Talk to it with an AI assistant (MCP)
 
-Connect your local instance to any **MCP-capable AI assistant** and create legally sound invoices just by describing them:
+Connect your instance to any **MCP-capable AI assistant** and create legally sound invoices just by describing them:
 
 > "Create an invoice to Müller GmbH for 3 hours of consulting at €95, delivered today, finalise it and export the XRechnung."
 
 The assistant calls the right tools in order (create customer/service → invoice → finalise → PDF + XRechnung). Finalising **enforces** the § 14 UStG mandatory fields — non-compliant invoices are rejected. The invoice is created and stored locally. Setup + examples: **[docs/MCP.md](docs/MCP.md)**.
 
 ```bash
-npm run mcp   # start the MCP server (stdio) / register it in your MCP client
+npm run mcp   # local MCP server (stdio); or connect Claude/ChatGPT in the app: Einstellungen → API & Verbindungen → KI-Assistent
 ```
 
 > 🔒 **Data protection (GDPR).** The app core runs **100% locally**, but the MCP feature is optional and **not automatically GDPR-compliant**: when you let a **cloud LLM** create the invoice, the data you describe (customer name, items, amounts = personal data) is sent to that provider and processed on your behalf (Art. 28 GDPR). For business use with real personal data, either use a **local model** (the MCP server is model-agnostic) or a **commercial API with a DPA** — consumer chat subscriptions usually come without a DPA. List the provider as a sub-processor in your records and privacy policy. Details: **[docs/MCP.md](docs/MCP.md)**. Not legal advice.
 
 ## REST API (`/api/v1`)
 
-A versioned, OpenAPI-documented REST API is available under `/api/v1`, calling the exact same domain functions as the UI and the MCP server — same GoBD rules, same § 14 UStG mandatory-field checks. Authentication is via a per-organisation **API key** (Bearer token, scopes `read`/`write`/`send`/`admin`), created under **Einstellungen → API**.
+A versioned, OpenAPI-documented REST API is available under `/api/v1`, calling the exact same domain functions as the UI and the MCP server — same GoBD rules, same § 14 UStG mandatory-field checks. Authentication is via a per-organisation **API key** (Bearer token, scopes `read`/`write`/`send`/`admin`), created under **Einstellungen → API & Verbindungen** (optionally limited to certain areas and IP addresses; request log, documentation and webhooks live on the same page).
 
 ```bash
 curl -H "Authorization: Bearer oig_..." https://your-instance/api/v1/Invoice
@@ -94,8 +94,9 @@ Event-driven **webhooks** (`/api/v1/Webhook`, scope `admin`) deliver events like
 - **PDF-centered document view**: invoice/document/delivery-note detail pages share one layout — the PDF embedded centre-stage (browser viewer, A4 aspect ratio, download fallback), a status card on the right (customer, dates, totals, payment/dunning), actions up top and a no-JS "more" menu for less-used ones (export, duplicate, cancel, convert), collapsible line items, and `‹`/`›`/`Alt+←`/`Alt+→` to step through the previously opened, filtered list.
 - **PDF export** ("other invoice") with all mandatory fields.
 - **Self-hosted**: SQLite solo without a server **or** PostgreSQL via Docker.
-- **Users and roles**: three fixed roles – owner, staff, tax advisor (view and download only, optionally with an end date). Invite by one-time link, block instantly, require two-factor per user. The server checks rights on every request; anything not explicitly released is owner only.
-- **Sign-in**: built-in accounts (scrypt hash + signed session cookie, hardened sign-in, password change) — app and API protected. Optional two-factor authentication (TOTP with recovery codes) and password reset by email (needs SMTP and `APP_BASE_URL`). API requests are logged (redacted) under Settings → API. State-changing browser requests are accepted only from the same origin, pages carry security headers and a Content-Security-Policy (frames, form targets, objects; not an XSS filter; switchable via `SECURITY_CSP`).
+- **Users and permissions**: presets for owner, staff, tax advisor (view and download only) and "time tracking only", plus a custom selection per person: eight areas, each with no access, view or edit. Optional end date and a per-user activity history. Invite by one-time link, block instantly, require two-factor per user. The server checks rights on every request; anything not explicitly released is owner only.
+- **Connect an AI assistant**: Claude, ChatGPT or others via `/api/mcp` (off by default), with browser consent, read-only or read/write, finalising and sending only with a separate opt-in, every call logged
+- **Sign-in**: built-in accounts (scrypt hash + signed session cookie, hardened sign-in, password change) — app and API protected. Optional two-factor authentication (TOTP with recovery codes) and password reset by email (needs SMTP and `APP_BASE_URL`). API requests are logged (redacted) under Einstellungen → API & Verbindungen. State-changing browser requests are accepted only from the same origin, pages carry security headers and a Content-Security-Policy (frames, form targets, objects; not an XSS filter; switchable via `SECURITY_CSP`).
 - **E-invoice identifiers & VAT ID check**: Peppol endpoint IDs with EAS scheme (BT-34/BT-49) in UBL and CII, Leitweg-ID check-digit validation, and an optional VIES check of customer VAT IDs (on by default, skipped on finalisation; each check is stored append-only).
 - **Card and SEPA direct debit in the e-invoice** (BG-18/BG-19): card payments with only the last four digits, direct debit with creditor ID (company), mandate (customer) and pre-notification on the PDF; incomplete data gives payment means code 1 (not defined) in the e-invoice, with a notice on finalisation.
 - **Unit prices to 0.00001 EUR** (invoices, quotes/order confirmations, subscriptions): line totals are rounded half-up; BT-146 carries five decimals. Gross-price input is available via REST/MCP.
@@ -131,7 +132,7 @@ Event-driven **webhooks** (`/api/v1/Webhook`, scope `admin`) deliver events like
 
 ### Status
 
-In productive use since September 2026 for issuing real invoices. Everything listed above works and is covered by tests; e-invoices pass the official validators in every CI run. Not part of the project by design: balance sheet, payroll, inventory management beyond simple stock counts, a full financial accounting and multi-user/roles (the bookkeeping core is a pre-recording for your tax advisor; the DATEV export hands data over as a file). The software computes the values for the ZM (§ 18a UStG), the VAT return and the OSS return (§ 18j UStG) but transmits nothing. See [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) and the honest list of **[known limitations](docs/LIMITATIONEN.md)**.
+In productive use since September 2026 for issuing real invoices. Everything listed above works and is covered by tests; e-invoices pass the official validators in every CI run. Not part of the project by design: balance sheet, payroll, inventory management beyond simple stock counts, and a full financial accounting (the bookkeeping core is a pre-recording for your tax advisor; the DATEV export hands data over as a file). The software computes the values for the ZM (§ 18a UStG), the VAT return and the OSS return (§ 18j UStG) but transmits nothing. See [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) and the honest list of **[known limitations](docs/LIMITATIONEN.md)**.
 
 ## Documents workflow
 

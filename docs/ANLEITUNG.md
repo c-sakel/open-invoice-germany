@@ -35,11 +35,13 @@ Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passw
 
 Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ein.
 
-- **Rollen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts.
-- **Einladung:** Du bekommst einen Link zum Kopieren, auf Wunsch schickt ihn die App per E-Mail. Er gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
-- **Enddatum:** Mitarbeit und Steuerbüro kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
+- **Vorlagen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts. *Nur Zeiten* erfasst Stunden auf Projekte und sieht keine Rechnungen, Belege und Kontoumsätze.
+- **Eigene Auswahl:** Unter den Vorlagen stehen acht Bereiche, von Rechnungen bis Einstellungen. Wähle je Bereich „Kein Zugriff“, „Ansehen“ oder „Bearbeiten“. Benutzer, Zugangsdaten und API-Schlüssel bleiben immer beim Inhaber.
+- **Einladung:** E-Mail-Adresse eintragen, Vorlage antippen, dann „Per E-Mail einladen“ oder „Link zum Kopieren erstellen“. Der Link gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
+- **Enddatum:** Alle außer Inhaber kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
 - **2FA verlangen:** Die Person muss den zweiten Faktor einrichten, bevor sie etwas anderes sieht.
-- **Sperren, Rolle ändern, entfernen** wirkt sofort und beendet die Anmeldung auf allen Geräten. Der letzte aktive Inhaber bleibt immer erhalten.
+- **Eine Person antippen** zeigt Rechte, letzte Anmeldung und darunter „Was die Person getan hat“.
+- **Sperren, Vorlage wechseln, entfernen** wirkt sofort und beendet die Anmeldung auf allen Geräten. Der letzte aktive Inhaber bleibt immer erhalten.
 - Bestehende Konten sind nach dem Update Inhaber.
 
 ### Zwei-Faktor-Anmeldung (2FA) und Passwort vergessen
@@ -541,7 +543,7 @@ Im Beleg-Editor wählst du unter „Steuerschema" eine von **acht** Optionen —
 ## 5. Datensicherung & Betrieb
 
 - **Backup**: Die SQLite-Datei `prisma/dev.db` (bzw. die PostgreSQL-Datenbank) regelmäßig sichern. Aufbewahrungsfrist beachten (siehe COMPLIANCE.md).
-- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit drei festen Rollen (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
+- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit Rechten je Person (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
 - **PostgreSQL/Docker**: `docker compose up -d` mit dem fertigen Image `ghcr.io/c-sakel/open-invoice-germany` (siehe README, Abschnitt „Mit Docker“).
 - **API-Dokumentation im Container**: `/api/docs` (Swagger UI) und `GET /api/v1/openapi.json` lesen die committete Datei `openapi/openapi.json` zur Laufzeit relativ zu `process.cwd()`. Im Docker-Image legt das Next.js-Tracing sie im Standalone-Output ab; der Build bricht ab, wenn sie (oder eine andere zur Laufzeit gelesene Datei) dort fehlt.
 
@@ -758,18 +760,38 @@ Die Liste der für neue Beleg-Positionen wählbaren Umsatzsteuersätze ist **je 
 
 ---
 
-## 6d. Anfrageprotokoll (`Einstellungen → API → Anfrageprotokoll`)
+## 6d. API & Verbindungen (`Einstellungen → API & Verbindungen`)
 
-Wer die REST-API (`/api/v1`, siehe [docs/API.md](API.md)) nutzt, kann sich fehlgeschlagene und langsame Aufrufe zur Fehlersuche protokollieren lassen:
+Hier verbindest du andere Programme. Alles steht auf einer Seite mit Reitern.
 
-- **Einschalten**: „Anfragen protokollieren" ist **standardmäßig AUS** — ohne diesen Haken bleibt die Tabelle leer, es entsteht keine einzige Zeile. Zusätzlich „Bodies mitschreiben" schaltet Request- **und** Response-Bodies dazu (Response-Body nur bei Fehlern, Status ≥ 400).
-- **Fehler nachvollziehen**: die Tabelle zeigt Zeit, Methode, Pfad, Status (farbig ab 400/500), Dauer und den verwendeten Schlüssel, neueste zuerst; der Filter „nur Fehler (≥ 400)" sowie Filter nach Schlüssel, Pfad und Zeitraum grenzen ein.
-- **Detail öffnen**: ein Klick auf eine Zeile öffnet die Detail-Schublade mit Request-ID (identisch mit dem `X-Request-Id`-Header der jeweiligen Antwort — nützlich beim Abgleich mit eigenen Client-Logs), vollständigem Pfad, IP, User-Agent und — falls „Bodies mitschreiben" aktiv war — Request-/Response-Body.
-- **Protokoll leeren**: löscht sofort das gesamte Protokoll der eigenen Organisation (Bestätigungsdialog, nicht rückgängig zu machen). Ohne aktiven Scheduler-Lauf (Abschnitt „Schritt 8") wächst die Tabelle sonst bis zum nächsten automatischen Aufräumen weiter — Aufbewahrung (Tage) und maximale Zeilenzahl je Organisation sind ebenfalls hier einstellbar.
+### Schlüssel
 
-**Hinweis zum Kopfdaten-Modus:** Auch ohne „Bodies mitschreiben" speichert „Anfragen protokollieren" bereits Pfad **inklusive Query-String**, IP-Adresse und User-Agent jeder Anfrage — Parameter mit verdächtigem Namen (`token`, `secret`, `password`, `apiKey`, `iban`, `bic`, `email`, …) werden dabei vor dem Speichern automatisch geschwärzt.
+- **Neuer Schlüssel:** Name eintragen, antippen, was er darf („Nur lesen“, „Lesen und schreiben“, „Auch versenden“, „Alles verwalten“), anlegen, kopieren. Du siehst ihn nur einmal.
+- **Nur ausgewählte Bereiche:** zum Beispiel nur Kunden und Produkte, je Bereich „Ansehen“ oder „Bearbeiten“. Dieselben Bereiche wie bei den Benutzern.
+- **Gilt bis** und **Nur von diesen IP-Adressen** machen den Schlüssel sicherer. Die IP-Sperre ist nur so verlässlich wie die Angabe `CLIENT_IP_SOURCE`: Läuft die Anwendung hinter Cloudflare oder einem anderen Proxy, stell sie passend ein. Mit der Voreinstellung `legacy` kann jemand eine Adresse vortäuschen, der den Server am Proxy vorbei erreicht.
+- **Erneuern** gibt dir einen neuen Schlüssel mit denselben Rechten. Der alte gilt noch 1, 7 oder 30 Tage, damit du das andere Programm in Ruhe umstellen kannst.
+- **Widerrufen** sperrt sofort.
 
-**Warnung:** „Bodies mitschreiben" schreibt die tatsächlich gesendeten/empfangenen JSON-Inhalte (bis 2 KB, gekürzt) in die Protokolltabelle — das können Kundendaten sein (Namen, Adressen, Beträge). Bekannt gefährliche Feldnamen (`token`, `secret`, `password`, `apiKey`, `iban`, `bic`, `authorization`, …) werden vor dem Speichern automatisch geschwärzt, ein genereller Datenschutzfilter ist das aber nicht — nur einschalten, wenn die konkrete Fehlersuche das rechtfertigt, und danach wieder ausschalten oder das Protokoll leeren.
+### Protokoll
+
+- **Einschalten:** „Anfragen protokollieren“ ist ab Werk aus. Gespeichert werden Zeit, Adresse mit Filtern, Ergebnis, Dauer, Schlüssel, IP-Adresse und Programm. Parameter mit Namen wie `token`, `password`, `iban` oder `email` werden vorher geschwärzt.
+- **Auch Inhalte mitschreiben** hält die gesendeten Daten fest, bei Fehlern auch die Antwort, jeweils bis 2 KB. Darin können Namen, Adressen und Beträge stehen. Schalte es nur zur Fehlersuche ein und danach wieder aus.
+- **Finden:** Suche nach Adresse oder Kennung (das andere Programm bekommt sie im Antwort-Header `X-Request-Id`), dazu Schlüssel, Ergebnis, Methode, Zeitraum, „Nur Fehler“ und „Langsam“. Ein Klick auf die Zeile zeigt alle Einzelheiten.
+- **Auswertung:** Aufrufe und Fehler je Tag, je Schlüssel und die langsamsten Adressen.
+- **CSV** lädt die gefilterte Liste ohne Inhalte herunter (höchstens 20.000 Zeilen).
+- **Aufbewahren:** 7 bis 90 Tage und eine Höchstzahl an Einträgen. Gelöscht wird beim nächtlichen Lauf (Abschnitt „Schritt 8“).
+
+### Dokumentation
+
+Alle Adressen mit Suche, Feldern, Beispiel und fertigem curl-Befehl. „Ausprobieren“ schickt eine echte Anfrage mit deinem Schlüssel. Bei allem, was Daten ändert, musst du das vorher bestätigen.
+
+### Webhooks
+
+Ein Webhook meldet einem anderen Programm sofort, wenn etwas passiert. Zieladresse eintragen, Ereignisse wählen, anlegen, Geheimnis kopieren. Ein Klick auf den Webhook zeigt jede Zustellung mit dem gesendeten Inhalt und der Antwort. „Noch einmal senden“ schickt dieselbe Nachricht erneut. Technische Einzelheiten stehen in [WEBHOOKS.md](WEBHOOKS.md).
+
+### KI-Assistent
+
+Claude, ChatGPT oder ein anderes Programm mit deinen Daten verbinden, siehe [Abschnitt 7](#7-per-sprache-mit-einem-ki-assistenten-mcp). Seine Aufrufe stehen immer im Protokoll.
 
 ---
 
@@ -1349,7 +1371,13 @@ Für alles Geld, dessen Rechnung nicht in diesem Programm entstanden ist. Geht a
 
 ## 7. Per Sprache mit einem KI-Assistenten (MCP)
 
-Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** über einen mitgelieferten **MCP-Server** bedienen — mit jedem MCP-fähigen KI-Assistenten. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.
+Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** bedienen, zum Beispiel mit Claude oder ChatGPT. In drei Schritten:
+
+1. **Einstellungen → API & Verbindungen → KI-Assistent → Einschalten.** Nur der Inhaber kann das.
+2. Die Adresse kopieren und im Assistenten eintragen. Die Seite zeigt für Claude, ChatGPT und andere Programme, wo.
+3. Du landest wieder hier und wählst „Nur lesen“ oder „Lesen und schreiben“. Festschreiben, stornieren und verschicken darf der Assistent nur, wenn du das zusätzlich ankreuzt.
+
+Unter „Verbunden“ siehst du jeden Assistenten und was er gemacht hat. „Trennen“ wirkt sofort. Alternativ gibt es einen lokalen **MCP-Server** ohne Anmeldung für Programme auf demselben Rechner. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.
 
 Alle wichtigen Funktionen aus dieser Anleitung sind auch als MCP-Tool erreichbar — der Assistent ruft dieselben, gleich validierten Funktionen auf wie UI und API (keine Bypass-Pfade). Beispielsätze:
 

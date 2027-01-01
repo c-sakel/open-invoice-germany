@@ -86,7 +86,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "API-Anfrageprotokoll",
       description:
-        "Listet protokollierte REST-API-Anfragen (Phase 12d) zur Fehlersuche: Zeit, Methode, Pfad, Status, Dauer, Schlüssel. Das Protokoll ist standardmäßig AUS (Einstellungen -> API); ohne Einschaltung ist die Liste leer. Bodies erscheinen nur, wenn zusätzlich 'Bodies mitschreiben' aktiv ist — gekürzt auf 2 KB und mit geschwärzten Geheimnissen.",
+        "Listet protokollierte REST-API-Anfragen (Phase 12d) und Aufrufe des KI-Assistenten zur Fehlersuche: Zeit, Methode, Pfad, Status, Dauer, Schlüssel. Filter: Schlüssel, Methode, Status (404 oder 4xx), Pfad, Kennung, Mindestdauer, Zeitraum. Das Protokoll der REST-API ist standardmäßig AUS (Einstellungen -> API & Verbindungen -> Protokoll); ohne Einschaltung ist die Liste leer. Bodies erscheinen nur, wenn zusätzlich 'Auch Inhalte mitschreiben' aktiv ist — gekürzt auf 2 KB und mit geschwärzten Geheimnissen.",
       inputSchema: { ...apiRequestLogFilterSchema.shape },
     },
     async (args): Promise<Result> => {

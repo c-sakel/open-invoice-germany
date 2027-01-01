@@ -12,6 +12,8 @@
  * - `ApiRequestLog`, je Organisation nach `ApiSettings.retentionDays` (Default 7) **und**
  *   `maxRows` (Default 2000, die neuesten bleiben) — Phase 12d.
  *
+ * - Abgelaufene Codes und Token des KI-Zugangs, lange beendete Verbindungen (src/domain/mcp/connections.ts).
+ *
  * - 17b: haengengebliebene QUEUED-EmailLogs (> 15 min) werden vorab auf FAILED abgeglichen.
  *
  * - Arbeitsverzeichnisse unter dem Temp-Verzeichnis, die ein abgebrochener Prozess hinterlassen hat (> 24 h);
@@ -25,6 +27,7 @@ import os from "node:os";
 import path from "node:path";
 import { dbInternal } from "@/lib/db";
 import { purgeApiRequestLogs } from "@/domain/api-log/purge";
+import { purgeMcp } from "@/domain/mcp/connections";
 import { reconcileStaleQueuedEmails } from "@/domain/email/email-log";
 import { JOB_ORDER } from "@/domain/scheduler/runner";
 
@@ -66,6 +69,7 @@ export interface CleanupResult {
   webhookDeliveriesDeleted: number;
   apiIdempotencyDeleted: number;
   apiRequestLogsDeleted: number;
+  mcpRowsDeleted: number;
   portalEventsDeleted: number;
   /** Abgelaufene Portal-Links, deren verschluesseltes Token geleert wurde. */
   portalTokensCleared: number;
@@ -84,6 +88,7 @@ export async function runCleanupJob(now: Date = new Date()): Promise<CleanupResu
     where: { createdAt: { lt: idempotencyThreshold } },
   });
   const apiRequestLogsDeleted = await purgeApiRequestLogs(now);
+  const mcpRowsDeleted = await purgeMcp(now);
 
   // Alte Laeufe: Status RUNNING wird nie geloescht; der juengste OK-Lauf je Job bleibt als Lebenszeichen.
   const keepIds: string[] = [];
@@ -121,6 +126,7 @@ export async function runCleanupJob(now: Date = new Date()): Promise<CleanupResu
     webhookDeliveriesDeleted: webhookDeliveries.count,
     apiIdempotencyDeleted: apiIdempotency.count,
     apiRequestLogsDeleted,
+    mcpRowsDeleted,
     portalEventsDeleted: portalEvents.count,
     portalTokensCleared: portalTokens.count,
   };

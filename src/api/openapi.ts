@@ -345,7 +345,7 @@ export function buildOpenApiDocument(routes: DiscoveredRoute[]): Record<string, 
   registry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",
     scheme: "bearer",
-    description: 'API-Schlüssel als Bearer-Token, Format "oig_<32 Byte base64url>" (Einstellungen -> API).',
+    description: 'API-Schlüssel als Bearer-Token, Format "oig_<32 Byte base64url>" (Einstellungen -> API & Verbindungen).',
   });
 
   // Fix-Runde 1: jedes Ressourcen-Schema (+ der Fehler-Umschlag) wird EINMAL als
@@ -505,7 +505,7 @@ export function buildOpenApiDocument(routes: DiscoveredRoute[]): Record<string, 
       title: "OpenInvoice Germany API",
       version: "1.0.0",
       description:
-        "Öffentliche, versionierte REST-API (`/api/v1`) für OpenInvoice Germany — dieselben Domain-Funktionen wie UI und MCP, GoBD-konform (festgeschriebene Belege nur über Storno/Gutschrift/Korrektur). Authentifizierung ausschliesslich per Bearer-API-Schlüssel (Einstellungen -> API). Antwortformat: `{data}` bzw. `{data,total,limit,offset}`; Fehler: `{error:{code,message,details?}}`.",
+        "Öffentliche, versionierte REST-API (`/api/v1`) für OpenInvoice Germany — dieselben Domain-Funktionen wie UI und MCP, GoBD-konform (festgeschriebene Belege nur über Storno/Gutschrift/Korrektur). Authentifizierung ausschliesslich per Bearer-API-Schlüssel (Einstellungen -> API & Verbindungen). Antwortformat: `{data}` bzw. `{data,total,limit,offset}`; Fehler: `{error:{code,message,details?}}`.",
     },
     // Kein Server-Praefix: jeder `spec.path` ist bereits absolut (z. B. "/api/v1/Invoice") —
     // ein Server-Praefix wuerde ihn verdoppeln.

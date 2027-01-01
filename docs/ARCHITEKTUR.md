@@ -739,7 +739,10 @@ Zuordnungen, rührt aber keinen Beleg an).
 
 ### Benutzer und Rechte
 
-- **Rollen** `INHABER`, `MITARBEIT`, `STEUERBUERO` (`src/lib/auth/roles.ts`), Stufen `public`, `self`, `read`, `work`, `owner`. Was nicht eingestuft ist, gilt als `owner`.
+- **Rollen** `INHABER`, `MITARBEIT`, `STEUERBUERO`, `ZEITEN`, `INDIVIDUELL` (`src/lib/auth/roles.ts`), Stufen `public`, `self`, `read`, `work`, `owner`. Was nicht eingestuft ist, gilt als `owner`.
+- **Bereiche** (`areas.ts`): Jede Rolle ist eine Vorlage mit „kein Zugriff / ansehen / bearbeiten“ je Bereich. Nur `INDIVIDUELL` liest gespeicherte Rechte (`UserAccess`, je Unternehmen und E-Mail-Adresse, damit sie schon bei der Einladung feststehen). Fehlende oder unlesbare Rechte heißen „kein Zugriff“.
+- **Zuordnung** (`access-areas.ts`): längster Pfadanfang für Seiten und Routen, Dateiname für Aktionen. `[A, B]` heißt beide, `[[A, B]]` einer von beiden. Ohne Bereich bleibt es beim Inhaber.
+- **Querzugriffe:** Startseite, Suche, Meldungen, Aufgaben, Anhänge und Kundenseite fragen `pageRights()` (`viewer-access.ts`), bevor sie Daten eines Bereichs laden. Die Zuordnung der Meldungsarten, Suchgruppen und Aufgaben steht in `entity-areas.ts`; eine neue Art ohne Eintrag ist ein Typfehler.
 - **Einstufung:** Seiten und Routen in `src/lib/auth/access-routes.ts` (Routen je Methode), Server Actions in `access-actions.ts`. `test/unit/access-coverage.test.ts` zählt alle auf, auch schreibende GET-Routen und Inline-Actions, und schlägt bei fehlendem Eintrag fehl.
 - **Durchsetzung:** `src/proxy.ts` prüft jede Anfrage über `gate.ts`. Bei Server Actions zählt die Stufe der Action **und** des Pfads; der Name kommt aus dem `server-reference-manifest.json` von Next.js, ohne Manifest darf nur der Inhaber. `requireSessionActor()` prüft die Action ein zweites Mal.
 - **Sofort wirksam:** Rolle, Sperre, Ablauf und `sessionVersion` werden je Anfrage aus der Datenbank gelesen. Jede Änderung zählt `sessionVersion` hoch und beendet damit alle Sitzungen.

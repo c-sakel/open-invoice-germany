@@ -2,7 +2,7 @@
 
 OpenInvoice Germany kann Ereignisse (Rechnung festgeschrieben, Zahlung erfasst, …)
 in Echtzeit an eigene Endpunkte zustellen — Einrichtung in **Einstellungen →
-Webhooks** oder per REST-API (`/api/v1/Webhook`, Scope `admin`) bzw. MCP
+API & Verbindungen → Webhooks** (dort auch jede Zustellung mit Inhalt, Antwort und „Noch einmal senden“) oder per REST-API (`/api/v1/Webhook`, Scope `admin`) bzw. MCP
 (`list_webhooks`, `upsert_webhook`, `test_webhook`, `replay_webhook_delivery`).
 
 ## Ereignisse

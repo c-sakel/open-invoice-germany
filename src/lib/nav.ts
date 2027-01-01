@@ -59,7 +59,6 @@ export const SETTINGS_KEYS = [
   "automatisierung",
   "zahlungsregeln",
   "api",
-  "webhooks",
   "pruefung",
   "datev",
   "buchhaltung",
@@ -248,8 +247,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/benachrichtigungen", label: "Benachrichtigungen", key: "benachrichtigungen" },
   { href: "/einstellungen/automatisierung", label: "Automatisierung", key: "automatisierung" },
   { href: "/einstellungen/zahlungsregeln", label: "Nach Zahlungseingang", key: "zahlungsregeln" },
-  { href: "/einstellungen/api", label: "API", key: "api" },
-  { href: "/einstellungen/webhooks", label: "Webhooks", key: "webhooks" },
+  { href: "/einstellungen/api", label: "API & Verbindungen", key: "api", keywords: "schnittstelle api schlüssel key token webhooks webhook protokoll dokumentation swagger openapi ki assistent claude chatgpt mcp connector zapier make n8n shop anbinden verknüpfen lexware public api sevdesk api token" },
   { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung" },
   { href: "/einstellungen/datev", label: "DATEV", key: "datev" },
   { href: "/einstellungen/buchhaltung", label: "Buchhaltung", key: "buchhaltung" },
@@ -258,7 +256,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/kontoabruf", label: "Kontoabruf", key: "kontoabruf" },
   { href: "/einstellungen/auslesen", label: "Belege auslesen", key: "auslesen" },
   { href: "/einstellungen/plugins", label: "Plugins", key: "plugins" },
-  { href: "/einstellungen/benutzer", label: "Benutzer", key: "benutzer", keywords: "rechte rollen mitarbeiter steuerberater steuerbüro einladen zugang" },
+  { href: "/einstellungen/benutzer", label: "Benutzer", key: "benutzer", keywords: "rechte berechtigungen benutzerverwaltung nutzer team kollegen zugriff 2fa sperren rollen mitarbeiter steuerberater steuerbüro einladen zugang" },
   // Task 9 (R12): einzige Einstellungsseite OHNE Organisationsbezug — das eigene
   // Anmeldekonto (Passwort). `SettingsTabs` rueckt sie deshalb optisch nach rechts ab.
   { href: "/einstellungen/konto", label: "Konto", key: "konto" },
@@ -273,7 +271,7 @@ export const SETTINGS_GROUPS: readonly { label: string; keys: readonly SettingsK
   { label: "Firma", keys: ["stammdaten", "marke", "briefpapier", "zahlungsmethoden", "online-zahlung"] },
   { label: "Belege", keys: ["belege", "nummernkreise", "kurse", "vorlagen", "textvorlagen", "mahnwesen", "kundenfelder", "tags", "kostenstellen"] },
   { label: "Kommunikation", keys: ["email", "post", "postfach", "kundenportal", "benachrichtigungen"] },
-  { label: "System", keys: ["automatisierung", "zahlungsregeln", "api", "webhooks", "pruefung", "datev", "buchhaltung", "geldkonten", "bankregeln", "kontoabruf", "auslesen", "plugins", "benutzer", "konto"] },
+  { label: "System", keys: ["automatisierung", "zahlungsregeln", "api", "pruefung", "datev", "buchhaltung", "geldkonten", "bankregeln", "kontoabruf", "auslesen", "plugins", "benutzer", "konto"] },
 ];
 
 function splitHref(href: string): { path: string; params: URLSearchParams } {

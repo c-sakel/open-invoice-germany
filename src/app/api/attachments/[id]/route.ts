@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getActiveOrg } from "@/lib/org";
-import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
+import { attachmentScope } from "@/lib/auth/entity-areas";
+import { FORBIDDEN_MESSAGE } from "@/lib/auth/messages";
+import { AccessDeniedError, AuthRequiredError, authRequiredResponse, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { dbInternal } from "@/lib/db";
 import { removeAttachment, type AttachmentDocType } from "@/domain/attachment/manage";
 import { readFile } from "@/lib/attachments/storage";
@@ -17,6 +20,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const org = await getActiveOrg();
     const row = await dbInternal.documentAttachment.findFirst({ where: { id, orgId: org.id } });
     if (!row) return NextResponse.json({ error: "Anhang nicht gefunden." }, { status: 404 });
+    if (!(await pageRights()).read(...attachmentScope(row.docType as AttachmentDocType))) return NextResponse.json({ error: FORBIDDEN_MESSAGE }, { status: 403 });
 
     const buffer = await readFile(row.storagePath);
     return new NextResponse(new Uint8Array(buffer), {
@@ -46,10 +50,12 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
     const actor = await requireSessionActor();
     const row = await dbInternal.documentAttachment.findFirst({ where: { id, orgId: org.id } });
     if (!row) return NextResponse.json({ error: "Anhang nicht gefunden." }, { status: 404 });
+    await requireEditScope(...attachmentScope(row.docType as AttachmentDocType));
 
     await removeAttachment(org.id, row.docType as AttachmentDocType, row.docId, id, actor);
     return NextResponse.json({ ok: true });
   } catch (e) {
+    if (e instanceof AccessDeniedError) return NextResponse.json({ error: e.message }, { status: 403 });
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof NotFoundError) {
       return NextResponse.json({ error: e.message }, { status: 404 });
