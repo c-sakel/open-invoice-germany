@@ -84,8 +84,9 @@ const noteTexts = (notes: readonly { key: string; text: string }[]) => notes.map
 
 /** Ohne die Alltagssätze der Oberfläche (sie duzen und wiederholen nur die Zahlen). */
 export function serializeBwa(r: BwaReport) {
-  const { sentences: _sentences, notes, ...rest } = r;
-  return { ...base("Bwa"), ...plain(rest), notes: noteTexts(notes) };
+  const rest: Partial<BwaReport> = { ...r };
+  delete rest.sentences;
+  return { ...base("Bwa"), ...plain(rest), notes: noteTexts(r.notes) };
 }
 
 export function serializeGuv(r: GuvReport) {
