@@ -32,12 +32,12 @@ function parseInterestSegments(json: string | null, ctx: string): DunningPdfData
   try {
     raw = JSON.parse(json);
   } catch {
-    console.warn(`dunning-data: interestSegmentsJson von ${ctx} ist kein gueltiges JSON, zeige Einzelzeile`);
+    console.warn(`dunning-data: interestSegmentsJson von ${ctx} ist kein gültiges JSON, zeige Einzelzeile`);
     return undefined;
   }
   const parsed = interestSegmentsSchema.safeParse(raw);
   if (!parsed.success) {
-    console.warn(`dunning-data: interestSegmentsJson von ${ctx} ungueltig, zeige Einzelzeile`);
+    console.warn(`dunning-data: interestSegmentsJson von ${ctx} ungültig, zeige Einzelzeile`);
     return undefined;
   }
   return parsed.data;

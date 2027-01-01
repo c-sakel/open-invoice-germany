@@ -19,7 +19,7 @@ import { markDunningSentByPost } from "./dunning-mark";
 
 export const resolveUnknownInputSchema = z.object({
   outcome: z.enum(["SENT", "NOT_SENT"]),
-  note: z.string().trim().min(3, "Bitte eine Begruendung angeben.").max(500),
+  note: z.string().trim().min(3, "Bitte eine Begründung angeben.").max(500),
 });
 
 export async function resolveUnknownPostalJob(
@@ -44,7 +44,7 @@ export async function resolveUnknownPostalJob(
     job.submittedAt !== null &&
     at.getTime() - job.submittedAt.getTime() > CANCEL_WINDOW_MS;
   if (job.status !== "UNKNOWN" && !staleTest) {
-    throw new PostalConflictError("Nur Auftraege mit unklarem Ausgang (oder Testauftraege nach Ablauf der Stornofrist) koennen manuell abgeschlossen werden.", "NOT_ALLOWED");
+    throw new PostalConflictError("Nur Aufträge mit unklarem Ausgang (oder Testaufträge nach Ablauf der Stornofrist) können manuell abgeschlossen werden.", "NOT_ALLOWED");
   }
   if (staleTest && input.outcome !== "NOT_SENT") {
     throw new PostalConflictError("Ein Testauftrag kann nur als nicht versendet abgeschlossen werden.", "NOT_ALLOWED");
@@ -57,12 +57,12 @@ export async function resolveUnknownPostalJob(
       tx,
       job.id,
       target,
-      sent ? { finishedAt: at, error: null } : { finishedAt: at, error: `Vom Betreiber als nicht versendet bestaetigt: ${input.note}` },
+      sent ? { finishedAt: at, error: null } : { finishedAt: at, error: `Vom Betreiber als nicht versendet bestätigt: ${input.note}` },
       // exakt der gelesene Stand (Status + Modus): ein paralleler Abgleich (z. B. DONE) laesst den Abschluss scheitern;
       // LIVE-Auftraege gehen so nie von QUEUED/HOLD/DRAFT nach FAILED (staleTest ist nur fuer TEST wahr).
       { from: job.status as PostalStatus, mode: job.mode, orgId },
     );
-    if (!moved) throw new PostalConflictError("Der Postauftrag wurde inzwischen veraendert.", "NOT_ALLOWED");
+    if (!moved) throw new PostalConflictError("Der Postauftrag wurde inzwischen verändert.", "NOT_ALLOWED");
     await addPostalEvent(tx, {
       jobId: job.id,
       orgId,

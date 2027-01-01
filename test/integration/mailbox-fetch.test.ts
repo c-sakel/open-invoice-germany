@@ -492,7 +492,7 @@ describe("Abruf", () => {
   });
 
   it("gewechseltes AUTH_SECRET: SECRET_UNREADABLE", async () => {
-    const orgId = await mkActiveOrg("Schluessel");
+    const orgId = await mkActiveOrg("Schlüssel");
     const s = process.env.AUTH_SECRET;
     process.env.AUTH_SECRET = "ein-ganz-anderes-geheimnis-123456";
     try {
@@ -544,7 +544,7 @@ describe("Zwischenablage", () => {
   });
 });
 
-describe("Aufraeumen", () => {
+describe("Aufräumen", () => {
   async function stagedAttachment(orgId: string, n: number): Promise<{ id: string; rel: string }> {
     const data = ubl(9000 + n);
     const rel = `mail-inbox/${orgId}/${sha(data)}.xml`;

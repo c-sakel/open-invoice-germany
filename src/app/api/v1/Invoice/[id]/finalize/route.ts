@@ -35,7 +35,7 @@ export const spec = {
   create: {
     path: "/api/v1/Invoice/{id}/finalize",
     method: "POST",
-    summary: "Rechnung festschreiben (Rechnungsnummer, GoBD-unveraenderbar)",
+    summary: "Rechnung festschreiben (Rechnungsnummer, GoBD-unveränderbar)",
     scope: "write",
     response: apiDataResponseSchema(invoiceSchema).extend({ warnings: z.array(z.string()) }),
     errors: [401, 403, 404, 409, 422, 429],

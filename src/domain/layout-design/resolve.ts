@@ -41,7 +41,7 @@ export async function resolveLayoutSelection(
       if (v) {
         const config = parseConfig(v.configJson);
         if (config) return { layoutId: baseOf(v.design.baseLayoutId), layoutVersionId: v.id, config };
-        console.error(`[layout-design] Version ${v.id}: ungueltige Konfiguration, Rueckfall auf das Basislayout.`);
+        console.error(`[layout-design] Version ${v.id}: ungültige Konfiguration, Rückfall auf das Basislayout.`);
         return { layoutId: baseOf(v.design.baseLayoutId), layoutVersionId: null, config: null };
       }
       // Eingefroren, aber nicht aufloesbar: nie die aktuelle Design-Zuordnung, nur ein festes Layout
@@ -59,7 +59,7 @@ export async function resolveLayoutSelection(
       select: { id: true, baseLayoutId: true, currentVersion: true },
     });
     if (!design) {
-      console.error(`[layout-design] Design ${designId} nicht gefunden (Organisation ${orgId}), Rueckfall auf "${DEFAULT_LAYOUT_ID}".`);
+      console.error(`[layout-design] Design ${designId} nicht gefunden (Organisation ${orgId}), Rückfall auf "${DEFAULT_LAYOUT_ID}".`);
       return { layoutId: DEFAULT_LAYOUT_ID, layoutVersionId: null, config: null };
     }
     const version = await db.layoutDesignVersion.findUnique({
@@ -68,12 +68,12 @@ export async function resolveLayoutSelection(
     });
     const config = version ? parseConfig(version.configJson) : null;
     if (!version || !config) {
-      console.error(`[layout-design] Design ${designId}: aktuelle Version fehlt oder ist ungueltig, Rueckfall auf das Basislayout.`);
+      console.error(`[layout-design] Design ${designId}: aktuelle Version fehlt oder ist ungültig, Rückfall auf das Basislayout.`);
       return { layoutId: baseOf(design.baseLayoutId), layoutVersionId: null, config: null };
     }
     return { layoutId: baseOf(design.baseLayoutId), layoutVersionId: version.id, config };
   } catch (e) {
-    console.error("[layout-design] Aufloesung fehlgeschlagen:", e);
+    console.error("[layout-design] Auflösung fehlgeschlagen:", e);
     return { layoutId: fixed, layoutVersionId: null, config: null };
   }
 }

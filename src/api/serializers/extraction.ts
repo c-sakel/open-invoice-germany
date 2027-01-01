@@ -85,7 +85,7 @@ export const mergedSuggestionSchema = z.object({
   fields: z.record(z.string(), z.object({ value: z.unknown(), origin: originSchema, extractionId: z.string() })).describe("Wert und Herkunft je Feld; IBAN maskiert"),
   hints: z.array(extractionHintCodeSchema),
   plausible: z.boolean(),
-  ibanUnconfirmed: z.boolean().describe("IBAN stammt aus der KI-Auslesung oder der Texterkennung: gilt als unbestaetigt"),
+  ibanUnconfirmed: z.boolean().describe("IBAN stammt aus der KI-Auslesung oder der Texterkennung: gilt als unbestätigt"),
 });
 
 export const incomingExtractionsSchema = z.object({ extractions: z.array(extractionRowSchema), merged: mergedSuggestionSchema });
@@ -101,7 +101,7 @@ export const extractionStatusSchema = z.object({
   autoExtract: z.boolean(),
   endpointHost: z.string().nullable().describe("Nur der Host, nie die volle Adresse"),
   model: z.string().nullable(),
-  keySet: z.boolean().describe("Ein Schluessel ist hinterlegt (nie der Schluessel selbst)"),
+  keySet: z.boolean().describe("Ein Schlüssel ist hinterlegt (nie der Schlüssel selbst)"),
   dailyLimit: z.number().int(),
   maxPages: z.number().int(),
   usedToday: z.number().int(),

@@ -31,7 +31,7 @@ describe("externalFetch (POST)", () => {
     const fetchImpl = vi.fn(async () => new Response("x".repeat(100), { status: 200 }));
     await expect(
       externalFetch(URL_, { method: "POST", body: "{}", maxBytes: 10, fetchImpl: fetchImpl as unknown as typeof fetch }),
-    ).rejects.toThrow(/zu gross/);
+    ).rejects.toThrow(/zu groß/);
   });
 
   it("GET bleibt unveraendert (Standard)", async () => {

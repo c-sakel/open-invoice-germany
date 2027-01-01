@@ -226,13 +226,13 @@ describe("planOutgoingDocument", () => {
       kind: "MANUAL",
       key: "doc:d1",
       month: "2424-05",
-      reason: "Fremdwaehrungsbeleg ohne EUR-Werte",
+      reason: "Fremdwährungsbeleg ohne EUR-Werte",
       amountCents: 119000,
       currency: "USD",
     });
     expect(
       planOutgoingDocument(doc({ type: "FINAL", currency: "USD", fxRateMicros: 1_100_000, netTotalEurCents: 1, taxTotalEurCents: 1, deductions: [{ taxCategory: "S", taxRate: 19, grossCents: 100 }] }), ctx()),
-    ).toMatchObject({ kind: "MANUAL", reason: "Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen" });
+    ).toMatchObject({ kind: "MANUAL", reason: "Fremdwährungsbeleg mit Abzügen von Abschlagsrechnungen von Hand buchen" });
     const breakdown = [{ taxCategory: "S", taxRate: 19, netCents: 100000, taxCents: 19000 }];
     expect(planOutgoingDocument(doc({ currency: "USD", fxRateMicros: 1_100_000, netTotalEurCents: 90909, taxTotalEurCents: 17273, grossTotalCents: 120000, breakdown }), ctx())).toMatchObject({
       kind: "MANUAL",
@@ -339,14 +339,14 @@ describe("planOutgoingPayments", () => {
       pay({ id: "b", provider: "MOLLIE", providerPaymentId: "tr_1" }),
       pay({ id: "c", provider: "STRIPE", providerPaymentId: "pi_1" }),
       pay({ id: "d", method: "CASH" }),
-      pay({ id: "e", method: "TRANSFER", reference: "Ueberweisung" }),
+      pay({ id: "e", method: "TRANSFER", reference: "Überweisung" }),
     ];
     const plans = planOutgoingPayments(input, ctx());
     expect(plans).toHaveLength(input.length);
     const b = plans.map(payBook);
     expect(b.map((x) => x.money.account)).toEqual([1200, 1360, 1361, 1000, 1200]);
     expect(b.map((x) => x.source)).toEqual(["Bank", "Mollie", "Stripe", "Kasse", "manuell"]);
-    expect(b.map((x) => x.ref)).toEqual(["camt-1", "tr_1", "pi_1", "", "Ueberweisung"]);
+    expect(b.map((x) => x.ref)).toEqual(["camt-1", "tr_1", "pi_1", "", "Überweisung"]);
     expect(b[0]).toEqual({
       kind: "BOOK",
       key: "pay:a",
@@ -427,7 +427,7 @@ describe("planOutgoingPayments", () => {
       kind: "MANUAL",
       key: "pay:p1",
       month: "2424-06",
-      reason: "Zahlung in Fremdwaehrung: EUR-Betrag der Bank von Hand buchen",
+      reason: "Zahlung in Fremdwährung: EUR-Betrag der Bank von Hand buchen",
       amountCents: 119000,
       currency: "USD",
     });
@@ -435,7 +435,7 @@ describe("planOutgoingPayments", () => {
     expect(planOutgoingPayments([pay({ id: "r", kind: "REVERSAL", reversesPaymentId: "o", provider: "BANK" })], ctx())[0]).toMatchObject({
       kind: "MANUAL",
       key: "pay:r",
-      reason: "Gegenbuchung ohne zugehoerige Originalzahlung von Hand buchen",
+      reason: "Gegenbuchung ohne zugehörige Originalzahlung von Hand buchen",
     });
   });
 

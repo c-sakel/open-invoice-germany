@@ -132,7 +132,7 @@ export async function updateNumberRange(
     const targetCurrentValue = target?.currentValue ?? 0;
     if (input.nextValue - 1 < targetCurrentValue) {
       throw new InvalidOperationError(
-        `Nummernkreis "${docType}" kann nicht zurueckgedreht werden: naechste Nummer waere ${input.nextValue}, ` +
+        `Nummernkreis "${docType}" kann nicht zurückgedreht werden: nächste Nummer wäre ${input.nextValue}, ` +
           `es wurden bereits ${targetCurrentValue} Nummern vergeben.`,
       );
     }

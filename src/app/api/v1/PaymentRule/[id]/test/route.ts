@@ -20,7 +20,7 @@ export const spec = {
   test: {
     path: "/api/v1/PaymentRule/{id}/test",
     method: "POST",
-    summary: "Trockenlauf: zeigt, ob die Regel fuer die Rechnung greift, und die Schritte inkl. Mailvorschau (schreibt nichts)",
+    summary: "Trockenlauf: zeigt, ob die Regel für die Rechnung greift, und die Schritte inkl. Mailvorschau (schreibt nichts)",
     scope: "admin",
     request: { body: testBodySchema },
     response: apiDataResponseSchema(paymentRulePreviewSchema),

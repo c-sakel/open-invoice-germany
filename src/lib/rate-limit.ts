@@ -12,7 +12,7 @@ export class RateLimitError extends Error {
   readonly retryAfterMs: number;
 
   constructor(retryAfterMs: number) {
-    super(`Rate-Limit ueberschritten — erneut in ${retryAfterMs}ms versuchen.`);
+    super(`Rate-Limit überschritten — erneut in ${retryAfterMs}ms versuchen.`);
     this.name = "RateLimitError";
     this.retryAfterMs = retryAfterMs;
   }

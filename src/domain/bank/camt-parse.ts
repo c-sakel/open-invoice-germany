@@ -98,20 +98,20 @@ const MAX_CENTS = 2_147_483_647;
 /** Betrag ohne Obergrenze int4 (bis 10 Vorkommastellen, sicher als Ganzzahl). */
 function parseUnboundedCents(s: string): number {
   const m = /^(\d{1,10})(?:\.(\d+))?$/.exec(s.trim());
-  if (!m) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+  if (!m) throw new CamtFormatError("Ungültiger Betrag in der Datei.", "BAD_AMOUNT");
   const frac = m[2] ?? "";
   if (frac.length > 2 && /[1-9]/.test(frac.slice(2))) {
-    throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+    throw new CamtFormatError("Ungültiger Betrag in der Datei.", "BAD_AMOUNT");
   }
   const cents = Number(m[1]) * 100 + Number((frac + "00").slice(0, 2));
-  if (!Number.isSafeInteger(cents)) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+  if (!Number.isSafeInteger(cents)) throw new CamtFormatError("Ungültiger Betrag in der Datei.", "BAD_AMOUNT");
   return cents;
 }
 
 /** "1234.5" -> 123450. Hoechstens zwei signifikante Nachkommastellen, kein Vorzeichen, kein Exponent. */
 export function parseCamtAmount(s: string): number {
   const cents = parseUnboundedCents(s);
-  if (cents > MAX_CENTS) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+  if (cents > MAX_CENTS) throw new CamtFormatError("Ungültiger Betrag in der Datei.", "BAD_AMOUNT");
   return cents;
 }
 
@@ -253,7 +253,7 @@ const stmtContainer = (child: string) => z.object({ [child]: oneOrMany(stmtSchem
 const NS_RE = /^urn:iso:std:iso:20022:tech:xsd:camt\.(052|053|054)\.001\.(0[2-9]|1[0-3])$/;
 
 function badDate(): never {
-  throw new CamtFormatError("Ungueltiges Datum in der Datei.", "BAD_DATE");
+  throw new CamtFormatError("Ungültiges Datum in der Datei.", "BAD_DATE");
 }
 
 function utcMidnight(y: number, m: number, d: number): Date {
@@ -374,7 +374,7 @@ type Money = { cents: number; currency: string };
 function readMoney(a: z.infer<typeof amount> | undefined): Money | null {
   if (!a) return null;
   const currency = a["@Ccy"].trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+  if (!/^[A-Z]{3}$/.test(currency)) throw new CamtFormatError("Ungültiger Betrag in der Datei.", "BAD_AMOUNT");
   return { cents: parseCamtAmount(a["#"]), currency };
 }
 
@@ -449,7 +449,7 @@ function parseBalances(raw: unknown, counters: Counters): ParsedBalance[] {
     const dir = b.CdtDbtInd?.trim();
     if (!b.Amt || (dir !== "CRDT" && dir !== "DBIT")) continue;
     const currency = b.Amt["@Ccy"].trim().toUpperCase();
-    if (!/^[A-Z]{3}$/.test(currency)) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+    if (!/^[A-Z]{3}$/.test(currency)) throw new CamtFormatError("Ungültiger Betrag in der Datei.", "BAD_AMOUNT");
     const cents = parseUnboundedCents(b.Amt["#"]);
     const balanceDate = parseDay(b.Dt);
     if (!balanceDate) continue;
@@ -466,7 +466,7 @@ const LEGACY_FIELDS = ["amountCents", "currency", "direction", "counterpartyName
 
 function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): ParsedStatement {
   const accountIban = normIban(st.Acct?.Id?.IBAN);
-  if (!accountIban) throw new CamtFormatError("Die Datei enthaelt keine gueltige Konto-IBAN.", "NO_IBAN");
+  if (!accountIban) throw new CamtFormatError("Die Datei enthält keine gültige Konto-IBAN.", "NO_IBAN");
   const transactions: ParsedTransaction[] = [];
   for (const e of st.Ntry ?? []) {
     counters.entries++;
@@ -550,7 +550,7 @@ function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): P
         skip(counters, unit);
         continue;
       }
-      if (!amt) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+      if (!amt) throw new CamtFormatError("Ungültiger Betrag in der Datei.", "BAD_AMOUNT");
       if (typeof unit === "string") {
         skip(counters, unit);
         continue;
@@ -579,7 +579,7 @@ export function parseCamt(xml: string, options: ParseCamtOptions = {}): ParsedCa
   assertSafeXml(xml);
   const entryTags = xml.match(/<(?:[\w.-]+:)?Ntry[\s>/]/g);
   if ((entryTags?.length ?? 0) > MAX_CAMT_ENTRIES) {
-    throw new CamtFormatError("Die Datei enthaelt zu viele Buchungen.", "TOO_MANY_ENTRIES");
+    throw new CamtFormatError("Die Datei enthält zu viele Buchungen.", "TOO_MANY_ENTRIES");
   }
   const raw = parseXmlTree(xml);
   if (!raw || typeof raw !== "object") throw new CamtFormatError("Die Datei ist kein CAMT-Kontoauszug.", "NOT_CAMT");
@@ -594,7 +594,7 @@ export function parseCamt(xml: string, options: ParseCamtOptions = {}): ParsedCa
       : [];
   if (nsValues.length === 0) throw new CamtFormatError("Die Datei ist kein CAMT-Kontoauszug.", "NOT_CAMT");
   const match = nsValues.map((v) => NS_RE.exec(v)).find((m): m is RegExpExecArray => m !== null);
-  if (!match) throw new CamtFormatError("Diese CAMT-Version wird nicht unterstuetzt (erlaubt: camt.052, camt.053 und camt.054, Version 02 bis 13).", "UNSUPPORTED_VERSION");
+  if (!match) throw new CamtFormatError("Diese CAMT-Version wird nicht unterstützt (erlaubt: camt.052, camt.053 und camt.054, Version 02 bis 13).", "UNSUPPORTED_VERSION");
   const format = match[1] === "052" ? "CAMT052" : match[1] === "053" ? "CAMT053" : "CAMT054";
   const schemaVersion = `camt.${match[1]}.001.${match[2]}`;
 
@@ -609,7 +609,7 @@ export function parseCamt(xml: string, options: ParseCamtOptions = {}): ParsedCa
   const container = stmtContainer(childKey).safeParse(root[containerKey]);
   if (!container.success) throw new CamtFormatError("Die Datei hat nicht die erwartete CAMT-Struktur.", "MALFORMED");
   const stmts = container.data[childKey] ?? [];
-  if (stmts.length === 0) throw new CamtFormatError("Die Datei enthaelt keinen Kontoauszug.", "MALFORMED");
+  if (stmts.length === 0) throw new CamtFormatError("Die Datei enthält keinen Kontoauszug.", "MALFORMED");
 
   const counters: Counters = { entries: 0, skipped: 0, reasons: {}, balanceOutOfRange: 0, mergedBatches: 0 };
   const statements = stmts.map((s) => parseStatement(s as Stmt, counters, includeDebits));

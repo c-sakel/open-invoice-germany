@@ -66,8 +66,8 @@ export async function runFxJob(now: Date, fetchImpl?: typeof fetch): Promise<Rec
     if (result.incompleteMonths.length > 0) {
       const month = result.incompleteMonths[0];
       await notifyFailure(
-        "Wechselkurse: Monatsmittel unvollstaendig",
-        `Fuer ${month} liegen zu wenige EZB-Tageskurse vor (mindestens ${MIN_DAILY_RATES_FOR_MONTH} je Waehrung noetig); es wurde kein Monatsmittel berechnet. Monatskurse bitte manuell pflegen.`,
+        "Wechselkurse: Monatsmittel unvollständig",
+        `Für ${month} liegen zu wenige EZB-Tageskurse vor (mindestens ${MIN_DAILY_RATES_FOR_MONTH} je Währung nötig); es wurde kein Monatsmittel berechnet. Monatskurse bitte manuell pflegen.`,
         `fx-month-incomplete:${month}`,
         now,
       );

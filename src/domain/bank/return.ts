@@ -138,10 +138,10 @@ export async function confirmBankReturn(orgId: string, txId: string, raw: unknow
         select: { id: true, status: true, direction: true, amountCents: true, currency: true, returnReason: true, bookingDate: true },
       });
       if (!bankTx) throw new NotFoundError("Bankumsatz nicht gefunden.");
-      if (bankTx.status !== "RETURN") throw new BankAllocationError("Nur Rueckbuchungen koennen als Ruecklastschrift gebucht werden.");
+      if (bankTx.status !== "RETURN") throw new BankAllocationError("Nur Rückbuchungen können als Rücklastschrift gebucht werden.");
 
       if (bankTx.direction !== "DBIT") {
-        throw new BankAllocationError("Eine Rueckbuchung zu einer eigenen Ausgangsbuchung kann nicht gegen Kundenzahlungen gebucht werden; bitte als erledigt markieren.");
+        throw new BankAllocationError("Eine Rückbuchung zu einer eigenen Ausgangsbuchung kann nicht gegen Kundenzahlungen gebucht werden; bitte als erledigt markieren.");
       }
 
       const payment = await tx.payment.findFirst({
@@ -149,10 +149,10 @@ export async function confirmBankReturn(orgId: string, txId: string, raw: unknow
         select: { id: true, amountCents: true, invoiceId: true, invoice: { select: { currency: true } } },
       });
       if (!payment) throw new NotFoundError("Zahlung nicht gefunden.");
-      if (payment.invoice.currency !== bankTx.currency) throw new BankAllocationError("Waehrung von Umsatz und Zahlung stimmen nicht ueberein.");
+      if (payment.invoice.currency !== bankTx.currency) throw new BankAllocationError("Währung von Umsatz und Zahlung stimmen nicht überein.");
 
       const rest = await unreversedCents(tx, payment.id, payment.amountCents);
-      if (rest <= 0) throw new BankAllocationError("Die Zahlung ist bereits vollstaendig gegengebucht.");
+      if (rest <= 0) throw new BankAllocationError("Die Zahlung ist bereits vollständig gegengebucht.");
       const amountCents = Math.min(bankTx.amountCents, rest);
       const code = bankTx.returnReason ? ` ${bankTx.returnReason}` : "";
       const reason = `Ruecklastschrift${code}${input.reason ? `: ${input.reason}` : ""}`.slice(0, 500);
@@ -200,7 +200,7 @@ export async function confirmBankReturn(orgId: string, txId: string, raw: unknow
       data: { paymentId: done.paymentId, amountCents: done.reversed.totalDelta, reason: done.reason, status: done.reversed.invoiceStatus },
     });
   } catch (e) {
-    console.error("confirmBankReturn: Aktivitaetsprotokoll fehlgeschlagen", e);
+    console.error("confirmBankReturn: Aktivitätsprotokoll fehlgeschlagen", e);
   }
   // Die Gegenbuchung zaehlt im Jahr der Bankbuchung (reversedAt = Buchungstag); Umsatzgrenzen neu auswerten.
   await onPaymentChangedKu(orgId, opts.now);

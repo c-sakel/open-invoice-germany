@@ -52,7 +52,7 @@ describe("Eintrag des Abrechnungsverlaufs", () => {
     ["Kennung mit Pfadzeichen", item({ receipt_id: "../x" })],
     ["Kennung nur aus Punkten", item({ receipt_id: ".." })],
     ["ohne Datum", item({ occurred_at: undefined })],
-    ["ungueltiges Datum", item({ occurred_at: "gestern" })],
+    ["ungültiges Datum", item({ occurred_at: "gestern" })],
     ["kein Objekt", "x"],
   ])("lehnt ab statt still auszulassen: %s", (_name, raw) => {
     expect(() => parseBillingItem(raw)).toThrowError(expect.objectContaining({ code: "UNEXPECTED_RESPONSE" }));

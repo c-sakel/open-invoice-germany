@@ -101,7 +101,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
   }
 
   async function rotateSecret(ep: EndpointRow) {
-    if (!confirm("Secret wirklich neu erzeugen? Das alte Secret wird sofort ungueltig.")) return;
+    if (!confirm("Secret wirklich neu erzeugen? Das alte Secret wird sofort ungültig.")) return;
     setBusyId(ep.id);
     const res = await fetch(`/api/webhooks/${ep.id}`, {
       method: "PATCH",

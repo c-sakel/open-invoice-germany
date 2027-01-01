@@ -5,7 +5,7 @@ import { PaymentProviderError } from "./types";
  * Reihenfolge der Schluessel bleibt wie im Eingabeobjekt; `undefined` entfaellt; leere Arrays entfallen.
  */
 function enc(s: string): string {
-  if (!s.isWellFormed()) throw new PaymentProviderError("invalid", "Formularwert enthaelt ungueltige Zeichen.");
+  if (!s.isWellFormed()) throw new PaymentProviderError("invalid", "Formularwert enthält ungültige Zeichen.");
   return encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
@@ -23,7 +23,7 @@ function walk(prefix: string, value: unknown, out: string[]): void {
   } else if (value !== null && typeof value === "object") {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) walk(`${prefix}[${k}]`, v, out);
   } else {
-    throw new PaymentProviderError("invalid", "Formularwert hat einen nicht unterstuetzten Typ.");
+    throw new PaymentProviderError("invalid", "Formularwert hat einen nicht unterstützten Typ.");
   }
 }
 

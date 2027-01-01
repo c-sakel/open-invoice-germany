@@ -32,7 +32,7 @@ export const spec = {
   update: {
     path: "/api/v1/Task/{id}",
     method: "PATCH",
-    summary: "Eigene Aufgabe aendern",
+    summary: "Eigene Aufgabe ändern",
     scope: "write",
     request: { body: z.object(patchShape(taskInputSchema)) },
     response: apiDataResponseSchema(taskSchema),
@@ -41,7 +41,7 @@ export const spec = {
   remove: {
     path: "/api/v1/Task/{id}",
     method: "DELETE",
-    summary: "Eigene Aufgabe loeschen (eine Wiederholung endet damit)",
+    summary: "Eigene Aufgabe löschen (eine Wiederholung endet damit)",
     scope: "write",
     response: apiDataResponseSchema(z.object({ deleted: z.boolean() })),
     errors: [401, 403, 404, 429],

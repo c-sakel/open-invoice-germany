@@ -40,7 +40,7 @@ export const spec = {
   create: {
     path: "/api/v1/PaymentRule",
     method: "POST",
-    summary: "Regel nach Zahlungseingang anlegen (hoechstens 20 aktive je Organisation)",
+    summary: "Regel nach Zahlungseingang anlegen (höchstens 20 aktive je Organisation)",
     scope: "admin",
     request: { body: paymentRuleInputSchema },
     response: apiDataResponseSchema(paymentRuleSchema),

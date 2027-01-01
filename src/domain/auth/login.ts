@@ -170,6 +170,6 @@ export async function changePassword(userId: string, rawInput: unknown, ctx: { i
     // Offene Reset-Links verfallen mit der Passwortaenderung.
     await voidResetTokens(tx, user.id, now);
   });
-  await logAccountEvent(user.id, "PASSWORD_CHANGED", ctx.ip, "Passwort erfolgreich geaendert", now);
+  await logAccountEvent(user.id, "PASSWORD_CHANGED", ctx.ip, "Passwort erfolgreich geändert", now);
   return { status: "ok", passwordChangedAt: now };
 }

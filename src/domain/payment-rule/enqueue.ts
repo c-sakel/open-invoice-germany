@@ -21,7 +21,7 @@ const reportedBrokenRules = new Set<string>();
 function reportBrokenRule(ruleId: string): void {
   if (reportedBrokenRules.has(ruleId)) return;
   reportedBrokenRules.add(ruleId);
-  console.error("Regel nach Zahlungseingang ist defekt und wird uebersprungen", { ruleId });
+  console.error("Regel nach Zahlungseingang ist defekt und wird übersprungen", { ruleId });
 }
 
 /** JSON-Text ohne Ausnahme parsen; Fehler ergeben null. */

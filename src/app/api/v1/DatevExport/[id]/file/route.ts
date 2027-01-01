@@ -25,11 +25,11 @@ export const spec = {
   get: {
     path: "/api/v1/DatevExport/{id}/file",
     method: "GET",
-    summary: "ZIP eines DATEV-Exports herunterladen (Pruefsumme gegen das Protokoll)",
+    summary: "ZIP eines DATEV-Exports herunterladen (Prüfsumme gegen das Protokoll)",
     scope: "admin",
     // ZIP-Bytes statt {data}-Umschlag.
     response: z.unknown(),
     errors: [401, 403, 404, 429, 500],
-    errorNotes: { 500: "FILE_TAMPERED: die Archivdatei fehlt oder stimmt nicht mehr mit dem Protokoll ueberein." },
+    errorNotes: { 500: "FILE_TAMPERED: die Archivdatei fehlt oder stimmt nicht mehr mit dem Protokoll überein." },
   },
 } satisfies Record<string, RouteSpec>;

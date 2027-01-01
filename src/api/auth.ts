@@ -105,7 +105,7 @@ function invalidIdempotencyKeyError(): z.ZodError {
  *  Grenze sofort abgebrochen (auch chunked bzw. ohne oder mit falschem Content-Length). */
 async function readBodyTextLimited(req: Request, maxBytes: number): Promise<string> {
   if (!req.body) return "";
-  const tooLarge = () => new PayloadTooLargeError(`Request-Body ueberschreitet das Limit von ${maxBytes} Bytes.`);
+  const tooLarge = () => new PayloadTooLargeError(`Request-Body überschreitet das Limit von ${maxBytes} Bytes.`);
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -165,7 +165,7 @@ export function withApi<TParams = Record<string, string>>(
         // auslassbar, deshalb zusaetzlich die tatsaechlich gelesene Laenge unten pruefen.
         const contentLength = req.headers.get("content-length");
         if (contentLength && Number(contentLength) > maxBodyBytes) {
-          throw new PayloadTooLargeError(`Request-Body ueberschreitet das Limit von ${maxBodyBytes} Bytes.`);
+          throw new PayloadTooLargeError(`Request-Body überschreitet das Limit von ${maxBodyBytes} Bytes.`);
         }
         rawBody = await readBodyTextLimited(req, maxBodyBytes);
         trace.rawBody = rawBody;
@@ -173,7 +173,7 @@ export function withApi<TParams = Record<string, string>>(
           try {
             body = JSON.parse(rawBody);
           } catch {
-            throw new z.ZodError([{ code: "custom", path: [], message: "Ungueltiges JSON im Request-Body." }]);
+            throw new z.ZodError([{ code: "custom", path: [], message: "Ungültiges JSON im Request-Body." }]);
           }
         }
       }

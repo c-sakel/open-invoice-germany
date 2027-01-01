@@ -70,7 +70,7 @@ export async function addAttachment(
   const existing = await dbInternal.documentAttachment.findMany({ where: { orgId, docType, docId } });
   const existingTotal = existing.reduce((sum, a) => sum + a.sizeBytes, 0);
   if (existingTotal + parsed.sizeBytes > MAX_ATTACHMENT_TOTAL_BYTES_PER_DOC) {
-    throw new Error(`Anhaenge ueberschreiten insgesamt ${MAX_ATTACHMENT_TOTAL_BYTES_PER_DOC / (1024 * 1024)} MB je Beleg.`);
+    throw new Error(`Anhänge überschreiten insgesamt ${MAX_ATTACHMENT_TOTAL_BYTES_PER_DOC / (1024 * 1024)} MB je Beleg.`);
   }
 
   // storeFile prueft Magic-Bytes/Endung und wirft AttachmentValidationError bei Ablehnung.
@@ -175,7 +175,7 @@ export async function loadAttachmentForSend(orgId: string, docType: AttachmentDo
   const uniqueIds = [...new Set(ids)];
   const rows = await dbInternal.documentAttachment.findMany({ where: { id: { in: uniqueIds }, orgId, docType, docId } });
   if (rows.length !== uniqueIds.length) {
-    throw new NotFoundError("Ein oder mehrere Beleganhaenge wurden nicht gefunden oder gehoeren nicht zu diesem Beleg.");
+    throw new NotFoundError("Ein oder mehrere Beleganhänge wurden nicht gefunden oder gehören nicht zu diesem Beleg.");
   }
   return Promise.all(rows.map(async (r) => ({ filename: r.filename, contentType: r.mime, content: await readFile(r.storagePath) })));
 }

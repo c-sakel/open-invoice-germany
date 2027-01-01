@@ -227,7 +227,7 @@ async function loadPartialSource(
     const q = await tx.quote.findFirst({ where: { id: sourceId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!q) throw new NotFoundError(`Angebot/Auftragsbestaetigung ${sourceId} nicht gefunden.`);
     if (!QUOTE_KINDS_ALLOWED.has(q.kind)) {
-      throw new PartialInvoiceError(`Nur ein Angebot/eine Auftragsbestaetigung kann Quelle einer Teilrechnung sein (kind: ${q.kind}).`);
+      throw new PartialInvoiceError(`Nur ein Angebot/eine Auftragsbestätigung kann Quelle einer Teilrechnung sein (kind: ${q.kind}).`);
     }
     if (!QUOTE_STATUS_ALLOWED.has(q.status)) {
       throw new PartialInvoiceError(`Angebot/Auftragsbestaetigung im Status "${q.status}" kann nicht teilweise abgerechnet werden.`);
@@ -235,11 +235,11 @@ async function loadPartialSource(
     // Keine Vermischung Teil-/Abschlagsrechnung auf derselben Quelle (Ruling Task-2-Facts); stornierte zaehlen nicht.
     const linked = await activeQuoteInvoices(tx, orgId, sourceId);
     if (linked.downpayments.length > 0) {
-      throw new PartialInvoiceError("Auf dieser Quelle bestehen bereits Abschlagsrechnungen — Teil- und Abschlagsrechnungen koennen nicht gemischt werden.");
+      throw new PartialInvoiceError("Auf dieser Quelle bestehen bereits Abschlagsrechnungen — Teil- und Abschlagsrechnungen können nicht gemischt werden.");
     }
     const full = linked.converted[0] ?? finalizedFinal(linked);
     if (full) {
-      throw new PartialInvoiceError(`${q.number} ist bereits mit der Rechnung ${invoiceLabel(full)} voll berechnet — keine Teilrechnung mehr moeglich.`);
+      throw new PartialInvoiceError(`${q.number} ist bereits mit der Rechnung ${invoiceLabel(full)} voll berechnet — keine Teilrechnung mehr möglich.`);
     }
     const items = q.lines.filter((l) => l.lineType === "ITEM");
     const { milli } = await billedOfSource(orgId, "QUOTE", items.map((l) => ({ ...l, docId: q.id })), tx);
@@ -441,7 +441,7 @@ function sourceAdjustedTotals(source: PartialSource) {
     },
   );
   if (totals.breakdown.length === 0) {
-    throw new PartialInvoiceError("Die Quelle enthaelt keine abrechenbaren Positionen.");
+    throw new PartialInvoiceError("Die Quelle enthält keine abrechenbaren Positionen.");
   }
   return totals;
 }
@@ -458,7 +458,7 @@ function assertAllLinesPriced(source: PartialSource): void {
   const unpriced = source.lines.find((l) => l.unitNetPriceCents == null || l.taxRate == null);
   if (unpriced) {
     throw new PartialInvoiceError(
-      `Position "${unpriced.description}" hat keinen Preis/Steuersatz — ein prozentualer/fester Anteil kann nur berechnet werden, wenn alle Positionen der Quelle einen Preis tragen. Nutze POSITIONS/QUANTITIES fuer preislose Quellen.`,
+      `Position "${unpriced.description}" hat keinen Preis/Steuersatz — ein prozentualer/fester Anteil kann nur berechnet werden, wenn alle Positionen der Quelle einen Preis tragen. Nutze POSITIONS/QUANTITIES für preislose Quellen.`,
     );
   }
 }
@@ -605,7 +605,7 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
       assertLinePriced(src);
       const billedMilli = billed.get(lineId) ?? 0;
       if (billedMilli > 0) {
-        throw new PartialInvoiceError(`Position "${src.description}" wurde bereits (teilweise) abgerechnet und kann nicht erneut als volle Position gewaehlt werden.`);
+        throw new PartialInvoiceError(`Position "${src.description}" wurde bereits (teilweise) abgerechnet und kann nicht erneut als volle Position gewählt werden.`);
       }
       lines.push({
         description: src.description,
@@ -634,7 +634,7 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
       const remainingMilli = src.quantityMilli - billedMilli;
       if (q.quantityMilli > remainingMilli) {
         throw new PartialInvoiceError(
-          `Menge ${q.quantityMilli} ueberschreitet die Restmenge ${remainingMilli} fuer Position "${src.description}".`,
+          `Menge ${q.quantityMilli} überschreitet die Restmenge ${remainingMilli} für Position "${src.description}".`,
         );
       }
       lines.push({
@@ -799,12 +799,12 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
     const added = JSON.parse(invoice.taxBreakdownJson) as TaxBreakdownEntry[];
     const exceeded = exceededBucket(buckets, added.map((e) => ({ key: `${e.taxCategory}:${e.taxRate}`, netCents: e.netCents })), earlier.billed);
     if (sumGrossCents > sourceGrossCents + (earlier.billed.count + 1) * buckets.length) {
-      throw new PartialInvoiceError(`Die Summe der Teilrechnungen (${sumGrossCents} Cent) wuerde die Gesamtleistung (${sourceGrossCents} Cent) uebersteigen.`);
+      throw new PartialInvoiceError(`Die Summe der Teilrechnungen (${sumGrossCents} Cent) würde die Gesamtleistung (${sourceGrossCents} Cent) übersteigen.`);
     }
     if (exceeded) {
       const rate = formatTaxPercent(Number(exceeded.key.split(":")[1]));
       throw new PartialInvoiceError(
-        `Die Summe der Teilrechnungen (${exceeded.billedNetCents} Cent netto zu ${rate}${earlier.viaNotes > 0 ? ", auch ueber Lieferscheine" : ""}) wuerde die Gesamtleistung zu diesem Steuersatz (${exceeded.sourceNetCents} Cent netto) uebersteigen.`,
+        `Die Summe der Teilrechnungen (${exceeded.billedNetCents} Cent netto zu ${rate}${earlier.viaNotes > 0 ? ", auch über Lieferscheine" : ""}) würde die Gesamtleistung zu diesem Steuersatz (${exceeded.sourceNetCents} Cent netto) übersteigen.`,
       );
     }
 

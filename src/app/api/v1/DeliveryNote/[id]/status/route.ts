@@ -30,7 +30,7 @@ export const POST = withApi<{ id: string }>(async (_req, ctx) => {
   if (input.action === "ARCHIVE" || input.action === "UNARCHIVE") {
     await setArchived(ctx.orgId, "DELIVERY_NOTE", existing.id, input.action === "ARCHIVE", ctx.actor);
   } else if (input.action === "MARK_ACCEPTED" || input.action === "MARK_REJECTED") {
-    throw new InvalidOperationError(`${input.action} ist fuer DeliveryNote nicht gueltig.`);
+    throw new InvalidOperationError(`${input.action} ist für DeliveryNote nicht gültig.`);
   } else {
     const target = ACTION_TARGET[input.action];
     await setDeliveryNoteStatus(ctx.orgId, existing.id, target, { actor: ctx.actor, note: input.note });

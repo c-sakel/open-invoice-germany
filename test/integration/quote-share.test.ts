@@ -100,7 +100,7 @@ describe("DocumentSettings", () => {
 });
 
 describe("createShareLink", () => {
-  it("nur fuer Angebote (kind=ANGEBOT); AB lehnt ab", async () => {
+  it("nur für Angebote (kind=ANGEBOT); AB lehnt ab", async () => {
     const ab = await createBusinessDocument(orgId, { kind: "AUFTRAGSBESTAETIGUNG", customerId, taxScheme: "REGULAR", currency: "EUR", lines: [line] }, { now: FIX_DATE });
     await expect(createShareLink(orgId, ab.id, {}, { now: FIX_DATE })).rejects.toBeInstanceOf(ShareLinkError);
   });

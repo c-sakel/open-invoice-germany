@@ -32,7 +32,7 @@ export function correctionFxOverride(
   try {
     assertSupportedRate(overrideMicros);
   } catch (e) {
-    throw toError(e instanceof Error ? e.message : "Kurs ungueltig.");
+    throw toError(e instanceof Error ? e.message : "Kurs ungültig.");
   }
   return original.fxRateMicros === null ? overrideMicros : null;
 }

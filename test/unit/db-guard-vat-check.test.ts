@@ -27,10 +27,10 @@ describe("VatIdCheck-Guard (Phase 17a)", () => {
       data: { orgId, customerId, vatId: "ATU12345678", status: "VALID", trigger: "MANUAL" },
       select: { id: true },
     });
-    await expect(prisma.vatIdCheck.update({ where: { id: row.id }, data: { status: "INVALID" } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.vatIdCheck.updateMany({ where: { id: row.id }, data: { status: "INVALID" } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.vatIdCheck.delete({ where: { id: row.id } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.vatIdCheck.deleteMany({ where: { orgId } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.vatIdCheck.update({ where: { id: row.id }, data: { status: "INVALID" } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.vatIdCheck.updateMany({ where: { id: row.id }, data: { status: "INVALID" } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.vatIdCheck.delete({ where: { id: row.id } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.vatIdCheck.deleteMany({ where: { orgId } })).rejects.toThrow(/unveränderlich/);
     const still = await dbInternal.vatIdCheck.findUniqueOrThrow({ where: { id: row.id }, select: { status: true } });
     expect(still.status).toBe("VALID");
   });

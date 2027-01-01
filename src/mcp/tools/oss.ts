@@ -15,7 +15,7 @@ export function registerOssTools(server: McpServer, ctx: McpToolsContext): void 
     {
       title: "OSS-Schwelle auswerten",
       description:
-        "Liefert den EU-B2C-Netto-Umsatz (Kaeufer in EU-Land ausser DE ohne USt-IdNr., in EUR) des Jahres und des Vorjahres gegen die Schwelle von 10.000 EUR (§ 3c Abs. 4 UStG): level OK | WARN | EXCEEDED, Summen je Land, Zaehlmodus (ALL_EU_B2C | BY_PRODUCT) und skippedWithoutEur (Altbelege ohne EUR-Betrag). year optional (Standard: aktuelles Jahr). Hinweis zur Orientierung, keine steuerliche Beratung.",
+        "Liefert den EU-B2C-Netto-Umsatz (Käufer in EU-Land außer DE ohne USt-IdNr., in EUR) des Jahres und des Vorjahres gegen die Schwelle von 10.000 EUR (§ 3c Abs. 4 UStG): level OK | WARN | EXCEEDED, Summen je Land, Zählmodus (ALL_EU_B2C | BY_PRODUCT) und skippedWithoutEur (Altbelege ohne EUR-Betrag). year optional (Standard: aktuelles Jahr). Hinweis zur Orientierung, keine steuerliche Beratung.",
       inputSchema: ossQuerySchema.shape,
     },
     async (args): Promise<Result> => {
@@ -36,7 +36,7 @@ export function registerOssTools(server: McpServer, ctx: McpToolsContext): void 
     {
       title: "OSS-Meldung eines Quartals",
       description:
-        "Liefert die OSS-Meldung (EU-Regelung, § 18j UStG) eines Quartals aus den Rechnungen: rows je Land, Art (SERVICE | GOODS) und Steuersatz (Basispunkte, 2550 = 25,5 %) mit Netto und Steuer in Cent, corrections (Berichtigungen frueherer Quartale je Zeitraum und Land), payableCents, Frist dueOn, undecided (Rechnungen mit 19 % oder 7 %, zu denen noch eine Antwort fehlt) und notices. Sendet nichts an das BZSt. Nur mit eingestelltem One-Stop-Shop. Hinweis zur Orientierung, keine steuerliche Beratung.",
+        "Liefert die OSS-Meldung (EU-Regelung, § 18j UStG) eines Quartals aus den Rechnungen: rows je Land, Art (SERVICE | GOODS) und Steuersatz (Basispunkte, 2550 = 25,5 %) mit Netto und Steuer in Cent, corrections (Berichtigungen früherer Quartale je Zeitraum und Land), payableCents, Frist dueOn, undecided (Rechnungen mit 19 % oder 7 %, zu denen noch eine Antwort fehlt) und notices. Sendet nichts an das BZSt. Nur mit eingestelltem One-Stop-Shop. Hinweis zur Orientierung, keine steuerliche Beratung.",
       inputSchema: ossReturnQuerySchema.shape,
     },
     async (args): Promise<Result> => {

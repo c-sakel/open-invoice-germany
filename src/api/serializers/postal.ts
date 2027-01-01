@@ -158,7 +158,7 @@ export const postalSendResultSchema = z.object({
   docType: z.enum(["INVOICE", "DUNNING"]),
   docId: z.string(),
   jobId: z.string().nullable(),
-  status: z.string().describe("Auftragsstatus oder REJECTED (nichts angelegt, nichts uebertragen)."),
+  status: z.string().describe("Auftragsstatus oder REJECTED (nichts angelegt, nichts übertragen)."),
   error: z.string().optional(),
   code: z.string().optional(),
 });

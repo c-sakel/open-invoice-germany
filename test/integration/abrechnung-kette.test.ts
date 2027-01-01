@@ -194,11 +194,11 @@ describe("Grenzen beim Festschreiben eines von Hand geaenderten Entwurfs", () =>
   it("Abschlagsentwuerfe zusammen ueber 100 %: beim Anlegen und beim Festschreiben abgelehnt", async () => {
     const q = await makeQuote();
     const a = await downpayment(q.id, 600);
-    await expect(downpayment(q.id, 600)).rejects.toThrow(/uebersteigen/);
+    await expect(downpayment(q.id, 600)).rejects.toThrow(/übersteigen/);
     const b = await downpayment(q.id, 400);
     await updateDraftInvoice(orgId, b.id, { lines: [lineInput(b.lines[0], { unitNetPriceCents: 50_000 })] }, "test");
     await finalize(a.id);
-    await expect(finalize(b.id)).rejects.toThrow(/uebersteigen/);
+    await expect(finalize(b.id)).rejects.toThrow(/übersteigen/);
     await updateDraftInvoice(orgId, b.id, { lines: [lineInput(b.lines[0])] }, "test");
     await finalize(b.id);
   });
@@ -217,7 +217,7 @@ describe("Grenzen beim Festschreiben eines von Hand geaenderten Entwurfs", () =>
     const q2 = await makeQuote();
     const p = await partial(q2.id, { mode: "PERCENT", permille: 1000 });
     await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0], { quantityMilli: 2000 })] }, "test");
-    await expect(finalize(p.id)).rejects.toThrow(/uebersteigen/);
+    await expect(finalize(p.id)).rejects.toThrow(/übersteigen/);
     await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0]), lineInput(p.lines[0], { description: "Versand", unitNetPriceCents: 900 })] }, "test");
     await finalize(p.id);
   });
@@ -235,7 +235,7 @@ describe("Entwurf nach dem Lieferschein bearbeitet", () => {
     expect(saved.map((l) => l.id).slice(0, 2)).toEqual([b.id, a.id]);
     expect((await remainingQuantities(orgId, "INVOICE", inv.id)).map((r) => r.remainingMilli)).toEqual([0, 0, 1000]);
     await finalize((await partial(dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE")).id);
-    await expect(finalize(inv.id)).rejects.toThrow(/ueber den Lieferschein/);
+    await expect(finalize(inv.id)).rejects.toThrow(/über den Lieferschein/);
   });
 
   it("Angebotsentwurf: die gelieferte Menge bleibt am Angebot", async () => {

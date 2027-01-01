@@ -20,10 +20,10 @@ export const spec = {
   test: {
     path: "/api/v1/Settings/onlinePayment/{provider}/test",
     method: "POST",
-    summary: "Verbindung zum Zahlungsanbieter pruefen (echte Verbindung, speichert das Ergebnis)",
+    summary: "Verbindung zum Zahlungsanbieter prüfen (echte Verbindung, speichert das Ergebnis)",
     scope: "admin",
     response: apiDataResponseSchema(onlinePaymentTestResultSchema),
     errors: [400, 401, 403, 422, 429],
-    errorNotes: { 422: "reason NO_KEY (kein Schluessel hinterlegt) oder KEY_UNREADABLE.", 429: "Mindestabstand 10 Sekunden je Anbieter." },
+    errorNotes: { 422: "reason NO_KEY (kein Schlüssel hinterlegt) oder KEY_UNREADABLE.", 429: "Mindestabstand 10 Sekunden je Anbieter." },
   },
 } satisfies Record<string, RouteSpec>;

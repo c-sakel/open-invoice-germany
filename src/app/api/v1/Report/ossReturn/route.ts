@@ -24,7 +24,7 @@ export const spec = {
   get: {
     path: "/api/v1/Report/ossReturn",
     method: "GET",
-    summary: "OSS-Meldung eines Quartals (Umsaetze je Land und Steuersatz, Berichtigungen, Frist); 404 ohne eingestellten One-Stop-Shop",
+    summary: "OSS-Meldung eines Quartals (Umsätze je Land und Steuersatz, Berichtigungen, Frist); 404 ohne eingestellten One-Stop-Shop",
     scope: "read",
     request: { query: ossReturnQuerySchema },
     response: apiDataResponseSchema(ossReturnSchema),

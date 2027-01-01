@@ -251,7 +251,7 @@ describe("Webhook: Buchung", () => {
     await hook(s, a.objectId, fake);
     const pays = await paymentsOf(s.invoiceId);
     expect(pays).toHaveLength(3);
-    expect(pays[2]).toMatchObject({ amountCents: -6900, reason: "Rueckbuchung beim Zahlungsanbieter (Chargeback)" });
+    expect(pays[2]).toMatchObject({ amountCents: -6900, reason: "Rückbuchung beim Zahlungsanbieter (Chargeback)" });
     expect((await invoiceOf(s.invoiceId)).paidAmountCents).toBe(0);
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyCodes, dialogEnded, sanitizeCodes } from "@/lib/fints/codes";
 
-describe("Rueckmeldecodes", () => {
+describe("Rückmeldecodes", () => {
   it.each([
     [["0010", "0020"], "ORDER", "OK"],
     [["0100"], "ORDER", "OK"],

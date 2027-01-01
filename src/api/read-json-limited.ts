@@ -9,7 +9,7 @@ import { PayloadTooLargeError, UnsupportedMediaTypeError } from "./errors";
 export async function readJsonLimited(req: Request, maxBytes: number): Promise<unknown> {
   const contentType = req.headers.get("content-type") ?? "";
   if (!/^application\/json\s*(;|$)/i.test(contentType.trim())) throw new UnsupportedMediaTypeError();
-  const tooLarge = () => new PayloadTooLargeError(`Request-Body ueberschreitet das Limit von ${maxBytes} Bytes.`);
+  const tooLarge = () => new PayloadTooLargeError(`Request-Body überschreitet das Limit von ${maxBytes} Bytes.`);
   const declared = req.headers.get("content-length");
   if (declared && Number(declared) > maxBytes) throw tooLarge();
   let raw = "";
@@ -33,6 +33,6 @@ export async function readJsonLimited(req: Request, maxBytes: number): Promise<u
   try {
     return JSON.parse(raw);
   } catch {
-    throw new z.ZodError([{ code: "custom", path: [], message: "Ungueltiges JSON im Request-Body." }]);
+    throw new z.ZodError([{ code: "custom", path: [], message: "Ungültiges JSON im Request-Body." }]);
   }
 }

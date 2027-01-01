@@ -58,7 +58,7 @@ async function makeAbo(extra: Record<string, unknown> = {}) {
 
 async function emitted(recurringId: string, now = RUN) {
   const out = await emitRecurringNow(recurringId, { now });
-  if (isSkipped(out)) throw new Error("uebersprungen");
+  if (isSkipped(out)) throw new Error("übersprungen");
   return out;
 }
 

@@ -81,7 +81,7 @@ describe("Laufliste", () => {
   });
 
   it("kennzeichnet den Retry eines Mail-Schritts als Folgeversand", () => {
-    const steps = [{ type: "SEND_PAYMENT_CONFIRMATION", status: "FAILED", error: "Versand unklar – E-Mail-Protokoll pruefen" }];
+    const steps = [{ type: "SEND_PAYMENT_CONFIRMATION", status: "FAILED", error: "Versand unklar – E-Mail-Protokoll prüfen" }];
     expect(isMailFollowUp(steps)).toBe(true);
     expect(isMailFollowUp([{ type: "NOTIFY", status: "FAILED" }])).toBe(false);
     expect(isMailFollowUp([{ type: "SEND_PAYMENT_CONFIRMATION", status: "FAILED", error: "Aktion fehlgeschlagen" }])).toBe(false);
@@ -99,12 +99,12 @@ describe("Belegansicht und Trockenlauf", () => {
   });
 
   it("Trockenlauf-Hinweise sind sichtbar hervorgehoben", () => {
-    expect(isPreviewWarning("wuerde fehlschlagen: keine Mail-Einstellungen hinterlegt")).toBe(true);
-    expect(isPreviewWarning("wuerde verschoben: Versandgrenze je Kunde erreicht")).toBe(true);
-    expect(isPreviewWarning("wuerde nicht erneut senden: Bestaetigung bereits versendet")).toBe(true);
+    expect(isPreviewWarning("würde fehlschlagen: keine Mail-Einstellungen hinterlegt")).toBe(true);
+    expect(isPreviewWarning("würde verschoben: Versandgrenze je Kunde erreicht")).toBe(true);
+    expect(isPreviewWarning("würde nicht erneut senden: Bestätigung bereits versendet")).toBe(true);
     expect(isPreviewWarning("Mail an a@b.example")).toBe(false);
     const html = renderToStaticMarkup(
-      <PreviewResult result={{ matches: true, reasons: [], trigger: "PAID_FULL", source: "MANUAL", steps: [{ type: "SEND_PAYMENT_CONFIRMATION", outcome: "wuerde fehlschlagen: keine Mail-Einstellungen hinterlegt", mail: { to: "a@b.example", subject: "Danke", body: "Text" } }] }} />,
+      <PreviewResult result={{ matches: true, reasons: [], trigger: "PAID_FULL", source: "MANUAL", steps: [{ type: "SEND_PAYMENT_CONFIRMATION", outcome: "würde fehlschlagen: keine Mail-Einstellungen hinterlegt", mail: { to: "a@b.example", subject: "Danke", body: "Text" } }] }} />,
     );
     expect(html).toContain("text-stamp");
     expect(html).toContain("keine Mail-Einstellungen");

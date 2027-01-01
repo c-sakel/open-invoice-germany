@@ -31,19 +31,19 @@ const INVOICE_SELECT = {
 
 /** Grund, warum die Bestaetigungsmail jetzt nicht (sofort) versendet wuerde; null = wuerde senden. Rein lesend. */
 async function mailBlocker(orgId: string, customerId: string, paymentId: string | null): Promise<string | null> {
-  if (!(await loadMailSettings(orgId))) return "wuerde fehlschlagen: keine Mail-Einstellungen hinterlegt";
+  if (!(await loadMailSettings(orgId))) return "würde fehlschlagen: keine Mail-Einstellungen hinterlegt";
   if (paymentId !== null) {
     const logs = await dbInternal.emailLog.findMany({
       where: { orgId, docType: PAYMENT_CONFIRMATION_DOC_TYPE, docId: paymentId }, select: { status: true },
     });
-    if (logs.some((l) => l.status !== "FAILED" && l.status !== "QUEUED")) return "wuerde nicht erneut senden: Bestaetigung bereits versendet";
-    if (logs.some((l) => l.status === "QUEUED")) return "wuerde uebersprungen: Versandergebnis unbekannt, E-Mail-Protokoll pruefen";
+    if (logs.some((l) => l.status !== "FAILED" && l.status !== "QUEUED")) return "würde nicht erneut senden: Bestätigung bereits versendet";
+    if (logs.some((l) => l.status === "QUEUED")) return "würde übersprungen: Versandergebnis unbekannt, E-Mail-Protokoll prüfen";
   }
   const since = new Date(Date.now() - 60 * 60_000);
   const perCustomer = await dbInternal.paymentRuleRun.count({ where: { orgId, customerId, mailSentAt: { gt: since } } });
-  if (perCustomer >= CONFIRMATION_MAX_PER_CUSTOMER_HOUR) return "wuerde verschoben: Versandgrenze je Kunde erreicht";
+  if (perCustomer >= CONFIRMATION_MAX_PER_CUSTOMER_HOUR) return "würde verschoben: Versandgrenze je Kunde erreicht";
   const perOrg = await dbInternal.paymentRuleRun.count({ where: { orgId, mailSentAt: { gt: since } } });
-  if (perOrg >= CONFIRMATION_MAX_PER_ORG_HOUR) return "wuerde verschoben: Versandgrenze je Firma erreicht";
+  if (perOrg >= CONFIRMATION_MAX_PER_ORG_HOUR) return "würde verschoben: Versandgrenze je Firma erreicht";
   return null;
 }
 
@@ -98,11 +98,11 @@ export async function previewPaymentRule(orgId: string, ruleIdOrInput: string | 
       );
   let matches = matched.length === 1;
   if (trigger === null) {
-    reasons.push("Die Rechnung ist weder vollstaendig noch teilweise bezahlt.");
+    reasons.push("Die Rechnung ist weder vollständig noch teilweise bezahlt.");
   } else if (!matches) {
-    if (rule.trigger !== trigger) reasons.push(`Ausloeser passt nicht: Regel ${rule.trigger}, Rechnung ${trigger}.`);
+    if (rule.trigger !== trigger) reasons.push(`Auslöser passt nicht: Regel ${rule.trigger}, Rechnung ${trigger}.`);
     if (rule.sources !== null && !rule.sources.includes(source)) reasons.push(`Quelle ${source} ist nicht zugelassen.`);
-    if (rule.invoiceTagId !== null && !tagRows.some((t) => t.tagId === rule.invoiceTagId)) reasons.push("Die Rechnung traegt den geforderten Tag nicht.");
+    if (rule.invoiceTagId !== null && !tagRows.some((t) => t.tagId === rule.invoiceTagId)) reasons.push("Die Rechnung trägt den geforderten Tag nicht.");
   }
   if (matches && !rule.active) {
     matches = false;
@@ -121,7 +121,7 @@ export async function previewPaymentRule(orgId: string, ruleIdOrInput: string | 
           latest?.method ?? null, action.templateId,
         );
         if (!res.ok) {
-          steps.push({ type: action.type, outcome: `wuerde uebersprungen: ${res.note}`, mail: { to: null, subject: "", body: "" } });
+          steps.push({ type: action.type, outcome: `würde übersprungen: ${res.note}`, mail: { to: null, subject: "", body: "" } });
           break;
         }
         const mail = { to: res.built.to, subject: res.built.subject, body: res.built.text };
@@ -132,29 +132,29 @@ export async function previewPaymentRule(orgId: string, ruleIdOrInput: string | 
       case "ADD_TAG": {
         const tag = await dbInternal.tag.findFirst({ where: { id: action.tagId, orgId }, select: { name: true } });
         const set = tagRows.some((t) => t.tagId === action.tagId);
-        steps.push({ type: action.type, outcome: !tag ? "wuerde uebersprungen: Tag geloescht" : set ? `Tag ${tag.name} bereits gesetzt` : `Tag ${tag.name} wuerde gesetzt` });
+        steps.push({ type: action.type, outcome: !tag ? "würde übersprungen: Tag gelöscht" : set ? `Tag ${tag.name} bereits gesetzt` : `Tag ${tag.name} würde gesetzt` });
         break;
       }
       case "NOTIFY": {
         const enabled = (await loadNotificationSettings(orgId)).enabledTypes.includes("PAYMENT_RULE");
-        steps.push({ type: action.type, outcome: enabled ? "Benachrichtigung wuerde angelegt" : "wuerde uebersprungen: Benachrichtigungstyp abgeschaltet" });
+        steps.push({ type: action.type, outcome: enabled ? "Benachrichtigung würde angelegt" : "würde übersprungen: Benachrichtigungstyp abgeschaltet" });
         break;
       }
       case "EMIT_WEBHOOK":
-        steps.push({ type: action.type, outcome: "Webhook payment_rule.triggered wuerde eingereiht" });
+        steps.push({ type: action.type, outcome: "Webhook payment_rule.triggered würde eingereiht" });
         break;
       case "RESUME_RECURRING": {
         const candidates = await recurringCandidates(dbInternal, orgId, invoiceId);
         if (candidates.length === 0) {
-          steps.push({ type: action.type, outcome: "wuerde uebersprungen: Die Rechnung gehoert zu keinem Abo" });
+          steps.push({ type: action.type, outcome: "würde übersprungen: Die Rechnung gehört zu keinem Abo" });
           break;
         }
         const paused = candidates.filter((c) => c.status === "PAUSED");
         const resumable = paused.filter((c) => !c.otherOpenInvoice);
-        const mode = action.missedPeriods === "BILL" ? "verpasste Perioden nachberechnet" : "verpasste Perioden uebersprungen";
-        if (resumable.length > 0) steps.push({ type: action.type, outcome: `${resumable.length} pausierte(s) Abo(s) wuerden fortgesetzt (${mode})` });
-        else if (paused.length > 0) steps.push({ type: action.type, outcome: `wuerde uebersprungen: ${OTHER_OPEN_INVOICE_NOTE}` });
-        else steps.push({ type: action.type, outcome: "wuerde uebersprungen: kein pausiertes Abo (alle laufen oder sind beendet)" });
+        const mode = action.missedPeriods === "BILL" ? "verpasste Perioden nachberechnet" : "verpasste Perioden übersprungen";
+        if (resumable.length > 0) steps.push({ type: action.type, outcome: `${resumable.length} pausierte(s) Abo(s) würden fortgesetzt (${mode})` });
+        else if (paused.length > 0) steps.push({ type: action.type, outcome: `würde übersprungen: ${OTHER_OPEN_INVOICE_NOTE}` });
+        else steps.push({ type: action.type, outcome: "würde übersprungen: kein pausiertes Abo (alle laufen oder sind beendet)" });
         break;
       }
     }

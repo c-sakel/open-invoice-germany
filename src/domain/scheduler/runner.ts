@@ -98,7 +98,7 @@ async function alertOnRepeatedFailure(job: SchedulerJob, runId: string, now: Dat
     });
     if (last.length === 2 && last.every((r) => r.status === "FAILED")) await onSchedulerFailed(job, runId, now);
   } catch (e) {
-    console.error("scheduler: Alarmpruefung fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
+    console.error("scheduler: Alarmprüfung fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
   }
 }
 
@@ -119,7 +119,7 @@ export async function runScheduledJobs(opts: RunScheduledJobsOptions): Promise<J
     // Der Job laeuft in diesem Prozess noch (z. B. nach Zeitueberschreitung): weder neu starten noch Sperre abraeumen.
     if (inflight.has(job)) {
       // Je Tick eine Logzeile (Dauer-Haenger); der Waechter meldet stehende Aufgaben zusaetzlich als Alarm.
-      console.error("scheduler: Aufgabe laeuft weiter und wird nicht neu gestartet:", job);
+      console.error("scheduler: Aufgabe läuft weiter und wird nicht neu gestartet:", job);
       results.push({ job, ok: true, summary: { skipped: "still-running" } });
       continue;
     }

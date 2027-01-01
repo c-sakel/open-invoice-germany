@@ -160,7 +160,7 @@ describe("Bankabgleich: Ruecklastschrift", () => {
 
   it("Rueckgabe mit Gebuehr (Umsatz > Zahlung): Gegenbuchung nur bis Zahlbetrag; Nummer im Text liefert Vorschlag NUMBER", async () => {
     const p = await paid();
-    const retTx = await mkBankTx(org, { amountCents: GROSS + 600, bookingDate: BOOK, direction: "DBIT", status: "RETURN", returnReason: "MS03", remittance: `Rueckgabe ${p.inv.number}` });
+    const retTx = await mkBankTx(org, { amountCents: GROSS + 600, bookingDate: BOOK, direction: "DBIT", status: "RETURN", returnReason: "MS03", remittance: `Rückgabe ${p.inv.number}` });
     const sug = await returnSuggestions(org.orgId, retTx);
     expect(sug.map((s) => [s.paymentId, s.reason])).toEqual([[p.paymentId, "NUMBER"]]);
     const res = await confirmBankReturn(org.orgId, retTx, { paymentId: p.paymentId, reason: "Konto aufgeloest" }, opts);

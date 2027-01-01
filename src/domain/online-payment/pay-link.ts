@@ -184,7 +184,7 @@ export async function ensurePayLink(orgId: string, invoiceId: string, actor: str
     }
     if (invoice.status === "CANCELLED") throw new OnlinePaymentError("Stornierte Rechnungen erhalten keinen Bezahllink.", "INVOICE_STATE");
     if (invoice.type === "CREDIT_NOTE" || !PAYABLE_STATES.has(invoice.status)) {
-      throw new OnlinePaymentError("Fuer diese Rechnung ist kein Bezahllink moeglich.", "INVOICE_STATE");
+      throw new OnlinePaymentError("Für diese Rechnung ist kein Bezahllink möglich.", "INVOICE_STATE");
     }
     if (existing?.status === "ACTIVE") return toView(existing);
 
@@ -199,7 +199,7 @@ export async function ensurePayLink(orgId: string, invoiceId: string, actor: str
       ...(existing ? { forceProvider: asProvider(existing.provider) } : {}),
     });
     if (res.provider === null) {
-      throw new OnlinePaymentError("Fuer diese Rechnung ist kein Online-Zahlungsanbieter verfuegbar.", reasonCode(res.reason));
+      throw new OnlinePaymentError("Für diese Rechnung ist kein Online-Zahlungsanbieter verfügbar.", reasonCode(res.reason));
     }
     const now = new Date();
     if (existing) {

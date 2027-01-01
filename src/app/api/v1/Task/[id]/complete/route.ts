@@ -17,7 +17,7 @@ export const spec = {
   complete: {
     path: "/api/v1/Task/{id}/complete",
     method: "POST",
-    summary: "Eigene Aufgabe erledigen (bei Wiederholung entsteht die naechste)",
+    summary: "Eigene Aufgabe erledigen (bei Wiederholung entsteht die nächste)",
     scope: "write",
     response: apiDataResponseSchema(taskSchema),
     errors: [401, 403, 404, 429],

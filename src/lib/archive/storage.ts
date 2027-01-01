@@ -22,10 +22,10 @@ export function archiveRoot(): string {
 /** Loest einen relativen Archivpfad auf; wirft, wenn er ausserhalb von `archiveRoot()` landet. */
 function resolveInsideRoot(relPath: string): string {
   const root = archiveRoot();
-  if (relPath.length === 0 || path.isAbsolute(relPath)) throw new Error(`Ungueltiger Archivpfad: ${relPath}`);
+  if (relPath.length === 0 || path.isAbsolute(relPath)) throw new Error(`Ungültiger Archivpfad: ${relPath}`);
   const abs = path.resolve(root, ...relPath.split("/"));
   const rel = path.relative(root, abs);
-  if (rel === "" || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) throw new Error(`Archivpfad ausserhalb des Archivs: ${relPath}`);
+  if (rel === "" || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) throw new Error(`Archivpfad außerhalb des Archivs: ${relPath}`);
   return abs;
 }
 

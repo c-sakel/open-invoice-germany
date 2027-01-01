@@ -59,7 +59,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
     const effectiveCollective = input.collectiveBilling !== undefined ? input.collectiveBilling : existing.collectiveBilling;
     const effectiveHeading = input.invoiceHeading !== undefined ? input.invoiceHeading : existing.invoiceHeading;
     if (effectiveCollective && (effectiveHeading === null || effectiveHeading.trim() === "")) {
-      throw new RecurringError("Blockueberschrift ist fuer Sammelrechnungen Pflicht.");
+      throw new RecurringError("Blocküberschrift ist für Sammelrechnungen Pflicht.");
     }
 
     // Fix-Welle (Nit): ein aus ENDED reaktiviertes Abo (status -> ACTIVE) behaelt sein
@@ -71,7 +71,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
     const effectiveMaxRuns = input.maxRuns !== undefined ? input.maxRuns : existing.maxRuns;
     if (input.status === "ACTIVE" && existing.status === "ENDED" && effectiveMaxRuns != null && existing.issuedCount >= effectiveMaxRuns) {
       throw new InvalidOperationError(
-        `Abo kann nicht reaktiviert werden: issuedCount (${existing.issuedCount}) hat maxRuns (${effectiveMaxRuns}) bereits erreicht. Zuerst maxRuns erhoehen oder entfernen.`,
+        `Abo kann nicht reaktiviert werden: issuedCount (${existing.issuedCount}) hat maxRuns (${effectiveMaxRuns}) bereits erreicht. Zuerst maxRuns erhöhen oder entfernen.`,
       );
     }
 

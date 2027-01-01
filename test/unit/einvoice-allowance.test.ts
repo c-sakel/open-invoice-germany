@@ -223,7 +223,7 @@ describe("EN-16931-Rechenregeln (BR-CO-10/11/12/13) — unabhängig vom Schematr
     const data = build({
       lines: [{ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: 10000, taxRate: 19, taxCategory: "S" }],
       paymentMethodSnapshotJson: JSON.stringify({
-        code: "TRANSFER", name: "Ueberweisung", invoiceText: null, untdidCode: "58",
+        code: "TRANSFER", name: "Überweisung", invoiceText: null, untdidCode: "58",
         bankIban: "DE44500105175407324931", bankBic: "INGDDEFFXXX", bankName: "ING",
       }),
     });
@@ -308,7 +308,7 @@ describe("Fix-Runde 1", () => {
       org: ORG_NO_IBAN,
       lines: [{ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: 10000, taxRate: 19, taxCategory: "S" }],
       paymentMethodSnapshotJson: JSON.stringify({
-        code: "TRANSFER", name: "Ueberweisung", invoiceText: null, untdidCode: "58",
+        code: "TRANSFER", name: "Überweisung", invoiceText: null, untdidCode: "58",
         bankIban: null, bankBic: null, bankName: null,
       }),
     });

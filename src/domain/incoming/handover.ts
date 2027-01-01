@@ -100,15 +100,15 @@ const COLUMNS: readonly CsvColumn<CsvItem>[] = [
 ];
 
 const README = [
-  "Uebergabe von Eingangsrechnungen",
+  "Übergabe von Eingangsrechnungen",
   "",
-  "Die Originaldateien liegen unveraendert im Ordner belege/. Massgeblich ist die Originaldatei;",
+  "Die Originaldateien liegen unverändert im Ordner belege/. Massgeblich ist die Originaldatei;",
   "die Tabelle eingangsrechnungen.csv nennt Eingangsdatum, Lieferant und die gelesenen Kopfdaten.",
-  "Sie enthaelt keine Buchungsdaten. Bei Hybrid-Rechnungen liegt die ausgelesene XML daneben",
+  "Sie enthält keine Buchungsdaten. Bei Hybrid-Rechnungen liegt die ausgelesene XML daneben",
   "(gleicher Name wie die Originaldatei, Endung .xml; heisst die Originaldatei selbst .xml, endet der",
   "Name der ausgelesenen XML auf .einvoice.xml).",
   "Die letzte Spalte belegtyp nennt den Belegtyp (INVOICE, RECEIPT, CREDIT_NOTE, OWN_RECEIPT, OTHER).",
-  "Die Tabelle nicht blind in einer Tabellenkalkulation mit Formelauswertung oeffnen.",
+  "Die Tabelle nicht blind in einer Tabellenkalkulation mit Formelauswertung öffnen.",
   "",
 ].join("\r\n");
 

@@ -20,7 +20,7 @@ export const customerAddressInputSchema = z.object({
   countryCode: z
     .string()
     .length(2)
-    .regex(/^[A-Z]{2}$/, "countryCode muss aus 2 Grossbuchstaben bestehen (ISO 3166-1 alpha-2).")
+    .regex(/^[A-Z]{2}$/, "countryCode muss aus 2 Großbuchstaben bestehen (ISO 3166-1 alpha-2).")
     .default("DE"),
   isDefault: z.boolean().default(false),
 });
@@ -58,10 +58,10 @@ export const customFieldDefinitionInputSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.type === "SELECT" && (!v.options || v.options.length === 0)) {
-      ctx.addIssue({ code: "custom", path: ["options"], message: "SELECT-Felder benoetigen mindestens eine Option." });
+      ctx.addIssue({ code: "custom", path: ["options"], message: "SELECT-Felder benötigen mindestens eine Option." });
     }
     if (v.type !== "SELECT" && v.options !== undefined) {
-      ctx.addIssue({ code: "custom", path: ["options"], message: "options sind nur bei type SELECT zulaessig." });
+      ctx.addIssue({ code: "custom", path: ["options"], message: "options sind nur bei type SELECT zulässig." });
     }
   });
 export type CustomFieldDefinitionInput = z.infer<typeof customFieldDefinitionInputSchema>;
@@ -114,7 +114,7 @@ export function customFieldValuesSchema(definitions: CustomFieldDefinitionLike[]
       case "SELECT": {
         const options = def.options ?? [];
         fieldSchema =
-          options.length > 0 ? z.enum(options as [string, ...string[]]) : z.never({ message: `Feld "${def.key}" hat keine gueltigen Optionen.` });
+          options.length > 0 ? z.enum(options as [string, ...string[]]) : z.never({ message: `Feld "${def.key}" hat keine gültigen Optionen.` });
         break;
       }
       default:
@@ -139,14 +139,14 @@ const emailListSchema = z
       if (parts.length > 5) return false;
       return parts.every((p) => z.email().safeParse(p).success);
     },
-    { message: "invoiceCc muss eine kommagetrennte Liste von maximal 5 gueltigen E-Mail-Adressen sein." },
+    { message: "invoiceCc muss eine kommagetrennte Liste von maximal 5 gültigen E-Mail-Adressen sein." },
   )
   .optional();
 
 export const customerDefaultsInputSchema = z.object({
   defaultCurrency: z
     .string()
-    .regex(/^[A-Z]{3}$/, "defaultCurrency muss aus 3 Grossbuchstaben bestehen (ISO 4217).")
+    .regex(/^[A-Z]{3}$/, "defaultCurrency muss aus 3 Großbuchstaben bestehen (ISO 4217).")
     .optional(),
   defaultDiscountPermille: z.number().int().min(0).max(1000).default(0),
   invoiceEmail: z.email().optional(),

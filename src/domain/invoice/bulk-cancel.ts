@@ -113,7 +113,7 @@ export async function cancelInvoicesBulk(orgId: string, raw: unknown, opts: Bulk
       });
     } catch (e) {
       // Das Protokoll ist Nebensache: die Stornos sind festgeschrieben, der Bericht muss ankommen.
-      console.error("[bulk-cancel] Aktivitaetsprotokoll fehlgeschlagen", e instanceof Error ? e.name : "unknown");
+      console.error("[bulk-cancel] Aktivitätsprotokoll fehlgeschlagen", e instanceof Error ? e.name : "unknown");
     }
     return { batchId, ok, failed };
   });

@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { apiSettingsInputSchema as S, apiRequestLogFilterSchema as F } from "@/schemas/api-log";
 
 describe("apiSettingsInputSchema", () => {
-  it("ist standardmaessig AUS (Datenminimierung)", () => {
+  it("ist standardmäßig AUS (Datenminimierung)", () => {
     expect(S.parse({})).toMatchObject({ logRequests: false, logBodies: false, retentionDays: 7, maxRows: 2000 });
   });
   it("Grenzen: retentionDays 1..90, maxRows 100..20000, ganzzahlig", () => {

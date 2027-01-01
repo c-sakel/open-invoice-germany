@@ -27,7 +27,7 @@ export const spec = {
   void: {
     path: "/api/v1/Recurring/{id}/usage/{usageId}",
     method: "DELETE",
-    summary: "Verbrauch stornieren (Pflichtgrund im Body; abgerechnete und bereits stornierte Saetze -> 422)",
+    summary: "Verbrauch stornieren (Pflichtgrund im Body; abgerechnete und bereits stornierte Sätze -> 422)",
     scope: "write",
     request: { body: voidUsageSchema },
     response: z.object({ data: usageSchema }),

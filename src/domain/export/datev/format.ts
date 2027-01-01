@@ -27,7 +27,7 @@ const MAX_CENTS = 999_999_999_999;
 export function amount(cents: number): string {
   if (!Number.isSafeInteger(cents)) throw new DatevFormatError("DATEV-Betrag muss eine ganze Zahl in Cent sein");
   if (cents <= 0) throw new DatevFormatError("DATEV-Betrag muss positiv sein (nicht 0,00)");
-  if (cents > MAX_CENTS) throw new DatevFormatError("DATEV-Betrag ueberschreitet 9999999999,99");
+  if (cents > MAX_CENTS) throw new DatevFormatError("DATEV-Betrag überschreitet 9999999999,99");
   const euro = Math.floor(cents / 100);
   const rest = cents % 100;
   return `${euro},${String(rest).padStart(2, "0")}`;
@@ -91,16 +91,16 @@ export type CellValue = string | number;
 
 function textCell(v: CellValue | undefined): string {
   const s = v === undefined ? "" : String(v);
-  if (/[\r\n]/.test(s)) throw new DatevFormatError("DATEV-Textzelle darf keine Zeilenumbrueche enthalten");
+  if (/[\r\n]/.test(s)) throw new DatevFormatError("DATEV-Textzelle darf keine Zeilenumbrüche enthalten");
   // Abschluss-Pruefung auf dem kodierten Wert: ein ungeschuetzter Formelstart ist ein Programmfehler.
-  if (FORMULA_START.test(toCp1252Text(s))) throw new DatevFormatError("DATEV-Textzelle beginnt mit einem ungeschuetzten Formelzeichen");
+  if (FORMULA_START.test(toCp1252Text(s))) throw new DatevFormatError("DATEV-Textzelle beginnt mit einem ungeschützten Formelzeichen");
   return `"${s.replace(/"/g, '""')}"`;
 }
 
 function numCell(v: CellValue | undefined): string {
   if (v === undefined) return "";
   const s = String(v);
-  if (/[;"\r\n]/.test(s)) throw new DatevFormatError("DATEV-Zahlzelle enthaelt unzulaessige Zeichen");
+  if (/[;"\r\n]/.test(s)) throw new DatevFormatError("DATEV-Zahlzelle enthält unzulässige Zeichen");
   return s;
 }
 
@@ -171,8 +171,8 @@ function intInRange(v: number, min: number, max: number, what: string): number {
 export function headerLine(h: DatevHeaderInput): string {
   const consultant = intInRange(h.consultantNumber, 1001, 9_999_999, "Beraternummer");
   const client = intInRange(h.clientNumber, 1, 99_999, "Mandantennummer");
-  const accountLength = intInRange(h.accountLength, 4, 8, "Sachkontenlaenge");
-  if (!/^([A-Z]{2}){0,2}$/.test(h.dictationCode ?? "")) throw new DatevFormatError("Diktatkuerzel muss aus 0 bis 2 Paaren Grossbuchstaben bestehen");
+  const accountLength = intInRange(h.accountLength, 4, 8, "Sachkontenlänge");
+  if (!/^([A-Z]{2}){0,2}$/.test(h.dictationCode ?? "")) throw new DatevFormatError("Diktatkürzel muss aus 0 bis 2 Paaren Großbuchstaben bestehen");
   const chart = h.chart === "SKR03" ? "03" : "04";
   const common = [
     '"EXTF"',

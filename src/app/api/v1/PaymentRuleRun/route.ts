@@ -20,7 +20,7 @@ export const spec = {
   list: {
     path: "/api/v1/PaymentRuleRun",
     method: "GET",
-    summary: "Laeufe der Regeln nach Zahlungseingang auflisten (neueste zuerst)",
+    summary: "Läufe der Regeln nach Zahlungseingang auflisten (neueste zuerst)",
     scope: "read",
     request: { query: paymentRuleRunListFilterSchema },
     response: apiListResponseSchema(paymentRuleRunSchema),

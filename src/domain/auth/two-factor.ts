@@ -59,7 +59,7 @@ function readSecret(enc: string): Buffer | null {
   try {
     return base32Decode(decryptSecret(enc, TOTP_SECRET_PURPOSE));
   } catch {
-    console.warn("two-factor: TOTP-Geheimnis nicht lesbar (AUTH_SECRET geaendert?)");
+    console.warn("two-factor: TOTP-Geheimnis nicht lesbar (AUTH_SECRET geändert?)");
     return null;
   }
 }

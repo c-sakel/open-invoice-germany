@@ -47,14 +47,14 @@ export const ACTIVITY_TYPES = {
   CREDIT_NOTE_CREATED: "Gutschrift erstellt",
   DUNNING_CREATED: "Mahnung erstellt",
   DUNNING_SENT: "Mahnung versendet",
-  DUNNING_STATE: "Mahnstatus geaendert",
-  COST_CENTER: "Kostenstelle geaendert",
+  DUNNING_STATE: "Mahnstatus geändert",
+  COST_CENTER: "Kostenstelle geändert",
   CONVERTED: "Umgewandelt",
   DUPLICATED: "Dupliziert",
-  TAKEN_OVER: "Als Vorlage uebernommen",
-  ATTACHMENT_ADDED: "Anhang hinzugefuegt",
+  TAKEN_OVER: "Als Vorlage übernommen",
+  ATTACHMENT_ADDED: "Anhang hinzugefügt",
   ATTACHMENT_REMOVED: "Anhang entfernt",
-  STATUS_CHANGED: "Status geaendert",
+  STATUS_CHANGED: "Status geändert",
   SHARE_LINK_CREATED: "Annahme-Link erstellt",
   QUOTE_ACCEPTED: "Angebot angenommen",
   QUOTE_REJECTED: "Angebot abgelehnt",
@@ -64,30 +64,30 @@ export const ACTIVITY_TYPES = {
   // (INVOICE|QUOTE|DELIVERY_NOTE), kein eigener entityType noetig.
   TAG_ADDED: "Tag gesetzt",
   TAG_REMOVED: "Tag entfernt",
-  TAG_DELETED: "Tag geloescht",
+  TAG_DELETED: "Tag gelöscht",
   TEMPLATE_SAVED: "Als Belegvorlage gespeichert",
   TEMPLATE_APPLIED: "Aus Belegvorlage erzeugt",
-  TEMPLATE_DELETED: "Vorlage geloescht",
+  TEMPLATE_DELETED: "Vorlage gelöscht",
   // Phase 14a, Task 8 (R12): Anmeldung haerten — src/domain/auth/login.ts.
   // PASSWORD_CHANGED wird erst in Task 9 (Passwort aendern) ausgeloest, der Typ wird
   // hier bereits mit den anderen beiden Anmelde-Ereignissen angelegt (Plan-Vorgabe).
   LOGIN_FAILED: "Anmeldung fehlgeschlagen",
   LOGIN_LOCKED: "Konto gesperrt",
-  PASSWORD_CHANGED: "Passwort geaendert",
+  PASSWORD_CHANGED: "Passwort geändert",
   // Phase 17d: Zwei-Faktor-Anmeldung und Passwort-Reset (entityType USER, src/domain/auth/*).
   TOTP_ENABLED: "Zwei-Faktor-Anmeldung eingerichtet",
   TOTP_DISABLED: "Zwei-Faktor-Anmeldung abgeschaltet",
   RECOVERY_CODES_RENEWED: "Wiederherstellungscodes erneuert",
   RECOVERY_CODE_USED: "Wiederherstellungscode verwendet",
   PASSWORD_RESET_REQUESTED: "Passwort-Reset angefordert",
-  PASSWORD_RESET: "Passwort zurueckgesetzt",
+  PASSWORD_RESET: "Passwort zurückgesetzt",
   // Phase 16b: manuell gepflegter Wechselkurs (src/domain/fx/store.ts#upsertManualRate), entityId = ExchangeRate.id.
   FX_RATE_SET: "Wechselkurs gesetzt",
   // Phase 16g: Layout-Designs (src/domain/layout-design/save.ts), entityId = LayoutDesign.id.
   LAYOUT_DESIGN_SAVED: "Layout-Design gespeichert",
   LAYOUT_DESIGN_ARCHIVED: "Layout-Design archiviert",
   // Phase 16d: Postversand-Einstellungen (src/domain/postal/settings.ts), entityType POSTAL, entityId = PostalSettings.id.
-  POSTAL_SETTINGS_CHANGED: "Postversand-Einstellungen geaendert",
+  POSTAL_SETTINGS_CHANGED: "Postversand-Einstellungen geändert",
   // Phase 16d: Versand per Post (src/domain/postal/send.ts, cancel.ts), entityType INVOICE, entityId = Rechnung.
   POSTAL_SENT: "Per Post versendet",
   POSTAL_DRY_RUN: "Postversand (Trockenlauf) protokolliert",
@@ -113,20 +113,20 @@ export const ACTIVITY_TYPES = {
   PORTAL_LINK_REVOKED: "Portal-Link widerrufen",
   PORTAL_LINK_MAILED: "Portal-Link per E-Mail versendet",
   // Kundenportal-Einstellungen (entityType PORTAL, entityId = Organisation).
-  PORTAL_SETTINGS_CHANGED: "Portal-Einstellungen geaendert",
+  PORTAL_SETTINGS_CHANGED: "Portal-Einstellungen geändert",
   // Bankabgleich (entityType BANK_IMPORT bzw. BANK_TRANSACTION).
   BANK_STATEMENT_IMPORTED: "Kontoauszug importiert",
   BANK_MATCH_CONFIRMED: "Bankumsatz zugeordnet",
   BANK_MATCH_UNDONE: "Zuordnung aufgehoben",
-  BANK_RETURN_BOOKED: "Ruecklastschrift gebucht",
+  BANK_RETURN_BOOKED: "Rücklastschrift gebucht",
   BANK_TRANSACTION_IGNORED: "Bankumsatz ignoriert",
-  BANK_TRANSACTION_REOPENED: "Bankumsatz wieder geoeffnet",
-  BANK_RETURN_DISMISSED: "Rueckbuchung ohne Gegenbuchung erledigt",
+  BANK_TRANSACTION_REOPENED: "Bankumsatz wieder geöffnet",
+  BANK_RETURN_DISMISSED: "Rückbuchung ohne Gegenbuchung erledigt",
   // Regeln nach Zahlungseingang (entityType PAYMENT_RULE, entityId = Regel; Ausfuehrung zusaetzlich an der Rechnung).
   PAYMENT_RULE_SAVED: "Zahlungsregel gespeichert",
   PAYMENT_RULE_ARCHIVED: "Zahlungsregel archiviert",
   PAYMENT_RULE_EXECUTED: "Aktion nach Zahlungseingang",
-  PAYMENT_CONFIRMATION_SENT: "Zahlungsbestaetigung versendet",
+  PAYMENT_CONFIRMATION_SENT: "Zahlungsbestätigung versendet",
   RECURRING_RESUMED_BY_RULE: "Abo nach Zahlungseingang fortgesetzt",
   RECURRING_RESUMED: "Abo fortgesetzt",
   // Online-Zahlung: Bezahllink je Rechnung (entityType INVOICE; Daten nie mit Token) und Einstellungen (entityType PAYMENT_PROVIDER).
@@ -137,25 +137,25 @@ export const ACTIVITY_TYPES = {
   // DATEV-Export (entityType DATEV; Daten nennen nur Feldnamen und Anzahlen, nie Werte).
   DATEV_SETTINGS_SAVED: "DATEV: Einstellungen gespeichert",
   DATEV_MAPPING_SAVED: "DATEV: Kontenzuordnung gespeichert",
-  DATEV_TEMPLATE_APPLIED: "DATEV: Kontenvorlage uebernommen",
-  DATEV_MAPPING_CONFIRMED: "DATEV: Kontenzuordnung bestaetigt",
-  DATEV_DEBTOR_ACCOUNT_SET: "DATEV: Debitorennummer geaendert",
-  DATEV_CREDITOR_ACCOUNT_SET: "DATEV: Kreditorennummer geaendert",
+  DATEV_TEMPLATE_APPLIED: "DATEV: Kontenvorlage übernommen",
+  DATEV_MAPPING_CONFIRMED: "DATEV: Kontenzuordnung bestätigt",
+  DATEV_DEBTOR_ACCOUNT_SET: "DATEV: Debitorennummer geändert",
+  DATEV_CREDITOR_ACCOUNT_SET: "DATEV: Kreditorennummer geändert",
   DATEV_EXPORT_CREATED: "DATEV: Export erstellt",
   // Postfach-Abruf (entityType INBOUND_MAIL, entityId = Anlage; Daten ohne Betreff, Absenderadresse und Grundtext).
-  INBOUND_MAIL_ACCEPTED: "Postfach-Anlage uebernommen",
+  INBOUND_MAIL_ACCEPTED: "Postfach-Anlage übernommen",
   INBOUND_MAIL_DISCARDED: "Postfach-Anlage verworfen",
   INBOUND_MAIL_RESTORED: "Postfach-Anlage wiederhergestellt",
   // Kontoabruf (entityType BANK_CONNECTION, entityId = Bankzugang; Daten nennen nur Feldnamen, nie PIN, TAN oder Banktexte).
   BANK_CONNECTION_CREATED: "Bankzugang angelegt",
-  BANK_CONNECTION_UPDATED: "Bankzugang geaendert",
+  BANK_CONNECTION_UPDATED: "Bankzugang geändert",
   BANK_CONNECTION_ARCHIVED: "Bankzugang archiviert",
   BANK_FETCH_PIN_REJECTED: "Kontoabruf: PIN abgelehnt",
-  BANK_FETCH_ACTION: "Kontoabruf: Eingriff noetig",
+  BANK_FETCH_ACTION: "Kontoabruf: Eingriff nötig",
   ACCOUNTING_BACKFILL: "Buchhaltung: Bestandsaufbau gestartet",
   // One-Stop-Shop (entityType ACCOUNTING, entityId = Organisation; Daten nennen Datum, Art, Anzahl und Quartal).
   OSS_SETTINGS_SAVED: "One-Stop-Shop: Einstellung gespeichert",
-  OSS_DECISION_SAVED: "One-Stop-Shop: Steuer einer Rechnung bestaetigt",
+  OSS_DECISION_SAVED: "One-Stop-Shop: Steuer einer Rechnung bestätigt",
   OSS_RETURN_MARKED: "One-Stop-Shop: Meldung als abgegeben markiert",
   OSS_RETURN_REOPENED: "One-Stop-Shop: Markierung der Meldung aufgehoben",
 } as const;
@@ -202,6 +202,6 @@ export async function logActivity(db: ActivityDbClient, input: LogActivityInput)
       },
     });
   } catch (e) {
-    console.error("logActivity: Schreiben fehlgeschlagen (Ereignis laeuft unveraendert weiter)", e);
+    console.error("logActivity: Schreiben fehlgeschlagen (Ereignis läuft unverändert weiter)", e);
   }
 }

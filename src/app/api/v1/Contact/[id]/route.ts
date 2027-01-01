@@ -44,7 +44,7 @@ export const spec = {
     method: "PATCH",
     summary: "Kunden aktualisieren (Stammdaten)",
     scope: "write",
-    request: { body: z.object(partialInputShape(customerFieldsSchema)).extend({ datevAccount: datevAccountInputSchema.optional().describe("DATEV-Debitorennummer (Bereich je Kontenlaenge, eindeutig); nach dem ersten Export gesperrt (409).") }) },
+    request: { body: z.object(partialInputShape(customerFieldsSchema)).extend({ datevAccount: datevAccountInputSchema.optional().describe("DATEV-Debitorennummer (Bereich je Kontenlänge, eindeutig); nach dem ersten Export gesperrt (409).") }) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 409, 422, 429],
   },

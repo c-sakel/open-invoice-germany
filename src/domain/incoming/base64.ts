@@ -12,7 +12,7 @@ export function decodeIncomingBase64(contentBase64: string, maxBytes: number): U
   if (clean.length > 0 && clean.length % 4 === 0 && BASE64.test(clean)) {
     const padding = clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0;
     if ((clean.length / 4) * 3 - padding > maxBytes) {
-      throw new IncomingFormatError(`Die Datei ist zu gross (maximal ${Math.floor(maxBytes / (1024 * 1024))} MB).`, "TOO_LARGE");
+      throw new IncomingFormatError(`Die Datei ist zu groß (maximal ${Math.floor(maxBytes / (1024 * 1024))} MB).`, "TOO_LARGE");
     }
   }
   return decodeBase64Strict(contentBase64, maxBytes);

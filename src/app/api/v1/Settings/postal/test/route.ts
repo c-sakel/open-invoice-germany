@@ -23,7 +23,7 @@ export const spec = {
   test: {
     path: "/api/v1/Settings/postal/test",
     method: "POST",
-    summary: "Verbindung zum Briefdienst pruefen (nur Guthabenabfrage, kein Versand)",
+    summary: "Verbindung zum Briefdienst prüfen (nur Guthabenabfrage, kein Versand)",
     scope: "admin",
     response: apiDataResponseSchema(testResultSchema),
     errors: [401, 403, 409, 429, 502],

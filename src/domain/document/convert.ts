@@ -85,7 +85,7 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     // Bereits (teil-)berechnete Leistung nicht ein zweites Mal voll berechnen.
     if (linked.finals[0]) throw new ConvertError(`Zu ${q.number} besteht bereits die Schlussrechnung ${invoiceLabel(linked.finals[0])}.`);
     if (linked.downpayments[0]) {
-      throw new ConvertError(`Zu ${q.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])}. Bitte den Rest ueber die Schlussrechnung abrechnen.`);
+      throw new ConvertError(`Zu ${q.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])}. Bitte den Rest über die Schlussrechnung abrechnen.`);
     }
     if (linked.partials[0]) throw new ConvertError(`Zu ${q.number} besteht die Teilrechnung ${invoiceLabel(linked.partials[0])}. Bitte den Rest als weitere Teilrechnung abrechnen.`);
 
@@ -234,11 +234,11 @@ async function convertQuoteToOrderConfirmation(orgId: string, fromId: string, op
     await lockRow(tx, "Quote", fromId, orgId);
     const src = await tx.quote.findFirst({ where: { id: fromId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!src) throw new ConvertError("Angebot nicht gefunden.");
-    if (src.kind !== "ANGEBOT") throw new ConvertError("Nur ein Angebot kann in eine Auftragsbestaetigung umgewandelt werden.");
+    if (src.kind !== "ANGEBOT") throw new ConvertError("Nur ein Angebot kann in eine Auftragsbestätigung umgewandelt werden.");
 
     const eff = effectiveQuoteStatus({ status: src.status, validUntil: src.validUntil }, now);
     if (!ANGEBOT_TO_AB_STATUSES.has(eff)) {
-      throw new ConvertError(`Angebot im Status "${eff}" kann nicht in eine Auftragsbestaetigung umgewandelt werden.`);
+      throw new ConvertError(`Angebot im Status "${eff}" kann nicht in eine Auftragsbestätigung umgewandelt werden.`);
     }
     if (eff === "DRAFT" || eff === "SENT" || eff === "EXPIRED") {
       await setQuoteStatusWithinTx(tx, orgId, fromId, "ACCEPTED", { actor, now });
@@ -400,13 +400,13 @@ export async function convertDocument(
   const resolved: ResolvedConvertOptions = { actor: opts.actor ?? "system", now: opts.now ?? new Date() };
 
   if (input.toKind === "INVOICE") {
-    if (input.fromType !== "QUOTE") throw new ConvertError("Nur ein Geschaeftsdokument kann in eine Rechnung umgewandelt werden.");
+    if (input.fromType !== "QUOTE") throw new ConvertError("Nur ein Geschäftsdokument kann in eine Rechnung umgewandelt werden.");
     const invoice = await convertDocumentToInvoice(orgId, input.fromId, resolved);
     return { type: "INVOICE", id: invoice.id };
   }
 
   if (input.toKind === "AUFTRAGSBESTAETIGUNG") {
-    if (input.fromType !== "QUOTE") throw new ConvertError("Nur ein Angebot kann in eine Auftragsbestaetigung umgewandelt werden.");
+    if (input.fromType !== "QUOTE") throw new ConvertError("Nur ein Angebot kann in eine Auftragsbestätigung umgewandelt werden.");
     const ab = await convertQuoteToOrderConfirmation(orgId, input.fromId, resolved);
     return { type: "QUOTE", id: ab.id };
   }

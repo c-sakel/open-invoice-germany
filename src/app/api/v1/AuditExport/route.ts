@@ -19,7 +19,7 @@ export const spec = {
   get: {
     path: "/api/v1/AuditExport",
     method: "GET",
-    summary: "Pruefer-Export (ZIP) fuer einen Zeitraum von hoechstens drei Jahren",
+    summary: "Prüfer-Export (ZIP) für einen Zeitraum von höchstens drei Jahren",
     scope: "admin",
     request: { query: auditExportQuerySchema },
     // ZIP-Bytes statt {data}-Umschlag.

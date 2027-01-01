@@ -56,12 +56,12 @@ export function parseDirectDebitSnapshot(json: string | null | undefined, ctx: s
   try {
     raw = JSON.parse(json);
   } catch {
-    console.warn(`mapper: Lastschrift-Snapshot von ${ctx} ungueltig`);
+    console.warn(`mapper: Lastschrift-Snapshot von ${ctx} ungültig`);
     return null;
   }
   const parsed = directDebitSnapshotSchema.safeParse(raw);
   if (!parsed.success) {
-    console.warn(`mapper: Lastschrift-Snapshot von ${ctx} ungueltig`);
+    console.warn(`mapper: Lastschrift-Snapshot von ${ctx} ungültig`);
     return null;
   }
   return parsed.data;

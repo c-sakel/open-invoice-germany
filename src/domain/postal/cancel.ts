@@ -59,7 +59,7 @@ export async function cancelPostalJob(
 
   await dbInternal.$transaction(async (tx) => {
     if (!(await transitionPostalJob(tx, job.id, "CANCELLED", { finishedAt: now }))) {
-      throw new PostalConflictError("Der Postauftrag wurde inzwischen veraendert.", "NOT_CANCELLABLE");
+      throw new PostalConflictError("Der Postauftrag wurde inzwischen verändert.", "NOT_CANCELLABLE");
     }
     await addPostalEvent(tx, { jobId: job.id, orgId, kind: "CANCELLED", status: "CANCELLED", data: { by: ctx.actor }, at: now });
     await revertDunningSentByPost(tx, { ...job, orgId }, now, ctx.actor);

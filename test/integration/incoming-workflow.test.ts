@@ -344,7 +344,7 @@ describe("Zuordnung und Faelligkeit (Randfaelle)", () => {
   });
 });
 
-describe("Faelligkeit", () => {
+describe("Fälligkeit", () => {
   const today = new Date("2241-06-15T10:00:00.000Z");
   let soon = "";
   let late = "";

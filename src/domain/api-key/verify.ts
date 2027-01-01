@@ -67,14 +67,14 @@ const LAST_USED_THROTTLE_MS = 60_000;
  */
 export async function verifyApiToken(token: string | undefined | null): Promise<VerifiedApiKey> {
   if (!token || !token.startsWith("oig_")) {
-    throw new ApiAuthError("Kein gueltiger API-Schluessel im Authorization-Header.", { reason: "MISSING" });
+    throw new ApiAuthError("Kein gültiger API-Schlüssel im Authorization-Header.", { reason: "MISSING" });
   }
   const hash = hashApiToken(token);
   const row = await dbInternal.apiKey.findUnique({ where: { keyHash: hash } });
-  if (!row) throw new ApiAuthError("Unbekannter API-Schluessel.", { reason: "UNKNOWN" });
-  if (row.revokedAt) throw new ApiAuthError("API-Schluessel wurde widerrufen.", { reason: "REVOKED", keyPrefix: row.prefix, revokedAt: row.revokedAt });
+  if (!row) throw new ApiAuthError("Unbekannter API-Schlüssel.", { reason: "UNKNOWN" });
+  if (row.revokedAt) throw new ApiAuthError("API-Schlüssel wurde widerrufen.", { reason: "REVOKED", keyPrefix: row.prefix, revokedAt: row.revokedAt });
   if (row.expiresAt && row.expiresAt.getTime() < Date.now()) {
-    throw new ApiAuthError("API-Schluessel ist abgelaufen.", { reason: "EXPIRED", keyPrefix: row.prefix, expiredAt: row.expiresAt });
+    throw new ApiAuthError("API-Schlüssel ist abgelaufen.", { reason: "EXPIRED", keyPrefix: row.prefix, expiredAt: row.expiresAt });
   }
   const now = Date.now();
   if (!row.lastUsedAt || now - row.lastUsedAt.getTime() > LAST_USED_THROTTLE_MS) {
@@ -86,6 +86,6 @@ export async function verifyApiToken(token: string | undefined | null): Promise<
 /** Wirft ApiScopeError (403), wenn der Schluessel den geforderten Scope nicht traegt. */
 export function requireScope(key: VerifiedApiKey, scope: ApiKeyScope): void {
   if (!key.scopes.includes(scope)) {
-    throw new ApiScopeError(`API-Schluessel "${key.name}" hat nicht den erforderlichen Scope "${scope}".`);
+    throw new ApiScopeError(`API-Schlüssel "${key.name}" hat nicht den erforderlichen Scope "${scope}".`);
   }
 }

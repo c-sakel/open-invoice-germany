@@ -38,7 +38,7 @@ export const spec = {
   get: {
     path: "/api/v1/Contact/{id}/portal-link",
     method: "GET",
-    summary: "Status des Kundenportal-Links (juengster Link, ohne Token und URL); null ohne Link",
+    summary: "Status des Kundenportal-Links (jüngster Link, ohne Token und URL); null ohne Link",
     scope: "read",
     response: apiDataResponseSchema(portalLinkSchema.nullable()),
     errors: [401, 403, 404, 429],
@@ -46,7 +46,7 @@ export const spec = {
   create: {
     path: "/api/v1/Contact/{id}/portal-link",
     method: "POST",
-    summary: "Kundenportal-Link anlegen (ein aktiver Link wird widerrufen) und URL zurueckgeben; ein Idempotency-Key wird ignoriert (die URL wird nie fuer Replays gespeichert)",
+    summary: "Kundenportal-Link anlegen (ein aktiver Link wird widerrufen) und URL zurückgeben; ein Idempotency-Key wird ignoriert (die URL wird nie für Replays gespeichert)",
     scope: "write",
     request: { body: createPortalLinkInputSchema },
     response: apiDataResponseSchema(portalLinkWithUrlSchema),

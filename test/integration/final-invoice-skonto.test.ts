@@ -213,7 +213,7 @@ describe("Schlussrechnung mit Skonto", () => {
 });
 
 describe("Normale Rechnung mit Skonto", () => {
-  it("ohne Zahlung: Zeile ohne BASISBETRAG (unveraendert)", async () => {
+  it("ohne Zahlung: Zeile ohne BASISBETRAG (unverändert)", async () => {
     const n = await normalWithSkonto();
     const { ubl, cii } = await xmlOf(n.id);
     expect(ubl).toContain("#SKONTO#TAGE=7#PROZENT=2.00#\n");

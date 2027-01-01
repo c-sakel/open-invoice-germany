@@ -62,7 +62,7 @@ export function computeLineNet(l: LineInput): LineNetResult {
       throw new PricingError(`unitNetPriceMilliCents darf nicht negativ sein: ${milli}`);
     }
     if (milli > MAX_UNIT_PRICE_MILLI_CENTS) {
-      throw new PricingError(`unitNetPriceMilliCents ueberschreitet ${MAX_UNIT_PRICE_MILLI_CENTS}: ${milli}`);
+      throw new PricingError(`unitNetPriceMilliCents überschreitet ${MAX_UNIT_PRICE_MILLI_CENTS}: ${milli}`);
     }
     try {
       grossLineCents = mulDivRoundHalfUp(l.quantityMilli, milli, 1_000_000);
@@ -70,7 +70,7 @@ export function computeLineNet(l: LineInput): LineNetResult {
       throw new PricingError(`Positionsbetrag nicht berechenbar: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (grossLineCents > 2_147_483_647) {
-      throw new PricingError(`Positionsbetrag ueberschreitet 2.147.483.647 Cent: ${grossLineCents}`);
+      throw new PricingError(`Positionsbetrag überschreitet 2.147.483.647 Cent: ${grossLineCents}`);
     }
   } else {
     grossLineCents = roundHalfUp((l.quantityMilli * l.unitNetPriceCents) / 1000);

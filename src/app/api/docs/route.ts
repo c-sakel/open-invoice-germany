@@ -52,7 +52,7 @@ export async function GET(req: Request): Promise<NextResponse> {
   // Ein Client, der bereits einen (ungueltigen) Bearer-Token mitschickt, ist kein
   // Browser ohne Session — dann 401 statt eines Redirects auf /login.
   if (req.headers.get("authorization")) {
-    return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Session oder API-Schluessel erforderlich." } }, { status: 401 });
+    return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Session oder API-Schlüssel erforderlich." } }, { status: 401 });
   }
   const url = new URL(req.url);
   url.pathname = "/login";

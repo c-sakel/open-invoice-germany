@@ -122,12 +122,12 @@ export function assertSettingsAccounts(s: DatevConfigSettings): void {
   const { sachMax, debtorMin, debtorMax } = accountRules(s.accountLength);
   const sach = (value: number | null, name: string) => {
     if (value !== null && (value < SACH_MIN || value > sachMax)) {
-      throw new DatevError("ACCOUNT_OUT_OF_RANGE", `${name}: Sachkonto muss bei Kontenlaenge ${s.accountLength} zwischen ${SACH_MIN} und ${sachMax} liegen.`);
+      throw new DatevError("ACCOUNT_OUT_OF_RANGE", `${name}: Sachkonto muss bei Kontenlänge ${s.accountLength} zwischen ${SACH_MIN} und ${sachMax} liegen.`);
     }
   };
   const person = (value: number | null, name: string) => {
     if (value !== null && (value < debtorMin || value > debtorMax)) {
-      throw new DatevError("ACCOUNT_OUT_OF_RANGE", `${name}: Personenkonto muss bei Kontenlaenge ${s.accountLength} zwischen ${debtorMin} und ${debtorMax} liegen.`);
+      throw new DatevError("ACCOUNT_OUT_OF_RANGE", `${name}: Personenkonto muss bei Kontenlänge ${s.accountLength} zwischen ${debtorMin} und ${debtorMax} liegen.`);
     }
   };
   sach(s.bankAccount, "Bankkonto");
@@ -147,7 +147,7 @@ async function assertAccountLengthChange(tx: Prisma.TransactionClient, orgId: st
   const collective = await tx.accountingSettings.findUnique({ where: { orgId }, select: { collectiveCreditorAccount: true } });
   const sammel = collective?.collectiveCreditorAccount ?? null;
   if ((await tx.customer.count({ where: { orgId, ...outside } })) > 0 || (sammel !== null && (sammel < creditorMin || sammel > creditorMax))) {
-    throw new DatevError("ACCOUNT_OUT_OF_RANGE", `Kontenlaenge ${length}: vergebene Kreditorennummern liegen ausserhalb ${creditorMin}..${creditorMax}.`);
+    throw new DatevError("ACCOUNT_OUT_OF_RANGE", `Kontenlänge ${length}: vergebene Kreditorennummern liegen außerhalb ${creditorMin}..${creditorMax}.`);
   }
   const customers = await tx.customer.findMany({
     where: { orgId, datevAccount: { not: null } },
@@ -159,7 +159,7 @@ async function assertAccountLengthChange(tx: Prisma.TransactionClient, orgId: st
     const list = badDebtors.slice(0, 10).map((c) => `${c.datevAccount} (${c.customerNumber ?? c.name})`).join(", ");
     throw new DatevError(
       "ACCOUNT_OUT_OF_RANGE",
-      `Kontenlaenge ${length}: ${badDebtors.length} vergebene Debitorennummer(n) liegen ausserhalb ${debtorMin}..${debtorMax}: ${list}${badDebtors.length > 10 ? ", ..." : ""}.`,
+      `Kontenlänge ${length}: ${badDebtors.length} vergebene Debitorennummer(n) liegen außerhalb ${debtorMin}..${debtorMax}: ${list}${badDebtors.length > 10 ? ", ..." : ""}.`,
     );
   }
   const mapping = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true, account: true } });
@@ -167,7 +167,7 @@ async function assertAccountLengthChange(tx: Prisma.TransactionClient, orgId: st
   if (badMapping.length > 0) {
     throw new DatevError(
       "ACCOUNT_OUT_OF_RANGE",
-      `Kontenlaenge ${length}: Zuordnungskonten ausserhalb ${SACH_MIN}..${sachMax}: ${badMapping.slice(0, 10).map((m) => `${m.kind} ${m.key}`).join(", ")}.`,
+      `Kontenlänge ${length}: Zuordnungskonten außerhalb ${SACH_MIN}..${sachMax}: ${badMapping.slice(0, 10).map((m) => `${m.kind} ${m.key}`).join(", ")}.`,
     );
   }
 }
@@ -175,7 +175,7 @@ async function assertAccountLengthChange(tx: Prisma.TransactionClient, orgId: st
 /** Kontenrahmenwechsel ist gesperrt, sobald das Journal der Firma Buchungen enthaelt (Buchhaltungskern). */
 export async function assertChartNotLocked(tx: Prisma.TransactionClient, orgId: string): Promise<void> {
   const hit = await tx.journalEntry.findFirst({ where: { orgId }, select: { id: true } });
-  if (hit) throw new DatevError("CHART_LOCKED", "Der Kontenrahmen ist gesperrt, weil das Journal bereits Buchungen enthaelt.");
+  if (hit) throw new DatevError("CHART_LOCKED", "Der Kontenrahmen ist gesperrt, weil das Journal bereits Buchungen enthält.");
 }
 
 function parseInput(raw: unknown): DatevSettingsInput {
@@ -244,9 +244,9 @@ export async function confirmDatevMapping(orgId: string, rawNote: unknown, actor
     const mapping = await tx.datevAccountMapping.findMany({ where: { orgId }, select: MAPPING_SELECT });
     const { sachMax } = accountRules(s.accountLength);
     const bad = mapping.find((m) => m.account < SACH_MIN || m.account > sachMax);
-    if (bad) throw new DatevError("ACCOUNT_OUT_OF_RANGE", `Zuordnung ${bad.kind} ${bad.key}: Konto ${bad.account} liegt ausserhalb ${SACH_MIN}..${sachMax}.`);
+    if (bad) throw new DatevError("ACCOUNT_OUT_OF_RANGE", `Zuordnung ${bad.kind} ${bad.key}: Konto ${bad.account} liegt außerhalb ${SACH_MIN}..${sachMax}.`);
     if (!mapping.some((m) => m.kind === "REVENUE")) {
-      throw new DatevError("SETTINGS_INCOMPLETE", "Pflichtzuordnung fehlt: mindestens ein Erloeskonto muss zugeordnet sein.");
+      throw new DatevError("SETTINGS_INCOMPLETE", "Pflichtzuordnung fehlt: mindestens ein Erlöskonto muss zugeordnet sein.");
     }
     const hash = datevConfigHash(s, mapping);
     await tx.datevSettings.update({ where: { orgId }, data: { confirmedHash: hash, confirmedAt: new Date(), confirmedNote: note }, select: { id: true } });

@@ -97,7 +97,7 @@ export function parseSellerSnapshot(json: string | null | undefined, fallback: S
   if (!json) return fallback;
   const parsed = sellerSnapshotSchema.safeParse(tryParse(json));
   if (parsed.success) return parsed.data;
-  console.warn(`snapshot: Verkaeufer-Snapshot von ${ctx} ungueltig, nutze Live-Daten`);
+  console.warn(`snapshot: Verkäufer-Snapshot von ${ctx} ungültig, nutze Live-Daten`);
   return fallback;
 }
 
@@ -105,7 +105,7 @@ export function parseBuyerSnapshot(json: string | null | undefined, fallback: Bu
   if (!json) return fallback;
   const parsed = buyerSnapshotSchema.safeParse(tryParse(json));
   if (parsed.success) return parsed.data;
-  console.warn(`snapshot: Kaeufer-Snapshot von ${ctx} ungueltig, nutze Live-Daten`);
+  console.warn(`snapshot: Käufer-Snapshot von ${ctx} ungültig, nutze Live-Daten`);
   return fallback;
 }
 
@@ -121,6 +121,6 @@ export function parseContactSnapshot(
   if (!json) return fallback;
   const parsed = contactSnapshotSchema.safeParse(tryParse(json));
   if (parsed.success) return parsed.data;
-  console.warn(`snapshot: Ansprechpartner-Snapshot von ${ctx} ungueltig, nutze Fallback`);
+  console.warn(`snapshot: Ansprechpartner-Snapshot von ${ctx} ungültig, nutze Fallback`);
   return fallback;
 }

@@ -30,8 +30,8 @@ beforeAll(async () => {
 
 describe("Dunning-Guard (Phase 16a)", () => {
   it("verweigert pdfPath/pdfSha256 ueber den geschuetzten Client (write-once nur ueber das Archiv)", async () => {
-    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { pdfSha256: "x" } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.dunning.updateMany({ where: { id: dunningId }, data: { pdfPath: "x" } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { pdfSha256: "x" } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.dunning.updateMany({ where: { id: dunningId }, data: { pdfPath: "x" } })).rejects.toThrow(/unveränderlich/);
     const row = await dbInternal.dunning.findUniqueOrThrow({ where: { id: dunningId }, select: { pdfSha256: true, pdfPath: true } });
     expect(row).toEqual({ pdfSha256: null, pdfPath: null });
   });
@@ -41,6 +41,6 @@ describe("Dunning-Guard (Phase 16a)", () => {
   });
 
   it("verweigert weiterhin inhaltliche Aenderungen (level)", async () => {
-    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { level: 2 } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { level: 2 } })).rejects.toThrow(/unveränderlich/);
   });
 });

@@ -46,7 +46,7 @@ export const spec = {
   create: {
     path: "/api/v1/Dunning",
     method: "POST",
-    summary: "Naechste Mahnstufe erstellen",
+    summary: "Nächste Mahnstufe erstellen",
     scope: "write",
     request: { body: createBodySchema },
     response: apiDataResponseSchema(z.unknown()),

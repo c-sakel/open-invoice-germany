@@ -28,16 +28,16 @@ export const providerApiKeySchema = z
   .trim()
   .min(30)
   .max(200)
-  .refine((v) => /^[A-Za-z0-9_]+$/.test(v), "Schluessel hat kein gueltiges Format.");
+  .refine((v) => /^[A-Za-z0-9_]+$/.test(v), "Schlüssel hat kein gültiges Format.");
 
 /** Signaturschluessel fuer Benachrichtigungen (Praefix whsec_). */
 export const providerWebhookSecretSchema = z
   .string()
   .trim()
-  .refine((v) => /^whsec_[A-Za-z0-9]{20,200}$/.test(v), "Signaturschluessel hat kein gueltiges Format.");
+  .refine((v) => /^whsec_[A-Za-z0-9]{20,200}$/.test(v), "Signaturschlüssel hat kein gültiges Format.");
 
 /** Methoden-Ids des Anbieters (z. B. "creditcard"); null/leer = alle aktiven Methoden des Anbieters. */
-const methodIdSchema = z.string().refine((v) => /^[a-z0-9_]{1,32}$/.test(v), "Ungueltige Methoden-Id.");
+const methodIdSchema = z.string().refine((v) => /^[a-z0-9_]{1,32}$/.test(v), "Ungültige Methoden-Id.");
 
 export const providerOptionsInputSchema = z
   .strictObject({
@@ -48,4 +48,4 @@ export const providerOptionsInputSchema = z
 export type ProviderOptionsInput = z.infer<typeof providerOptionsInputSchema>;
 
 /** Format des Link-Tokens (32 Byte base64url ohne Padding). */
-export const payLinkTokenSchema = z.string().refine((v) => /^[A-Za-z0-9_-]{43}$/.test(v), "Ungueltiges Token.");
+export const payLinkTokenSchema = z.string().refine((v) => /^[A-Za-z0-9_-]{43}$/.test(v), "Ungültiges Token.");

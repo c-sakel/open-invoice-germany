@@ -58,12 +58,12 @@ async function previewFx(invoice: {
   try {
     rawBreakdown = JSON.parse(invoice.taxBreakdownJson);
   } catch {
-    console.warn("load: taxBreakdownJson des Entwurfs nicht lesbar (kein JSON), EUR-Vorschau entfaellt");
+    console.warn("load: taxBreakdownJson des Entwurfs nicht lesbar (kein JSON), EUR-Vorschau entfällt");
     return none;
   }
   const breakdown = taxBreakdownSchema.safeParse(rawBreakdown);
   if (!breakdown.success) {
-    console.warn("load: taxBreakdownJson des Entwurfs ungueltig, EUR-Vorschau entfaellt");
+    console.warn("load: taxBreakdownJson des Entwurfs ungültig, EUR-Vorschau entfällt");
     return none;
   }
   try {

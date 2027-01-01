@@ -19,7 +19,7 @@ export type DecryptedMailSettings = Omit<MailSettings, "passwordEnc"> & { passwo
 
 export class MailNotConfiguredError extends Error {
   constructor() {
-    super("Fuer diese Organisation sind keine Mail-Einstellungen hinterlegt.");
+    super("Für diese Organisation sind keine Mail-Einstellungen hinterlegt.");
     this.name = "MailNotConfiguredError";
   }
 }
@@ -37,9 +37,9 @@ export async function loadMailSettings(orgId: string): Promise<DecryptedMailSett
       password = decryptSecret(passwordEnc);
     } catch (e) {
       if (e instanceof SecretsUnavailableError) {
-        console.warn("Mail-Einstellungen: AUTH_SECRET nicht gesetzt, Passwort nicht verfuegbar.");
+        console.warn("Mail-Einstellungen: AUTH_SECRET nicht gesetzt, Passwort nicht verfügbar.");
       } else {
-        console.warn("Mail-Einstellungen: Passwort konnte nicht entschluesselt werden.", e instanceof Error ? e.message : e);
+        console.warn("Mail-Einstellungen: Passwort konnte nicht entschlüsselt werden.", e instanceof Error ? e.message : e);
       }
       password = null;
     }

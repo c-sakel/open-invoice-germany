@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   const parsedByLog = byLog.safeParse(query);
   const parsedByDoc = byDoc.safeParse(query);
   if (!parsedByLog.success && !parsedByDoc.success) {
-    return NextResponse.json({ error: "Ungueltige Parameter: docType/docId oder logId erforderlich" }, { status: 400 });
+    return NextResponse.json({ error: "Ungültige Parameter: docType/docId oder logId erforderlich" }, { status: 400 });
   }
 
   try {

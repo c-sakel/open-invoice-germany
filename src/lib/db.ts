@@ -85,8 +85,8 @@ async function guardInvoiceWhere(where: unknown): Promise<void> {
 class FinalInvoiceDeductionImmutabilityError extends Error {
   constructor() {
     super(
-      "GoBD: FinalInvoiceDeduction ist ein unveraenderlicher Abzugs-Snapshot der Schlussrechnung " +
-        "und kann nicht nachtraeglich geaendert oder geloescht werden (Abschn. 14.8 UStAE).",
+      "GoBD: FinalInvoiceDeduction ist ein unveränderlicher Abzugs-Snapshot der Schlussrechnung " +
+        "und kann nicht nachträglich geändert oder gelöscht werden (Abschn. 14.8 UStAE).",
     );
     this.name = "FinalInvoiceDeductionImmutabilityError";
   }
@@ -99,7 +99,7 @@ class FinalInvoiceDeductionImmutabilityError extends Error {
  */
 export class RecurringUsageImmutabilityError extends Error {
   constructor() {
-    super("Verbrauchssaetze sind nach Erfassung unveraenderlich; Storno nur ueber voidUsage");
+    super("Verbrauchssätze sind nach Erfassung unveränderlich; Storno nur über voidUsage");
     this.name = "RecurringUsageImmutabilityError";
   }
 }
@@ -200,8 +200,8 @@ const DUNNING_MUTABLE_KEYS = new Set(["sentAt"]);
 export class DunningImmutabilityError extends Error {
   constructor(badKeys: string[]) {
     super(
-      `GoBD: Mahnung ist nach Erstellung unveraenderlich (Geschaeftsbrief). Nur sentAt ` +
-        `duerfen nachtraeglich gesetzt werden, nicht: ${badKeys.join(", ")}.`,
+      `GoBD: Mahnung ist nach Erstellung unveränderlich (Geschäftsbrief). Nur sentAt ` +
+        `dürfen nachträglich gesetzt werden, nicht: ${badKeys.join(", ")}.`,
     );
     this.name = "DunningImmutabilityError";
   }
@@ -221,7 +221,7 @@ function assertDunningUpdateAllowed(data: unknown): void {
  */
 export class PaymentRuleRunImmutabilityError extends Error {
   constructor(detail: string) {
-    super(`Regel-Lauf ist unveraenderlich: ${detail}`);
+    super(`Regel-Lauf ist unveränderlich: ${detail}`);
     this.name = "PaymentRuleRunImmutabilityError";
   }
 }
@@ -307,7 +307,7 @@ async function guardPaymentRuleRunUpdate(where: unknown, data: unknown): Promise
  */
 export class LayoutDesignVersionImmutabilityError extends Error {
   constructor() {
-    super("GoBD: Layout-Design-Versionen sind unveraenderlich; Aenderungen erzeugen eine neue Version.");
+    super("GoBD: Layout-Design-Versionen sind unveränderlich; Änderungen erzeugen eine neue Version.");
     this.name = "LayoutDesignVersionImmutabilityError";
   }
 }
@@ -318,7 +318,7 @@ export class LayoutDesignVersionImmutabilityError extends Error {
  */
 export class CustomerPortalEventImmutableError extends Error {
   constructor() {
-    super("Portal-Abrufprotokoll ist unveraenderlich (append-only).");
+    super("Portal-Abrufprotokoll ist unveränderlich (append-only).");
     this.name = "CustomerPortalEventImmutableError";
   }
 }
@@ -331,14 +331,14 @@ export class CustomerPortalEventImmutableError extends Error {
  */
 export class PostalJobEventImmutableError extends Error {
   constructor() {
-    super("Versandereignisse sind unveraenderlich (append-only).");
+    super("Versandereignisse sind unveränderlich (append-only).");
     this.name = "PostalJobEventImmutableError";
   }
 }
 
 export class PostalJobImmutableError extends Error {
   constructor(detail: string) {
-    super(`Versandauftrag ist ein Nachweis und nicht aenderbar: ${detail}`);
+    super(`Versandauftrag ist ein Nachweis und nicht änderbar: ${detail}`);
     this.name = "PostalJobImmutableError";
   }
 }
@@ -371,21 +371,21 @@ function assertPostalJobUpdateAllowed(data: unknown): void {
  */
 export class PaymentProviderEventImmutableError extends Error {
   constructor() {
-    super("Anbieter-Ereignisse sind unveraenderlich (append-only).");
+    super("Anbieter-Ereignisse sind unveränderlich (append-only).");
     this.name = "PaymentProviderEventImmutableError";
   }
 }
 
 export class PaymentProviderAttemptImmutableError extends Error {
   constructor(detail: string) {
-    super(`Bezahlvorgang ist ein Nachweis und nicht aenderbar: ${detail}`);
+    super(`Bezahlvorgang ist ein Nachweis und nicht änderbar: ${detail}`);
     this.name = "PaymentProviderAttemptImmutableError";
   }
 }
 
 export class InvoicePayLinkImmutableError extends Error {
   constructor(detail: string) {
-    super(`Bezahllink ist ein Nachweis und nicht aenderbar: ${detail}`);
+    super(`Bezahllink ist ein Nachweis und nicht änderbar: ${detail}`);
     this.name = "InvoicePayLinkImmutableError";
   }
 }
@@ -506,7 +506,7 @@ async function guardPayLinkUpdate(where: unknown, data: unknown): Promise<void> 
  */
 export class DatevExportImmutableError extends Error {
   constructor() {
-    super("DATEV-Exportprotokolle sind unveraenderlich (append-only).");
+    super("DATEV-Exportprotokolle sind unveränderlich (append-only).");
     this.name = "DatevExportImmutableError";
   }
 }
@@ -518,7 +518,7 @@ export class DatevExportImmutableError extends Error {
  */
 export class DatevAccountWriteError extends Error {
   constructor() {
-    super("Die DATEV-Debitorennummer wird nur ueber den Domain-Service gesetzt.");
+    super("Die DATEV-Debitorennummer wird nur über den Domain-Service gesetzt.");
     this.name = "DatevAccountWriteError";
   }
 }
@@ -530,7 +530,7 @@ function writesDatevAccount(data: unknown): boolean {
 
 export class DatevSettingsDeleteError extends Error {
   constructor() {
-    super("DATEV-Einstellungen duerfen nicht geloescht werden.");
+    super("DATEV-Einstellungen dürfen nicht gelöscht werden.");
     this.name = "DatevSettingsDeleteError";
   }
 }
@@ -542,21 +542,21 @@ export class DatevSettingsDeleteError extends Error {
  */
 export class BankStatementImportImmutableError extends Error {
   constructor() {
-    super("Kontoauszug-Importe sind unveraenderlich (append-only).");
+    super("Kontoauszug-Importe sind unveränderlich (append-only).");
     this.name = "BankStatementImportImmutableError";
   }
 }
 
 export class BankMatchImmutableError extends Error {
   constructor() {
-    super("Bank-Zuordnungen sind unveraenderlich (append-only).");
+    super("Bank-Zuordnungen sind unveränderlich (append-only).");
     this.name = "BankMatchImmutableError";
   }
 }
 
 export class BankTransactionImmutableError extends Error {
   constructor(detail: string) {
-    super(`Bankumsatz ist ein Nachweis und nicht aenderbar: ${detail}`);
+    super(`Bankumsatz ist ein Nachweis und nicht änderbar: ${detail}`);
     this.name = "BankTransactionImmutableError";
   }
 }
@@ -582,21 +582,21 @@ function assertBankTransactionUpdateAllowed(data: unknown): void {
  */
 export class BankFetchRunImmutableError extends Error {
   constructor() {
-    super("Abrufprotokolle sind unveraenderlich (append-only).");
+    super("Abrufprotokolle sind unveränderlich (append-only).");
     this.name = "BankFetchRunImmutableError";
   }
 }
 
 export class BankConnectionDeleteError extends Error {
   constructor() {
-    super("Bankzugaenge duerfen nicht geloescht werden (nur archivieren).");
+    super("Bankzugänge dürfen nicht gelöscht werden (nur archivieren).");
     this.name = "BankConnectionDeleteError";
   }
 }
 
 export class BankConnectionAccountImmutableError extends Error {
   constructor(detail: string) {
-    super(`Konto eines Bankzugangs ist nicht aenderbar: ${detail}`);
+    super(`Konto eines Bankzugangs ist nicht änderbar: ${detail}`);
     this.name = "BankConnectionAccountImmutableError";
   }
 }
@@ -617,14 +617,14 @@ function assertBankConnectionAccountUpdateAllowed(data: unknown): void {
  */
 export class IncomingInvoiceImmutableError extends Error {
   constructor(detail: string) {
-    super(`Eingangsrechnung ist ein Nachweis und nicht aenderbar: ${detail}`);
+    super(`Eingangsrechnung ist ein Nachweis und nicht änderbar: ${detail}`);
     this.name = "IncomingInvoiceImmutableError";
   }
 }
 
 export class IncomingInvoiceValidationImmutableError extends Error {
   constructor() {
-    super("Pruefergebnis ist unveraenderlich.");
+    super("Prüfergebnis ist unveränderlich.");
     this.name = "IncomingInvoiceValidationImmutableError";
   }
 }
@@ -659,7 +659,7 @@ function assertIncomingInvoiceUpdateAllowed(data: unknown): void {
  */
 export class InboundMailMessageImmutableError extends Error {
   constructor(detail: string) {
-    super(`Postfach-Protokoll ist unveraenderlich: ${detail}`);
+    super(`Postfach-Protokoll ist unveränderlich: ${detail}`);
     this.name = "InboundMailMessageImmutableError";
   }
 }
@@ -670,7 +670,7 @@ export class InboundMailMessageImmutableError extends Error {
  */
 export class InboundMailAttachmentImmutableError extends Error {
   constructor(detail: string) {
-    super(`Postfach-Anlage ist ein Nachweis und nicht aenderbar: ${detail}`);
+    super(`Postfach-Anlage ist ein Nachweis und nicht änderbar: ${detail}`);
     this.name = "InboundMailAttachmentImmutableError";
   }
 }
@@ -719,7 +719,7 @@ async function guardInboundAttachmentAccepted(where: unknown, data: unknown): Pr
   if (!("status" in record) && !("incomingInvoiceId" in record)) return;
   const filter = { AND: [(where ?? {}) as never, { status: "ACCEPTED" }] } as never;
   const row = await base.inboundMailAttachment.findFirst({ where: filter, select: { id: true } });
-  if (row) throw new InboundMailAttachmentImmutableError("uebernommene Anlage: status/incomingInvoiceId nicht aenderbar");
+  if (row) throw new InboundMailAttachmentImmutableError("übernommene Anlage: status/incomingInvoiceId nicht änderbar");
 }
 
 /**
@@ -727,7 +727,7 @@ async function guardInboundAttachmentAccepted(where: unknown, data: unknown): Pr
  */
 export class VatIdCheckImmutableError extends Error {
   constructor() {
-    super("Pruefprotokoll ist unveraenderlich.");
+    super("Prüfprotokoll ist unveränderlich.");
     this.name = "VatIdCheckImmutableError";
   }
 }
@@ -735,7 +735,7 @@ export class VatIdCheckImmutableError extends Error {
 /** Lagerbewegungen sind unveraenderlich (nur `create`): ein Fehler wird durch eine weitere Bewegung berichtigt. */
 export class StockMovementImmutableError extends Error {
   constructor() {
-    super("Lagerbewegungen sind unveraenderlich; Korrektur nur ueber eine weitere Bewegung.");
+    super("Lagerbewegungen sind unveränderlich; Korrektur nur über eine weitere Bewegung.");
     this.name = "StockMovementImmutableError";
   }
 }
@@ -915,7 +915,7 @@ async function guardLineMoveFor(model: HandelsbriefModel, data: unknown): Promis
 
 export class LayoutDesignDeleteError extends Error {
   constructor() {
-    super("Layout-Designs werden nie geloescht (eingefrorene Belege verweisen auf Versionen), nur archiviert.");
+    super("Layout-Designs werden nie gelöscht (eingefrorene Belege verweisen auf Versionen), nur archiviert.");
     this.name = "LayoutDesignDeleteError";
   }
 }
@@ -927,14 +927,14 @@ export class LayoutDesignDeleteError extends Error {
  */
 class ArchivedDocumentImmutabilityError extends Error {
   constructor() {
-    super("GoBD: Archivierte Belege (ArchivedDocument) sind write-once und koennen nicht geaendert oder geloescht werden.");
+    super("GoBD: Archivierte Belege (ArchivedDocument) sind write-once und können nicht geändert oder gelöscht werden.");
     this.name = "ArchivedDocumentImmutabilityError";
   }
 }
 
 class PaymentImmutabilityError extends Error {
   constructor() {
-    super("GoBD: Zahlungen werden nie geaendert oder geloescht — Korrektur nur per Gegenbuchung (reversePayment).");
+    super("GoBD: Zahlungen werden nie geändert oder gelöscht — Korrektur nur per Gegenbuchung (reversePayment).");
     this.name = "PaymentImmutabilityError";
   }
 }

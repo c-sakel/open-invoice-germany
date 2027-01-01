@@ -38,7 +38,7 @@ export const spec = {
   cancel: {
     path: "/api/v1/PostalJob/{id}",
     method: "DELETE",
-    summary: "Postauftrag stornieren (binnen 15 Minuten nach der Uebertragung; Query confirm=true Pflicht)",
+    summary: "Postauftrag stornieren (binnen 15 Minuten nach der Übertragung; Query confirm=true Pflicht)",
     scope: "write",
     request: { query: postalCancelQuerySchema },
     response: apiDataResponseSchema(z.object({ status: z.literal("CANCELLED") })),

@@ -90,7 +90,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
         paymentTermsDays: z.number().int().min(0).max(365).optional().describe("Zahlungsziel in Tagen; ohne Angabe: Kunde > Zahlungsmethode > Einstellung > 14"),
         autoFinalize: z.boolean().optional().describe("true = erzeugte Rechnungen sofort festschreiben (ohne Angabe: Org-Standard aus den Einstellungen)"),
         autoSend: z.boolean().optional().describe("true = erzeugte Rechnungen automatisch per E-Mail versenden (ohne Angabe: Org-Standard aus den Einstellungen)"),
-        currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
+        currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Großbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
         language: DocLanguageSchema.optional().describe("Belegsprache de|en der erzeugten Rechnungen; ohne Angabe die Sprache des Kunden, sonst de."),
         notes: z.string().optional(),
         collectiveBilling: z.boolean().optional().describe("true = mit anderen fälligen Abos desselben Kunden (gleiche Stichtage und Konditionen) in einer Sammelrechnung abrechnen; invoiceHeading ist dann Pflicht"),
@@ -283,9 +283,9 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
   server.registerTool(
     "update_recurring_invoice",
     {
-      title: "Abo / wiederkehrende Rechnung aendern",
+      title: "Abo / wiederkehrende Rechnung ändern",
       description:
-        "Aendert ein bestehendes Abo (Titel, Sammelrechnung collectiveBilling/invoiceHeading, Rhythmus, Abrechnungsart billingTiming (Wechsel bei bereits erzeugten Rechnungen nur mit acknowledgeTimingChange), Vertragsende, maxRuns, Zahlungsziel, autoFinalize/autoSend, E-Mail-Vorlage, Leistungszeitraum-Text, Notizen, Status, Positionen). Positionen in Cent/Milli-Cent; mit der Zeilen-id aus get/Recurring bleibt der Verbrauch der Zeile erhalten, billing/usageUnitLabel setzen die Abrechnungsart. Bei offenem Verbrauch sind Zeitplanänderungen (Rhythmus, Stichtag, nächster Termin) abgelehnt.",
+        "Ändert ein bestehendes Abo (Titel, Sammelrechnung collectiveBilling/invoiceHeading, Rhythmus, Abrechnungsart billingTiming (Wechsel bei bereits erzeugten Rechnungen nur mit acknowledgeTimingChange), Vertragsende, maxRuns, Zahlungsziel, autoFinalize/autoSend, E-Mail-Vorlage, Leistungszeitraum-Text, Notizen, Status, Positionen). Positionen in Cent/Milli-Cent; mit der Zeilen-id aus get/Recurring bleibt der Verbrauch der Zeile erhalten, billing/usageUnitLabel setzen die Abrechnungsart. Bei offenem Verbrauch sind Zeitplanänderungen (Rhythmus, Stichtag, nächster Termin) abgelehnt.",
       inputSchema: { ...updateRecurringSchema.shape, recurring: z.string().describe("Abo-ID") },
     },
     async (args): Promise<Result> => {
@@ -319,7 +319,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
     {
       title: "Abo-Status setzen (pausieren/fortsetzen/beenden)",
       description:
-        "Setzt den Status eines Abos auf ACTIVE (laeuft normal weiter), PAUSED (keine Rechnungen bis zum erneuten Aktivieren) oder ENDED (dauerhaft beendet). Duenner Wrapper um update_recurring_invoice — identische Domain-Funktion, kein Bypass. Beim Fortsetzen eines pausierten oder beendeten Abos mit versäumten Zeiträumen ist missedPeriods (SKIP oder BILL) Pflicht.",
+        "Setzt den Status eines Abos auf ACTIVE (läuft normal weiter), PAUSED (keine Rechnungen bis zum erneuten Aktivieren) oder ENDED (dauerhaft beendet). Dünner Wrapper um update_recurring_invoice — identische Domain-Funktion, kein Bypass. Beim Fortsetzen eines pausierten oder beendeten Abos mit versäumten Zeiträumen ist missedPeriods (SKIP oder BILL) Pflicht.",
       inputSchema: {
         recurring: z.string().describe("Abo-ID oder -Titel"),
         state: z.enum(["ACTIVE", "PAUSED", "ENDED"]),

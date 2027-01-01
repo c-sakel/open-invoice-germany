@@ -139,7 +139,7 @@ describe("Hochladen", () => {
     const target = path.join(archiveRoot(), row.originalPath!);
     expect((await verifyOrgChain(b.orgId, "EXPORT")).valid).toBe(true);
     await fs.chmod(target, 0o600);
-    await fs.writeFile(target, "veraendert");
+    await fs.writeFile(target, "verändert");
     expect((await call(file, b.write, "GET", { id })).status).toBe(500);
   });
 });

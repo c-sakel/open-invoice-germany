@@ -66,14 +66,14 @@ const FROM_OPEN: AttemptStatus[] = ["CREATING", "OPEN"];
 function detailFor(plan: ReconcilePlan, state: ProviderPaymentState): string {
   const parts: string[] = [`Status ${state.status}`];
   if (plan.book !== null) parts.push(`gebucht ${plan.book} Cent`);
-  if (plan.overpaidCents > 0) parts.push(`Ueberzahlung ${plan.overpaidCents} Cent`);
+  if (plan.overpaidCents > 0) parts.push(`Überzahlung ${plan.overpaidCents} Cent`);
   if (plan.unassigned) parts.push(plan.unassigned === "CANCELLED" ? "Rechnung storniert, nicht gebucht" : "nichts offen, nicht gebucht");
   if (plan.reverse) parts.push(`gegengebucht ${plan.reverse.cents} Cent`);
   if (plan.coveredByManualCents > 0) {
-    const kind = state.chargedBackCents > 0 ? (state.refundedCents > 0 ? "Erstattung/Rueckbuchung" : "Rueckbuchung") : "Erstattung";
+    const kind = state.chargedBackCents > 0 ? (state.refundedCents > 0 ? "Erstattung/Rueckbuchung" : "Rückbuchung") : "Erstattung";
     parts.push(`${kind} bereits gegengebucht (${plan.coveredByManualCents} Cent)`);
   }
-  if (plan.review) parts.push(`pruefen: ${plan.review}`);
+  if (plan.review) parts.push(`prüfen: ${plan.review}`);
   if (plan.result === "TEST") parts.push("Testmodus, nicht gebucht");
   return parts.join("; ").slice(0, 500);
 }
@@ -93,7 +93,7 @@ export async function reconcileAttempt(attemptId: string, state: ProviderPayment
       const secret = await loadProviderSecret(meta.orgId, provider);
       if (secret) fresh = await adapterFor(provider).fetchPayment(secret.key, state.objectId, opts.transport ?? defaultPaymentTransport());
     } catch (e) {
-      console.error("reconcileAttempt: Bestaetigungsabruf fehlgeschlagen", describeError(e));
+      console.error("reconcileAttempt: Bestätigungsabruf fehlgeschlagen", describeError(e));
     }
   }
   if (meta && provider && fresh && fresh.objectId === state.objectId) {
@@ -113,7 +113,7 @@ export async function reconcileAttempt(attemptId: string, state: ProviderPayment
           attemptId,
           receivedAt: opts.now ?? new Date(),
           result: "IGNORED",
-          detail: "Verringerte Erstattung/Rueckbuchung nicht bestaetigt; Abruf als veraltet verworfen",
+          detail: "Verringerte Erstattung/Rueckbuchung nicht bestätigt; Abruf als veraltet verworfen",
         },
         select: { id: true },
       });
@@ -201,7 +201,7 @@ async function reconcileOnce(
           where: { provider_providerPaymentId: { provider, providerPaymentId: paymentRef } },
           select: { id: true, invoiceId: true, amountCents: true, kind: true },
         });
-        if (existing && existing.invoiceId !== invoiceId) throw new OnlinePaymentError("Zahlung gehoert zu einer anderen Rechnung.", "NOT_FOUND");
+        if (existing && existing.invoiceId !== invoiceId) throw new OnlinePaymentError("Zahlung gehört zu einer anderen Rechnung.", "NOT_FOUND");
         let booked: { paymentId: string; amountCents: number; reversedCents: number } | null = null;
         if (existing) {
           const agg = await tx.payment.aggregate({ where: { reversesPaymentId: existing.id, kind: "REVERSAL" }, _sum: { amountCents: true } });
@@ -251,7 +251,7 @@ async function reconcileOnce(
         if (plan.overpaidCents > 0) {
           await notifyOnlinePaymentWithinTx(tx, orgId, {
             type: "ONLINE_OVERPAYMENT",
-            title: `Online-Zahlung hoeher als offener Betrag${num ? ` (${num})` : ""}`,
+            title: `Online-Zahlung höher als offener Betrag${num ? ` (${num})` : ""}`,
             body: `Der Anbieter meldet ${money(state.amountCents, inv.currency)}, gebucht wurden ${money(plan.book ?? 0, inv.currency)}. Der Rest (${money(plan.overpaidCents, inv.currency)}) ist zu erstatten.`,
             invoiceId,
             dedupeKey: `online:${evId}:over`,
@@ -273,13 +273,13 @@ async function reconcileOnce(
             plan.review === "REFUND_WITH_CREDIT_NOTE"
               ? `Erstattung beim Zahlungsanbieter (${money(plan.refundNoticeCents, inv.currency)}) – bitte manuell zuordnen. Zur Rechnung${num ? ` ${num}` : ""} existiert eine Gutschrift; es wurde nichts gegengebucht.`
               : plan.review === "REVERSAL_DECREASED"
-              ? "Die Erstattung/Rueckbuchung beim Anbieter wurde verringert oder aufgehoben; bitte von Hand pruefen und ggf. neu buchen."
+              ? "Die Erstattung/Rueckbuchung beim Anbieter wurde verringert oder aufgehoben; bitte von Hand prüfen und ggf. neu buchen."
               : plan.review === "MODE_MISMATCH"
                 ? "Der Modus (Test/Live) der Zahlung passt nicht zum Zugang; es wurde nichts gebucht."
-                : "Betrag, Waehrung oder Vorgang der Zahlung passen nicht zum Bezahlvorgang; es wurde nichts gebucht.";
+                : "Betrag, Währung oder Vorgang der Zahlung passen nicht zum Bezahlvorgang; es wurde nichts gebucht.";
           await notifyOnlinePaymentWithinTx(tx, orgId, {
             type: "ONLINE_PAYMENT_ISSUE",
-            title: plan.review === "REFUND_WITH_CREDIT_NOTE" ? `Erstattung beim Zahlungsanbieter${num ? ` (${num})` : ""}` : `Online-Zahlung pruefen${num ? ` (${num})` : ""}`,
+            title: plan.review === "REFUND_WITH_CREDIT_NOTE" ? `Erstattung beim Zahlungsanbieter${num ? ` (${num})` : ""}` : `Online-Zahlung prüfen${num ? ` (${num})` : ""}`,
             body: why,
             invoiceId,
             dedupeKey: `online:${evId}:review`,
@@ -340,7 +340,7 @@ async function reconcileOnce(
       } catch {
         // gleichzeitig protokolliert
       }
-      await reportProviderProblem(orgId, "Online-Zahlung pruefen", "Die Zahlungs-Id des Anbieters ist bereits einem anderen Bezahlvorgang zugeordnet; es wurde nichts gebucht.", now, `refclash:${state.objectId}`).catch((e: unknown) => {
+      await reportProviderProblem(orgId, "Online-Zahlung prüfen", "Die Zahlungs-Id des Anbieters ist bereits einem anderen Bezahlvorgang zugeordnet; es wurde nichts gebucht.", now, `refclash:${state.objectId}`).catch((e: unknown) => {
         console.error("reconcileAttempt: Meldung nicht gespeichert", describeError(e));
       });
       return { result: "IGNORED", paymentId: null, duplicate: false };
@@ -361,7 +361,7 @@ async function reconcileOnce(
         await dbInternal.paymentProviderAttempt.updateMany({ where: { id: attempt.id, orgId }, data: { lastCheckedAt: now } });
         return { result: "IGNORED", paymentId: null, duplicate: true };
       }
-      console.error("reconcileAttempt: Unique-Verletzung ausserhalb der Ereignis-Id", describeError(e));
+      console.error("reconcileAttempt: Unique-Verletzung außerhalb der Ereignis-Id", describeError(e));
     }
     // Fehlerzeile ausserhalb der Transaktion (eigene Id, blockiert keine Wiederholung); Schluessel/Details nie im Text.
     try {

@@ -65,8 +65,8 @@ export const sendConfirmationViaMail: ConfirmationSender = async ({ run, action,
   if (out.kind === "SKIPPED") return { status: "SKIPPED", note: out.note };
   if (out.retryable) return { status: "FAILED", error: out.error };
   // Der Rohtext des Mailanbieters bleibt im Server-Log, im Schritt steht nur ein fester Hinweis.
-  console.error("Zahlungsbestaetigung nicht versendbar", { runId: run.id, reason: out.error });
-  return { status: "SKIPPED", note: "Versand nicht moeglich – Details im Server-Protokoll" };
+  console.error("Zahlungsbestätigung nicht versendbar", { runId: run.id, reason: out.error });
+  return { status: "SKIPPED", note: "Versand nicht möglich – Details im Server-Protokoll" };
 };
 
 export interface ProcessOptions {
@@ -122,7 +122,7 @@ class NoRetryError extends Error {
 
 class LostRunError extends Error {
   constructor() {
-    super("Lauf wurde von einem anderen Ausfuehrer uebernommen.");
+    super("Lauf wurde von einem anderen Ausführer übernommen.");
     this.name = "LostRunError";
   }
 }
@@ -162,7 +162,7 @@ async function precheck(
   const inv = await db.invoice.findFirst({ where: { id: run.invoiceId, orgId: run.orgId }, select: { status: true } });
   if (!inv) return "Rechnung nicht gefunden";
   if (inv.status === "CANCELLED") return "Rechnung storniert";
-  if (run.trigger === "PAID_FULL" && inv.status !== "PAID") return "nicht mehr vollstaendig bezahlt";
+  if (run.trigger === "PAID_FULL" && inv.status !== "PAID") return "nicht mehr vollständig bezahlt";
   return null;
 }
 
@@ -395,7 +395,7 @@ export interface PaymentRuleRunView {
 export async function retryPaymentRuleRun(orgId: string, runId: string, actor: string): Promise<PaymentRuleRunView> {
   const run = await dbInternal.paymentRuleRun.findFirst({ where: { id: runId, orgId }, select: { id: true, status: true, stepsJson: true } });
   if (!run) throw new NotFoundError("Regel-Lauf nicht gefunden.");
-  if (run.status !== "FAILED") throw new PaymentRuleError("Nur fehlgeschlagene Laeufe koennen wiederholt werden.");
+  if (run.status !== "FAILED") throw new PaymentRuleError("Nur fehlgeschlagene Läufe können wiederholt werden.");
   const now = new Date();
   const parsed = stepsSchema.parse(JSON.parse(run.stepsJson));
   const mailFollowUp = parsed.some((s) => s.status === "FAILED" && s.type === "SEND_PAYMENT_CONFIRMATION");
@@ -411,6 +411,6 @@ export async function retryPaymentRuleRun(orgId: string, runId: string, actor: s
     await logActivity(tx, { orgId, entityType: "PAYMENT_RULE", entityId: runId, type: "PAYMENT_RULE_EXECUTED", actor, at: now, data: { retry: true, ...(mailFollowUp ? { mailFollowUp: true } : {}) } });
     return true;
   });
-  if (!reset) throw new PaymentRuleError("Nur fehlgeschlagene Laeufe koennen wiederholt werden.");
+  if (!reset) throw new PaymentRuleError("Nur fehlgeschlagene Läufe können wiederholt werden.");
   return { id: runId, status: "PENDING", attempts: 0, nextAttemptAt: now };
 }

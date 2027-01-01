@@ -353,7 +353,7 @@ export async function runAccountingJob(now: Date): Promise<Record<string, unknow
     try {
       fiscalYearReminders += await checkFiscalYearReminder(orgId, now);
     } catch (e) {
-      console.error("buchungslauf: Erinnerung Geschaeftsjahr fehlgeschlagen", describeError(e));
+      console.error("buchungslauf: Erinnerung Geschäftsjahr fehlgeschlagen", describeError(e));
     }
   }
   const { posted, blocked, skipped, remaining, blockedOpen } = await runPostingTasks({ now });

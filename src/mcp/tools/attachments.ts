@@ -18,7 +18,7 @@ export function registerAttachmentTools(server: McpServer, ctx: McpToolsContext)
     {
       title: "Beleganhang hochladen",
       description:
-        "Fuegt einem Beleg (Rechnung/Angebot/Lieferschein/Abo/Mahnung) einen Anhang hinzu. Dateiinhalt als Base64. Gleiche Grenzen/Whitelist wie im UI (10 MB je Datei, 50 MB je Beleg, keine ausfuehrbaren Formate, Magic-Bytes-Pruefung).",
+        "Fügt einem Beleg (Rechnung/Angebot/Lieferschein/Abo/Mahnung) einen Anhang hinzu. Dateiinhalt als Base64. Gleiche Grenzen/Whitelist wie im UI (10 MB je Datei, 50 MB je Beleg, keine ausführbaren Formate, Magic-Bytes-Prüfung).",
       inputSchema: {
         docType: DocRefType,
         docId: z.string().describe("Belegnummer oder ID"),
@@ -36,7 +36,7 @@ export function registerAttachmentTools(server: McpServer, ctx: McpToolsContext)
         // ceil(MAX_BYTES * 4/3) + 4 (Puffer fuer Padding/Zeilenumbrueche).
         const maxBase64Length = Math.ceil((MAX_ATTACHMENT_FILE_BYTES * 4) / 3) + 4;
         if (args.contentBase64.length > maxBase64Length) {
-          return ctx.fail(`Anhang ueberschreitet die Groesse von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
+          return ctx.fail(`Anhang überschreitet die Größe von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
         }
         const org = await ctx.requireOrg();
         const doc = await ctx.resolveDocForAttachment(org.id, args.docType, args.docId);
@@ -55,8 +55,8 @@ export function registerAttachmentTools(server: McpServer, ctx: McpToolsContext)
   server.registerTool(
     "list_attachments",
     {
-      title: "Beleganhaenge auflisten",
-      description: "Listet die Anhaenge eines Belegs.",
+      title: "Beleganhänge auflisten",
+      description: "Listet die Anhänge eines Belegs.",
       inputSchema: {
         docType: DocRefType,
         docId: z.string().describe("Belegnummer oder ID"),
@@ -67,7 +67,7 @@ export function registerAttachmentTools(server: McpServer, ctx: McpToolsContext)
         const org = await ctx.requireOrg();
         const doc = await ctx.resolveDocForAttachment(org.id, args.docType, args.docId);
         const rows = await listAttachments(org.id, args.docType, doc.id);
-        if (rows.length === 0) return ctx.ok("Keine Anhaenge.");
+        if (rows.length === 0) return ctx.ok("Keine Anhänge.");
         return ctx.ok(
           JSON.stringify(
             rows.map((r) => ({ id: r.id, filename: r.filename, mime: r.mime, sizeBytes: r.sizeBytes, uploadedAt: r.createdAt.toISOString() })),
@@ -87,7 +87,7 @@ export function registerAttachmentTools(server: McpServer, ctx: McpToolsContext)
     "remove_attachment",
     {
       title: "Beleganhang entfernen",
-      description: "Entfernt einen Anhang von einem Beleg (kein GoBD-Beleg — die Datei ist loeschbar, die Aktion geht ins ChangeLog).",
+      description: "Entfernt einen Anhang von einem Beleg (kein GoBD-Beleg — die Datei ist löschbar, die Aktion geht ins ChangeLog).",
       inputSchema: {
         docType: DocRefType,
         docId: z.string().describe("Belegnummer oder ID"),

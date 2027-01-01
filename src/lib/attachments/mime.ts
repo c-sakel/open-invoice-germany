@@ -146,7 +146,7 @@ export function validateFileContent(buf: Buffer, filename: string, claimedMime: 
   }
   const isTextClaim = claimedMime === "text/plain" || claimedMime === "text/csv";
   if (sniffed === "text") {
-    return isTextClaim ? { ok: true } : { ok: false, reason: "Dateiinhalt ist Klartext, aber der behauptete Typ erwartet Binaerdaten." };
+    return isTextClaim ? { ok: true } : { ok: false, reason: "Dateiinhalt ist Klartext, aber der behauptete Typ erwartet Binärdaten." };
   }
   return sniffed === claimedMime ? { ok: true } : { ok: false, reason: `Dateiinhalt (${sniffed}) passt nicht zum behaupteten Typ "${claimedMime}".` };
 }

@@ -41,7 +41,7 @@ export const spec = {
   create: {
     path: "/api/v1/Recurring/{id}/run",
     method: "POST",
-    summary: "Faellige Rechnung fuer ein Abo sofort erzeugen (liefert die erzeugte Rechnung mit Positionen; bei Sammelrechnung gemeinsam mit den Abos der Gruppe, Herkunft je Position in lines[].recurringInvoiceId; ohne Verbrauch im Zeitraum 200 mit skipped)",
+    summary: "Fällige Rechnung für ein Abo sofort erzeugen (liefert die erzeugte Rechnung mit Positionen; bei Sammelrechnung gemeinsam mit den Abos der Gruppe, Herkunft je Position in lines[].recurringInvoiceId; ohne Verbrauch im Zeitraum 200 mit skipped)",
     scope: "write",
     response: apiDataResponseSchema(z.union([invoiceSchema, skippedRunSchema])),
     errors: [401, 403, 404, 409, 429],

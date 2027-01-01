@@ -64,7 +64,7 @@ function incomingFailure(ctx: McpToolsContext, e: unknown): Result {
 
 /** Eingabe des MCP-Werkzeugs: Base64 hoechstens fuer 2 MB (plus Rahmen), bevor die Annahme prueft (Speicher, Modellkontext). */
 const mcpReceiveInputSchema = z.object({
-  contentBase64: z.string().min(1).max(Math.ceil((MAX_INCOMING_MCP_BYTES * 4) / 3) + 16, `Die Datei ist zu gross (maximal 2 MB).${TOO_LARGE_HINT}`),
+  contentBase64: z.string().min(1).max(Math.ceil((MAX_INCOMING_MCP_BYTES * 4) / 3) + 16, `Die Datei ist zu groß (maximal 2 MB).${TOO_LARGE_HINT}`),
   fileName: incomingReceiveInputSchema.shape.fileName,
   docType: incomingReceiveInputSchema.shape.docType,
 });

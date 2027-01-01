@@ -14,7 +14,7 @@ export function registerSmallBusinessTools(server: McpServer, ctx: McpToolsConte
     {
       title: "Umsatzgrenzen der Kleinunternehmerregelung auswerten",
       description:
-        "Liefert vereinnahmten und berechneten Netto-Umsatz (EUR) des Jahres und des Vorjahres gegen die Grenzen von 25.000 EUR (Vorjahr bzw. laufendes Jahr nach § 19 Abs. 1 UStG) und 100.000 EUR (laufendes Jahr): level OK | WARN | NEXT_YEAR_LOST | EXCEEDED, reasons, applies (Kleinunternehmerregelung angewendet), Umsatz ausserhalb des Programms aus den Einstellungen und skippedWithoutEur (Fremdwaehrungsbelege ohne EUR-Wert). year optional (Standard: aktuelles Jahr). Hinweis zur Orientierung, keine steuerliche Beratung.",
+        "Liefert vereinnahmten und berechneten Netto-Umsatz (EUR) des Jahres und des Vorjahres gegen die Grenzen von 25.000 EUR (Vorjahr bzw. laufendes Jahr nach § 19 Abs. 1 UStG) und 100.000 EUR (laufendes Jahr): level OK | WARN | NEXT_YEAR_LOST | EXCEEDED, reasons, applies (Kleinunternehmerregelung angewendet), Umsatz außerhalb des Programms aus den Einstellungen und skippedWithoutEur (Fremdwährungsbelege ohne EUR-Wert). year optional (Standard: aktuelles Jahr). Hinweis zur Orientierung, keine steuerliche Beratung.",
       inputSchema: kuQuerySchema.shape,
     },
     async (args): Promise<Result> => {

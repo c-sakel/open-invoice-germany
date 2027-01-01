@@ -63,7 +63,7 @@ export const spec = {
   remove: {
     path: "/api/v1/DocumentTemplate/{id}",
     method: "DELETE",
-    summary: "Belegvorlage loeschen",
+    summary: "Belegvorlage löschen",
     scope: "write",
     response: apiDataResponseSchema(z.object({ deleted: z.boolean() })),
     errors: [401, 403, 404, 429],

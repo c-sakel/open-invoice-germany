@@ -34,7 +34,7 @@ export const portalLinkSchema = z.object({
 
 export const portalLinkWithUrlSchema = z.object({
   link: portalLinkSchema,
-  url: z.string().describe("Vollstaendige Portal-URL; wird nur bei der Anlage und beim Wiederabruf geliefert."),
+  url: z.string().describe("Vollständige Portal-URL; wird nur bei der Anlage und beim Wiederabruf geliefert."),
 });
 
 export const portalUrlSchema = z.object({ url: z.string() });

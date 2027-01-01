@@ -144,7 +144,7 @@ export async function ensureInvoiceArchive(orgId: string, invoiceId: string, sou
   const ref = await dbInternal.invoice.findUnique({ where: { id: invoiceId }, select: { orgId: true, status: true, number: true } });
   if (!ref || ref.orgId !== orgId) throw new NotFoundError("Rechnung nicht gefunden.");
   if (ref.status === "DRAFT" || !ref.number) {
-    throw new InvalidOperationError("Entwuerfe werden nicht archiviert. Zuerst finalisieren.");
+    throw new InvalidOperationError("Entwürfe werden nicht archiviert. Zuerst finalisieren.");
   }
 
   const existing = await loadArchivedSet(orgId, invoiceId);

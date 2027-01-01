@@ -109,6 +109,6 @@ async function releaseClaim(orgId: string, ids: string[], now: Date, previousSlo
       await tx.notificationSettings.updateMany({ where: { orgId, lastAlarmMailAt: now }, data: { lastAlarmMailAt: previousSlot } });
     });
   } catch (e) {
-    console.error("Alarm-Mail: Zuruecksetzen fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
+    console.error("Alarm-Mail: Zurücksetzen fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
   }
 }

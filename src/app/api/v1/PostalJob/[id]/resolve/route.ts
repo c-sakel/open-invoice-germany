@@ -24,7 +24,7 @@ export const spec = {
   resolve: {
     path: "/api/v1/PostalJob/{id}/resolve",
     method: "POST",
-    summary: "Auftrag mit unklarem Ausgang manuell abschliessen (SENT oder NOT_SENT, mit Begruendung)",
+    summary: "Auftrag mit unklarem Ausgang manuell abschliessen (SENT oder NOT_SENT, mit Begründung)",
     scope: "admin",
     request: { body: postalResolveInputSchema },
     response: apiDataResponseSchema(z.object({ status: z.enum(["DONE", "FAILED"]) })),

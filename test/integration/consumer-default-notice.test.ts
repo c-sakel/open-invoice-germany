@@ -78,7 +78,7 @@ async function archived(id: string, kind: "PDF" | "UBL" | "CII"): Promise<Buffer
   return getArchivedInvoiceFile(orgId, id, kind);
 }
 
-describe("Verzugshinweis fuer Verbraucher", () => {
+describe("Verzugshinweis für Verbraucher", () => {
   it("Entwurfs-PDF, festgeschriebenes PDF und archiviertes UBL/CII tragen den Satz bei Verbraucher und aktiver Einstellung", async () => {
     await setting(true);
     const id = await draft(consumerId);

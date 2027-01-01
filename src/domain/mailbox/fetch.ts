@@ -156,14 +156,14 @@ async function notify(orgId: string, now: Date, type: "INBOUND_MAIL_NEW" | "INBO
 }
 
 const ERROR_TITLES: Record<string, string> = {
-  QUOTA_FULL: "Postfach-Abruf pausiert: Die Sichtung ist voll. Bitte Belege uebernehmen oder verwerfen.",
-  SECRET_UNREADABLE: "Postfach-Abruf nicht moeglich: Das gespeicherte Passwort ist nicht lesbar. Bitte neu eingeben.",
+  QUOTA_FULL: "Postfach-Abruf pausiert: Die Sichtung ist voll. Bitte Belege übernehmen oder verwerfen.",
+  SECRET_UNREADABLE: "Postfach-Abruf nicht möglich: Das gespeicherte Passwort ist nicht lesbar. Bitte neu eingeben.",
   AUTH_FAILED: "Postfach-Abruf: Die Anmeldung wurde abgelehnt.",
   MARK_SEEN_FAILED: "Postfach: Mails konnten nicht als gelesen markiert werden (Ordner nur lesbar?). Bereits abgerufene Mails werden nicht doppelt aufgenommen.",
-  OAUTH_REQUIRED: "Dieses Postfach erlaubt keine Anmeldung mit Passwort. Bitte ein App-Passwort oder ein eigenes Postfach fuer Rechnungen verwenden.",
+  OAUTH_REQUIRED: "Dieses Postfach erlaubt keine Anmeldung mit Passwort. Bitte ein App-Passwort oder ein eigenes Postfach für Rechnungen verwenden.",
 };
 function errorTitle(code: string): string {
-  return ERROR_TITLES[code] ?? `Postfach-Abruf gestoert (${code}).`;
+  return ERROR_TITLES[code] ?? `Postfach-Abruf gestört (${code}).`;
 }
 
 async function saveRun(orgId: string, now: Date, error: string | null, fetched: number): Promise<void> {
@@ -180,7 +180,7 @@ async function finish(orgId: string, now: Date, error: string | null, messages: 
   if (error !== null) await notify(orgId, now, "INBOUND_MAIL_ERROR", errorTitle(error), `${error}:${day}`);
   if (staged > 0) await notify(orgId, now, "INBOUND_MAIL_NEW", `${staged} neue Beleg-Anlage(n) im Postfach zur Sichtung`, day);
   const old = await dbInternal.inboundMailAttachment.count({ where: { orgId, status: "INBOX", createdAt: { lt: new Date(now.getTime() - INBOX_REMIND_DAYS * DAY_MS) } } });
-  if (old > 0) await notify(orgId, now, "INBOUND_MAIL_NEW", `${old} Anlage(n) warten seit ueber ${INBOX_REMIND_DAYS} Tagen auf Entscheidung`, `REMIND:${day}`);
+  if (old > 0) await notify(orgId, now, "INBOUND_MAIL_NEW", `${old} Anlage(n) warten seit über ${INBOX_REMIND_DAYS} Tagen auf Entscheidung`, `REMIND:${day}`);
   return { messages, staged, error };
 }
 
@@ -369,7 +369,7 @@ export async function fetchMailboxForOrg(
   }
   const day = berlinDateKey(now);
   for (const domain of limitedDomains) {
-    await notify(orgId, now, "INBOUND_MAIL_ERROR", `Postfach: Das Tageslimit fuer den Absender ${domain} ist erreicht. Weitere Mails bleiben ungelesen und werden spaeter erneut versucht.`, `SENDER_LIMIT:${domain}:${day}`);
+    await notify(orgId, now, "INBOUND_MAIL_ERROR", `Postfach: Das Tageslimit für den Absender ${domain} ist erreicht. Weitere Mails bleiben ungelesen und werden später erneut versucht.`, `SENDER_LIMIT:${domain}:${day}`);
   }
   if (unreadable > 0) {
     await notify(orgId, now, "INBOUND_MAIL_ERROR", `Postfach: ${unreadable} Mail(s) konnten nicht gelesen werden (zu groß oder beschädigt). Sie stehen unter "Übersprungen" und liegen als gelesen im Postfach.`, `MAIL_UNREADABLE:${day}`);

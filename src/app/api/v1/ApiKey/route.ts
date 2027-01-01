@@ -40,7 +40,7 @@ export const spec = {
   list: {
     path: "/api/v1/ApiKey",
     method: "GET",
-    summary: "API-Schluessel auflisten (nie Token/Hash)",
+    summary: "API-Schlüssel auflisten (nie Token/Hash)",
     scope: "admin",
     response: apiListResponseSchema(z.unknown()),
     errors: [401, 403, 429],
@@ -48,7 +48,7 @@ export const spec = {
   create: {
     path: "/api/v1/ApiKey",
     method: "POST",
-    summary: "API-Schluessel erzeugen (Token nur in dieser Antwort sichtbar)",
+    summary: "API-Schlüssel erzeugen (Token nur in dieser Antwort sichtbar)",
     scope: "admin",
     request: { body: createApiKeyInputSchema },
     response: apiDataResponseSchema(z.unknown()),

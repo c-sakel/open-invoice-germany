@@ -23,7 +23,7 @@ import type { SortSpec } from "@/lib/id-filter";
 export const SYNC_CURSOR_MAX = 200;
 
 export const syncFilterShape = {
-  updatedSince: z.iso.datetime({ offset: true }).optional().describe("Nur Datensaetze mit updatedAt >= Zeitpunkt (ISO 8601 mit Zone)"),
+  updatedSince: z.iso.datetime({ offset: true }).optional().describe("Nur Datensätze mit updatedAt >= Zeitpunkt (ISO 8601 mit Zone)"),
   cursor: z.string().min(1).max(SYNC_CURSOR_MAX).optional().describe("nextCursor der Vorseite (nur mit updatedSince)"),
 };
 

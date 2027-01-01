@@ -53,7 +53,7 @@ export const spec = {
   update: {
     path: "/api/v1/Layout/{id}",
     method: "PUT",
-    summary: "Layout-Design aendern (neue Konfiguration = neue Version) oder archivieren; Vorlagen sind nicht aenderbar (400)",
+    summary: "Layout-Design ändern (neue Konfiguration = neue Version) oder archivieren; Vorlagen sind nicht änderbar (400)",
     scope: "write",
     request: { body: updateBodySchema },
     response: apiDataResponseSchema(layoutSchema),

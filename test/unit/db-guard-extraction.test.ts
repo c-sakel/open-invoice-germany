@@ -36,7 +36,7 @@ describe("IncomingExtraction-Guard", () => {
   it("create erlaubt; update/updateMany/updateManyAndReturn/upsert/delete/deleteMany verboten", async () => {
     const data = { orgId, incomingInvoiceId: incomingId, source: "PDF_TEXT", status: "OK", trigger: "MANUAL", createdBy: "tester" };
     const row = await prisma.incomingExtraction.create({ data, select: { id: true } });
-    const re = /unveraenderlich/;
+    const re = /unveränderlich/;
     await expect(prisma.incomingExtraction.update({ where: { id: row.id }, data: { status: "FAILED" } })).rejects.toThrow(re);
     await expect(prisma.incomingExtraction.updateMany({ where: { id: row.id }, data: { status: "FAILED" } })).rejects.toThrow(re);
     await expect(prisma.incomingExtraction.updateManyAndReturn({ where: { id: row.id }, data: { status: "FAILED" } })).rejects.toThrow(re);

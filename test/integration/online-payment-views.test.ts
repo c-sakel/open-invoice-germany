@@ -109,7 +109,7 @@ describe("Einstellungen (Server-Actions)", () => {
 
   it("Einschalten ohne erfolgreichen Test wird abgelehnt (deutscher Text)", async () => {
     const res = await setProviderEnabledAction({ provider: "MOLLIE", enabled: true });
-    expect(res).toEqual({ ok: false, error: "Zum Einschalten ist ein erfolgreicher Verbindungstest noetig." });
+    expect(res).toEqual({ ok: false, error: "Zum Einschalten ist ein erfolgreicher Verbindungstest nötig." });
   });
 
   it("Verbindungstest mit Fake: Erfolg erlaubt Einschalten; Schluesselwechsel schaltet wieder aus und verwirft den Test", async () => {
@@ -151,7 +151,7 @@ describe("Einstellungen (Server-Actions)", () => {
   });
 });
 
-describe("Signaturschluessel (Server-Action)", () => {
+describe("Signaturschlüssel (Server-Action)", () => {
   // Fiktive Werte erst zur Laufzeit zusammensetzen.
   const secret = ["whsec", "a".repeat(32)].join("_");
   const stripeKey = ["sk", "test", "b".repeat(30)].join("_");
@@ -189,7 +189,7 @@ describe("Bezahllink (Server-Actions)", () => {
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toMatch(/[a-zäöü]/);
-    expect(res.error).toBe("Fuer diese Rechnung ist kein Bezahllink moeglich.");
+    expect(res.error).toBe("Für diese Rechnung ist kein Bezahllink möglich.");
   });
 
   it("fremde Org und unbekannte Rechnung -> nicht gefunden", async () => {

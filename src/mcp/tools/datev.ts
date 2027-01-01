@@ -56,7 +56,7 @@ const uiOnlyShape = Object.fromEntries(DATEV_UI_ONLY_KEYS.map((k) => [k, z.unkno
 function rejectUiOnlyKeys(args: unknown): void {
   const obj = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
   for (const k of DATEV_UI_ONLY_KEYS) {
-    if (k in obj && obj[k] !== undefined) throw new DatevError("VALIDATION", `Feld ${k}: Die Bestaetigung der Kontenzuordnung gibt es nur in der Oberflaeche.`);
+    if (k in obj && obj[k] !== undefined) throw new DatevError("VALIDATION", `Feld ${k}: Die Bestätigung der Kontenzuordnung gibt es nur in der Oberfläche.`);
   }
 }
 
@@ -70,7 +70,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "DATEV-Export erzeugen",
       description:
-        "Erzeugt den DATEV-Export (ZIP: Buchungsstapel je Monat, Debitoren, Protokoll; Datei, kein Netzaufruf) fuer die Berliner Monate from..to (JJJJ-MM, ohne laufenden Monat) und schreibt ihn nach outputDir (absolutes, existierendes Verzeichnis; Default <Projekt>/exports; Datei datev-<from>-<to>[-nachtrag]-<Export-Id>.zip, nie ueberschrieben). mode PERIOD = Zeitraum, SUPPLEMENT = Nachtraege in bereits exportierten Monaten. Bereits exportierte Monate nur mit repeat=true. dryRun=true liefert nur die Vorschau (Zaehler, Hinweise, Handbuchungen) und schreibt nichts. Ohne in der Oberflaeche bestaetigte Kontenzuordnung gesperrt (NOT_CONFIRMED), mit eingeschalteter Buchhaltung ebenso ab dem Buchfuehrungsbeginn (REPLACED_BY_JOURNAL, dann export_datev_journal); Vorgaenge davor bleiben hier.",
+        "Erzeugt den DATEV-Export (ZIP: Buchungsstapel je Monat, Debitoren, Protokoll; Datei, kein Netzaufruf) für die Berliner Monate from..to (JJJJ-MM, ohne laufenden Monat) und schreibt ihn nach outputDir (absolutes, existierendes Verzeichnis; Default <Projekt>/exports; Datei datev-<from>-<to>[-nachtrag]-<Export-Id>.zip, nie überschrieben). mode PERIOD = Zeitraum, SUPPLEMENT = Nachträge in bereits exportierten Monaten. Bereits exportierte Monate nur mit repeat=true. dryRun=true liefert nur die Vorschau (Zähler, Hinweise, Handbuchungen) und schreibt nichts. Ohne in der Oberfläche bestätigte Kontenzuordnung gesperrt (NOT_CONFIRMED), mit eingeschalteter Buchhaltung ebenso ab dem Buchführungsbeginn (REPLACED_BY_JOURNAL, dann export_datev_journal); Vorgänge davor bleiben hier.",
       inputSchema: exportInput.shape,
     },
     async (args): Promise<Result> => {
@@ -89,7 +89,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
           writeFileSync(target, bytes, { flag: "wx" });
         } catch (writeError) {
           const reason = writeError instanceof Error ? writeError.message : "unbekannt";
-          return ctx.fail(`Der Export ist im Protokoll gespeichert (Id ${view.id}), die Datei konnte aber nicht geschrieben werden: ${reason}. Bitte per GET /api/v1/DatevExport/${view.id}/file erneut herunterladen; kein Wiederholungslauf noetig.`);
+          return ctx.fail(`Der Export ist im Protokoll gespeichert (Id ${view.id}), die Datei konnte aber nicht geschrieben werden: ${reason}. Bitte per GET /api/v1/DatevExport/${view.id}/file erneut herunterladen; kein Wiederholungslauf nötig.`);
         }
         return ctx.ok(`DATEV-Export geschrieben: ${target}\n${JSON.stringify(serializeDatevExport(view), null, 2)}`);
       } catch (e) {
@@ -102,7 +102,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     "list_datev_exports",
     {
       title: "DATEV-Exportprotokoll auflisten",
-      description: "Listet die Exportlaeufe (neueste zuerst) mit Zeitraum, Zaehlern, SHA-256, Dateien und Handbuchungen.",
+      description: "Listet die Exportläufe (neueste zuerst) mit Zeitraum, Zählern, SHA-256, Dateien und Handbuchungen.",
       inputSchema: datevListQuerySchema.shape,
     },
     async (args): Promise<Result> => {
@@ -120,7 +120,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     "get_datev_status",
     {
       title: "DATEV-Status lesen",
-      description: "Liefert Bestaetigungsstand der Kontenzuordnung, exportierte Monate und Nachtraege in bereits exportierten Monaten.",
+      description: "Liefert Bestätigungsstand der Kontenzuordnung, exportierte Monate und Nachträge in bereits exportierten Monaten.",
       inputSchema: {},
     },
     async (): Promise<Result> => {
@@ -137,7 +137,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     "get_datev_settings",
     {
       title: "DATEV-Einstellungen und Kontenzuordnung lesen",
-      description: "Liefert die DATEV-Einstellungen (inkl. Bestaetigungsstand) und die Kontenzuordnung.",
+      description: "Liefert die DATEV-Einstellungen (inkl. Bestätigungsstand) und die Kontenzuordnung.",
       inputSchema: {},
     },
     async (): Promise<Result> => {
@@ -154,9 +154,9 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
   server.registerTool(
     "update_datev_settings",
     {
-      title: "DATEV-Einstellungen aendern",
+      title: "DATEV-Einstellungen ändern",
       description:
-        "Teil-Update der DATEV-Einstellungen (Beraternummer, Mandantennummer, Sachkontenlaenge, Kontenrahmen, Debitorenmodus, Bank/Kasse, Zahlungen exportieren, ...). Jede Aenderung macht eine bestehende Bestaetigung der Kontenzuordnung hinfaellig; bestaetigt wird nur in der Oberflaeche.",
+        "Teil-Update der DATEV-Einstellungen (Beraternummer, Mandantennummer, Sachkontenlänge, Kontenrahmen, Debitorenmodus, Bank/Kasse, Zahlungen exportieren, ...). Jede Änderung macht eine bestehende Bestätigung der Kontenzuordnung hinfällig; bestätigt wird nur in der Oberfläche.",
       inputSchema: { ...datevSettingsInputSchema.shape, ...uiOnlyShape },
     },
     async (args): Promise<Result> => {
@@ -177,7 +177,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "DATEV-Kontenzuordnung ersetzen",
       description:
-        "Ersetzt die gesamte Kontenzuordnung (rows: kind REVENUE/DOWNPAYMENT/MONEY, key, account, buKey) atomar. Macht eine bestehende Bestaetigung hinfaellig; bestaetigt wird nur in der Oberflaeche.",
+        "Ersetzt die gesamte Kontenzuordnung (rows: kind REVENUE/DOWNPAYMENT/MONEY, key, account, buKey) atomar. Macht eine bestehende Bestätigung hinfällig; bestätigt wird nur in der Oberfläche.",
       inputSchema: { ...datevMappingPutSchema.shape, ...uiOnlyShape },
     },
     async (args): Promise<Result> => {
@@ -195,8 +195,8 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
   server.registerTool(
     "apply_datev_template",
     {
-      title: "DATEV-Kontenrahmen-Vorlage uebernehmen",
-      description: "Uebernimmt SKR03 oder SKR04 als Vorschlag (fehlende Zeilen werden ergaenzt). Die Vorlage ist keine Bestaetigung; die Zuordnung ist mit dem Steuerberater abzustimmen.",
+      title: "DATEV-Kontenrahmen-Vorlage übernehmen",
+      description: "Übernimmt SKR03 oder SKR04 als Vorschlag (fehlende Zeilen werden ergänzt). Die Vorlage ist keine Bestätigung; die Zuordnung ist mit dem Steuerberater abzustimmen.",
       inputSchema: { ...datevTemplateInputSchema.shape, ...uiOnlyShape },
     },
     async (args): Promise<Result> => {

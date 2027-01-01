@@ -43,7 +43,7 @@ export async function resumePausedRecurringWithinTx(
     },
   });
   if (!rec) return { resumed: false, note: "Abo nicht gefunden", skippedPeriods: 0 };
-  if (rec.status === "ACTIVE") return { resumed: false, note: "laeuft bereits", skippedPeriods: 0 };
+  if (rec.status === "ACTIVE") return { resumed: false, note: "läuft bereits", skippedPeriods: 0 };
   if (rec.status !== "PAUSED" && !(rec.status === "ENDED" && opts.allowEnded)) return { resumed: false, note: "beendet, nicht reaktiviert", skippedPeriods: 0 };
 
   let nextRunDate: Date | undefined;
@@ -68,19 +68,19 @@ export async function resumePausedRecurringWithinTx(
     if (plan.kind === "ADVANCE") {
       nextRunDate = plan.nextRunDate;
       skipped = plan.skipped;
-      note = `fortgesetzt, ${skipped} Periode(n) uebersprungen`;
+      note = `fortgesetzt, ${skipped} Periode(n) übersprungen`;
     } else if (plan.kind === "BILL_FALLBACK") {
       if (opts.strict) return { resumed: false, note: plan.reason, skippedPeriods: 0, blocked: true };
       note = `fortgesetzt, ${plan.reason}`;
     }
   } else {
-    note = "fortgesetzt, Rueckstand wird abgerechnet";
+    note = "fortgesetzt, Rückstand wird abgerechnet";
   }
   const res = await tx.recurringInvoice.updateMany({
     where: { id: rec.id, orgId, status: rec.status },
     data: { status: "ACTIVE", ...(nextRunDate ? { nextRunDate } : {}) },
   });
-  if (res.count === 0) return { resumed: false, note: "laeuft bereits", skippedPeriods: 0 };
+  if (res.count === 0) return { resumed: false, note: "läuft bereits", skippedPeriods: 0 };
   // Bedienerpfad (strict) und Regel nach Zahlungseingang tragen verschiedene Typen: der Audit-Text nennt den Auslöser.
   await logActivity(tx, {
     orgId, entityType: "RECURRING", entityId: rec.id, type: opts.strict ? "RECURRING_RESUMED" : "RECURRING_RESUMED_BY_RULE", actor: opts.actor, at: opts.now,

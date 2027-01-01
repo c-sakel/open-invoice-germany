@@ -38,7 +38,7 @@ beforeAll(async () => {
   contactPersonId = contact.id;
   const billing = await dbInternal.customerAddress.create({ data: { orgId, customerId, type: "BILLING", addressLine1: "Rechnungsweg 1", postalCode: "20095", city: "Hamburg" } });
   billingAddressId = billing.id;
-  const method = await dbInternal.paymentMethod.create({ data: { orgId, code: "UEBERWEISUNG_TEST", name: "Ueberweisung (Test)", untdidCode: "58" } });
+  const method = await dbInternal.paymentMethod.create({ data: { orgId, code: "UEBERWEISUNG_TEST", name: "Überweisung (Test)", untdidCode: "58" } });
   paymentMethodId = method.id;
 });
 

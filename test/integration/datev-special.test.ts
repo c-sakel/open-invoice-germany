@@ -72,13 +72,13 @@ describe.skipIf(!have("unzip", "-v"))("Sonderfaelle", () => {
   });
 
   it("USD-Rechnung bucht EUR-Zeilen mit Zusatzinformation, USD-Zahlung ist MANUAL", () => {
-    const line = rows.find((r) => r[47] === '"Fremdwaehrung"');
+    const line = rows.find((r) => r[47] === '"Fremdwährung"');
     expect(line).toBeDefined();
     expect(line?.[48]).toContain("USD");
     expect(line?.[48]).toContain("Kurs 1,200000");
     const pay = items.find((i) => i.itemKey === `pay:${refs.usdPay}`);
     expect(pay?.status).toBe("MANUAL");
-    expect(pay?.reason).toContain("Fremdwaehrung");
+    expect(pay?.reason).toContain("Fremdwährung");
   });
 
   it("IG_LIEFERUNG traegt Feld 40", () => {

@@ -46,14 +46,14 @@ export async function POST(req: Request) {
   const contentLengthHeader = req.headers.get("content-length");
   const contentLength = contentLengthHeader === null ? NaN : Number(contentLengthHeader);
   if (!Number.isFinite(contentLength) || contentLength > MAX_TOTAL_BYTES + CONTENT_LENGTH_TOLERANCE_BYTES) {
-    return NextResponse.json({ error: "Anfrage zu gross" }, { status: 413 });
+    return NextResponse.json({ error: "Anfrage zu groß" }, { status: 413 });
   }
 
   let formData: FormData;
   try {
     formData = await req.formData();
   } catch {
-    return NextResponse.json({ error: "Ungueltige multipart-Anfrage." }, { status: 400 });
+    return NextResponse.json({ error: "Ungültige multipart-Anfrage." }, { status: 400 });
   }
 
   const payloadRaw = formData.get("payload");
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
   try {
     payloadJson = JSON.parse(payloadRaw);
   } catch {
-    return NextResponse.json({ error: "payload ist kein gueltiges JSON." }, { status: 400 });
+    return NextResponse.json({ error: "payload ist kein gültiges JSON." }, { status: 400 });
   }
   // Grobpruefung fuer eine fruehe, verstaendliche 400-Antwort. Massgeblich fuer den
   // eigentlichen Versand ist der Parse-Aufruf INNERHALB von sendDocumentEmail (G5,
@@ -81,11 +81,11 @@ export async function POST(req: Request) {
   const extra: Attachment[] = [];
   for (const f of files) {
     if (f.size > MAX_FILE_BYTES) {
-      return NextResponse.json({ error: `Datei "${f.name}" ueberschreitet die Groesse von 10 MB.` }, { status: 400 });
+      return NextResponse.json({ error: `Datei "${f.name}" überschreitet die Größe von 10 MB.` }, { status: 400 });
     }
     totalBytes += f.size;
     if (totalBytes > MAX_TOTAL_BYTES) {
-      return NextResponse.json({ error: "Anhaenge ueberschreiten insgesamt 20 MB." }, { status: 400 });
+      return NextResponse.json({ error: "Anhänge überschreiten insgesamt 20 MB." }, { status: 400 });
     }
     const contentType = f.type || "application/octet-stream";
     if (!MIME_WHITELIST.has(contentType)) {

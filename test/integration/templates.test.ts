@@ -149,7 +149,7 @@ describe("saveTemplateFromDocument (INVOICE)", () => {
 
   it("zaehlt die Nutzung fort (usageCount/lastUsedAt) und weist unbekannte Payload-Felder beim Parsen ab", async () => {
     const inv = await draftInvoice();
-    const tpl = await saveTemplateFromDocument(orgId, { docType: "INVOICE", docId: inv.id, name: uniqueName("Zaehler") });
+    const tpl = await saveTemplateFromDocument(orgId, { docType: "INVOICE", docId: inv.id, name: uniqueName("Zähler") });
     expect(tpl.usageCount).toBe(0);
     expect(tpl.lastUsedAt).toBeNull();
 

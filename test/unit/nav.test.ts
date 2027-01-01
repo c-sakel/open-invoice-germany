@@ -156,7 +156,7 @@ describe("findPages", () => {
       ["Liquidität", "/buchhaltung/geldvorschau"],
       ["EÜR", "/buchhaltung/auswertungen/euer"],
       ["euer", "/buchhaltung/auswertungen/euer"],
-      ["Umsaetze", "/bankabgleich"],
+      ["Umsätze", "/bankabgleich"],
       ["Journal", "/buchhaltung/journal"],
       ["Briefpapier", "/einstellungen/briefpapier"],
       ["Gutschriften", "/rechnungen?type=CREDIT_NOTE"],

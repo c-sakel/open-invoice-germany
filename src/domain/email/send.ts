@@ -40,7 +40,7 @@ export interface SendDocumentEmailResult {
 
 export class EmailAttachmentsTooLargeError extends Error {
   constructor(totalBytes: number) {
-    super(`Anhaenge ueberschreiten insgesamt ${MAX_EMAIL_ATTACHMENTS_TOTAL_BYTES / (1024 * 1024)} MB (${(totalBytes / (1024 * 1024)).toFixed(1)} MB).`);
+    super(`Anhänge überschreiten insgesamt ${MAX_EMAIL_ATTACHMENTS_TOTAL_BYTES / (1024 * 1024)} MB (${(totalBytes / (1024 * 1024)).toFixed(1)} MB).`);
     this.name = "EmailAttachmentsTooLargeError";
   }
 }

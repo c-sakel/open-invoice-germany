@@ -129,7 +129,7 @@ describe("Liste und Auswahl", () => {
     await bookStock(orgId, full.id, { type: "COUNT", quantityMilli: 12_000 }, { actor: "test" });
     const names = async (bestand?: string) => (await listProductsPage(orgId, { q: "Zange", bestand })).rows.map((r) => r.name);
     expect(await names("niedrig")).toEqual(["Zange knapp"]);
-    expect(await names("gefuehrt")).toEqual(["Zange knapp", "Zange voll"]);
+    expect(await names("geführt")).toEqual(["Zange knapp", "Zange voll"]);
     expect(await names()).toHaveLength(3);
     const byId = new Map((await loadEditorProducts(orgId)).map((p) => [p.id, p.stockMilli]));
     expect([low, full, off].map((p) => byId.get(p.id))).toEqual([4000, 12_000, null]);

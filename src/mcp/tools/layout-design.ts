@@ -29,7 +29,7 @@ export function registerLayoutDesignTools(server: McpServer, ctx: McpToolsContex
     "list_layout_designs",
     {
       title: "Layout-Designs auflisten",
-      description: "Listet die Layout-Designs der Organisation (id, ref `design:<id>`, name, baseLayoutId, currentVersion, archived). Die sieben festen Vorlagen kommen ueber list_pdf_layouts.",
+      description: "Listet die Layout-Designs der Organisation (id, ref `design:<id>`, name, baseLayoutId, currentVersion, archived). Die sieben festen Vorlagen kommen über list_pdf_layouts.",
       inputSchema: { includeArchived: z.boolean().optional().describe("Archivierte Designs einschliessen (Default: nein)") },
     },
     async ({ includeArchived }): Promise<Result> => {
@@ -49,7 +49,7 @@ export function registerLayoutDesignTools(server: McpServer, ctx: McpToolsContex
     {
       title: "Layout-Design speichern",
       description:
-        "Legt ein Layout-Design an (ohne id) oder aendert es (mit id): `config` (version 1) erzeugt bei Aenderung eine neue, unveraenderliche Version; ohne `config` beim Anlegen gilt die Startvorlage `baseLayoutId`. `archived` archiviert/reaktiviert (zugeordnete Designs lassen sich nicht archivieren). Pflichtbloecke und -spalten sind nicht abschaltbar. Zuordnung zu Belegtypen ueber update_branding_settings {layoutId/layoutByType: \"design:<id>\"}.",
+        "Legt ein Layout-Design an (ohne id) oder ändert es (mit id): `config` (version 1) erzeugt bei Änderung eine neue, unveränderliche Version; ohne `config` beim Anlegen gilt die Startvorlage `baseLayoutId`. `archived` archiviert/reaktiviert (zugeordnete Designs lassen sich nicht archivieren). Pflichtblöcke und -spalten sind nicht abschaltbar. Zuordnung zu Belegtypen über update_branding_settings {layoutId/layoutByType: \"design:<id>\"}.",
       inputSchema: { ...layoutDesignSaveSchema.shape, archived: z.boolean().optional() },
     },
     async (args): Promise<Result> => {

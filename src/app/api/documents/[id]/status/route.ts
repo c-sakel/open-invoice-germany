@@ -30,11 +30,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
 
     if (input.action === "MARK_DELIVERED") {
-      return NextResponse.json({ error: "MARK_DELIVERED ist fuer Dokumente nicht gueltig." }, { status: 400 });
+      return NextResponse.json({ error: "MARK_DELIVERED ist für Dokumente nicht gültig." }, { status: 400 });
     }
 
     if (input.action === "MARK_CREATED") {
-      return NextResponse.json({ error: "MARK_CREATED ist fuer Angebote/Auftragsbestaetigungen nicht gueltig (nur fuer Lieferscheine)." }, { status: 400 });
+      return NextResponse.json({ error: "MARK_CREATED ist für Angebote/Auftragsbestaetigungen nicht gültig (nur für Lieferscheine)." }, { status: 400 });
     }
 
     const target = ACTION_TARGET[input.action];

@@ -265,7 +265,7 @@ describe("Akteur statt system", () => {
     await expectMcpActor(before);
   });
 
-  it("UI tagDocumentAction und untagDocumentAction schreiben den Sitzungsnutzer (Aktivitaetsprotokoll)", async () => {
+  it("UI tagDocumentAction und untagDocumentAction schreiben den Sitzungsnutzer (Aktivitätsprotokoll)", async () => {
     const id = await draft();
     const tag = await saveTag(orgId, null, { name: "Akteur-Tag" });
     const actors = async (type: string): Promise<string[]> =>

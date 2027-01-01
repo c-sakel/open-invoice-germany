@@ -20,7 +20,7 @@ export const spec = {
   list: {
     path: "/api/v1/Contact/{id}/vat-checks",
     method: "GET",
-    summary: "Pruefprotokoll der USt-IdNr. eines Kunden (max. 50, neueste zuerst)",
+    summary: "Prüfprotokoll der USt-IdNr. eines Kunden (max. 50, neueste zuerst)",
     scope: "read",
     response: apiListResponseSchema(vatIdCheckSchema),
     errors: [401, 403, 404, 429],

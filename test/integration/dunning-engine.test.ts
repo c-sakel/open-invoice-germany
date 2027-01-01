@@ -352,7 +352,7 @@ describe("Phase 6 — Mahn-Engine (create.ts, state.ts, send.ts, snapshot.ts)", 
     const customerId = await makeCustomer("BUSINESS");
     const fin = await makeFinalizedInvoice(customerId);
     const r0 = await createDunning(fin.id, { now: FIX_DATE });
-    await expect(prisma.dunning.update({ where: { id: r0.dunning.id }, data: { interestAmountCents: 1 } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.dunning.update({ where: { id: r0.dunning.id }, data: { interestAmountCents: 1 } })).rejects.toThrow(/unveränderlich/);
   });
 
   // Phase 14a, Task 3 (R6/R7/R8) — ANS ENDE der Datei gehaengt: legt eigene BaseInterestRate-

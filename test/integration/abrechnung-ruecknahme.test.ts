@@ -153,12 +153,12 @@ describe("Teilrechnung zum Angebot beim Festschreiben", () => {
     await save(lineInput(p.lines[0], { quantityMilli: 1500 }));
     await expect(finalize(p.id)).rejects.toThrow(/Menge 1,5 statt 1/);
     await save(lineInput(p.lines[0], { unitNetPriceCents: 150_000 }));
-    await expect(finalize(p.id)).rejects.toThrow(/Montage.*mehr berechnet.*150000 statt 100000.*zusaetzliche Position/);
+    await expect(finalize(p.id)).rejects.toThrow(/Montage.*mehr berechnet.*150000 statt 100000.*zusätzliche Position/);
     await save(lineInput(p.lines[0], { description: "Montage und Einweisung", unitNetPriceCents: 150_000 }));
-    await expect(finalize(p.id)).rejects.toThrow(/zusaetzliche Position/);
+    await expect(finalize(p.id)).rejects.toThrow(/zusätzliche Position/);
     // Aufschlag auf den ganzen Beleg wirkt wie ein hoeherer Preis.
     await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0])], documentChargePermille: 500 }, "test");
-    await expect(finalize(p.id)).rejects.toThrow(/zusaetzliche Position/);
+    await expect(finalize(p.id)).rejects.toThrow(/zusätzliche Position/);
     await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0]), lineInput(p.lines[0], { description: "Einweisung", unitNetPriceCents: 50_000 })], documentChargePermille: 0 }, "test");
     expect((await finalize(p.id)).grossTotalCents).toBe(178_500);
   });
@@ -170,7 +170,7 @@ describe("Teilrechnung zum Angebot beim Festschreiben", () => {
     await updateDraftInvoice(orgId, a.id, { lines: [lineInput(a.lines[0], { unitNetPriceCents: 9000 })] }, "test");
     await finalize(a.id);
     await updateDraftInvoice(orgId, b.id, { lines: [lineInput(b.lines[0], { unitNetPriceCents: 11_000 })] }, "test");
-    await expect(finalize(b.id)).rejects.toThrow(/zusaetzliche Position/);
+    await expect(finalize(b.id)).rejects.toThrow(/zusätzliche Position/);
   });
 
   it("alter Entwurf neben der festgeschriebenen Umwandlungsrechnung: abgelehnt", async () => {
@@ -188,7 +188,7 @@ describe("Teilrechnung zum Angebot beim Festschreiben", () => {
     const dn = await deliver("QUOTE", q.id);
     const p = await partial(dn.id, { mode: "POSITIONS", lineIds: [dn.lines[0].id] }, "DELIVERY_NOTE");
     await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0], { unitNetPriceCents: 15_000 })] }, "test");
-    await expect(finalize(p.id)).rejects.toThrow(/zusaetzliche Position/);
+    await expect(finalize(p.id)).rejects.toThrow(/zusätzliche Position/);
   });
 });
 
@@ -205,7 +205,7 @@ describe("Lieferschein und spaeter bearbeiteter Entwurf", () => {
     const dn = await deliver("INVOICE", inv.id);
     await updateDraftInvoice(orgId, inv.id, { lines: [lineInput(inv.lines[0], change)] }, "test");
     await finalize((await partial(dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE")).id);
-    await expect(finalize(inv.id)).rejects.toThrow(/ueber den Lieferschein/);
+    await expect(finalize(inv.id)).rejects.toThrow(/über den Lieferschein/);
   });
 
   it("eine unveraenderte Position erbt nicht den Bezug der geloeschten", async () => {
@@ -232,7 +232,7 @@ describe("Lieferschein und spaeter bearbeiteter Entwurf", () => {
     expect((await remainingQuantities(orgId, "INVOICE", a.inv.id)).map((r) => r.remainingMilli)).toEqual([0, 0]);
     const p = await partial(a.dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE");
     await finalize(p.id);
-    await expect(finalize(a.inv.id)).rejects.toThrow(/ueber den Lieferschein/);
+    await expect(finalize(a.inv.id)).rejects.toThrow(/über den Lieferschein/);
 
     const b = await make();
     await finalize(b.inv.id);

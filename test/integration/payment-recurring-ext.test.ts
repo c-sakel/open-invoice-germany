@@ -215,7 +215,7 @@ describe("Recurring: Reaktivierung aus ENDED (maxRuns) + logActivity UPDATED", (
       lines: [line],
     });
     const { updateRecurringInvoice } = await import("@/domain/recurring/update");
-    await updateRecurringInvoice(orgId, rec.id, { title: "Abo Activity-Test (geaendert)" }, "tester");
+    await updateRecurringInvoice(orgId, rec.id, { title: "Abo Activity-Test (geändert)" }, "tester");
 
     const activity = await dbInternal.activityLog.findFirst({ where: { orgId, entityType: "RECURRING", entityId: rec.id, type: "UPDATED" } });
     expect(activity).not.toBeNull();

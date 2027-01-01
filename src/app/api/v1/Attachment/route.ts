@@ -48,7 +48,7 @@ export const GET = withApi(async (req, ctx) => {
 export const POST = withApi(async (_req, ctx) => {
   const v = createBodySchema.parse(ctx.body);
   if (v.contentBase64.length > MAX_ATTACHMENT_BASE64_CHARS) {
-    throw new PayloadTooLargeError(`Anhang ueberschreitet die Groesse von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
+    throw new PayloadTooLargeError(`Anhang überschreitet die Größe von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
   }
   const buffer = Buffer.from(v.contentBase64, "base64");
   try {
@@ -67,7 +67,7 @@ export const spec = {
   list: {
     path: "/api/v1/Attachment",
     method: "GET",
-    summary: "Beleganhaenge auflisten (optional nach docType/docId)",
+    summary: "Beleganhänge auflisten (optional nach docType/docId)",
     scope: "read",
     request: { query: attachmentListFilterSchema },
     response: apiListResponseSchema(z.unknown()),

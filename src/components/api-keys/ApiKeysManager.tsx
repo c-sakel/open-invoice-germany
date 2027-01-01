@@ -140,10 +140,10 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
           <thead>
             <tr className="border-b border-rule text-left text-xs text-ink-muted">
               <th className="py-1 pr-2">Name</th>
-              <th className="py-1 pr-2">Praefix</th>
+              <th className="py-1 pr-2">Präfix</th>
               <th className="py-1 pr-2">Scopes</th>
               <th className="py-1 pr-2">Zuletzt genutzt</th>
-              <th className="py-1 pr-2">Laeuft ab</th>
+              <th className="py-1 pr-2">Läuft ab</th>
               <th className="py-1 pr-2">Status</th>
               <th className="py-1" />
             </tr>

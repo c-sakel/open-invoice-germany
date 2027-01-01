@@ -22,7 +22,7 @@ interface Props {
   templates: { id: string; name: string; docType: string }[];
 }
 
-const WARN_PREFIXES = ["wuerde fehlschlagen", "wuerde nicht erneut", "wuerde verschoben", "wuerde uebersprungen"];
+const WARN_PREFIXES = ["würde fehlschlagen", "würde nicht erneut", "würde verschoben", "würde übersprungen"];
 
 /** Hinweise des Trockenlaufs, die den tatsaechlichen Versand/die Ausfuehrung verhindern oder verzoegern, werden hervorgehoben. */
 export function isPreviewWarning(outcome: string): boolean {

@@ -7,6 +7,6 @@ export function centsToDecimal(cents: number): string {
 }
 
 export function decimalToCents(value: string): number {
-  if (!/^\d{1,10}\.\d{2}$/.test(value)) throw new Error("Ungueltiger Dezimalbetrag.");
+  if (!/^\d{1,10}\.\d{2}$/.test(value)) throw new Error("Ungültiger Dezimalbetrag.");
   return Number(value.replace(".", ""));
 }

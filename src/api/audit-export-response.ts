@@ -21,7 +21,7 @@ export async function auditExportResponse(orgId: string, rawQuery: Record<string
       headers: {
         "content-type": "application/zip",
         "content-length": String(size),
-        "content-disposition": `attachment; filename="pruefer-export-${q.from}-${q.to}.zip"`,
+        "content-disposition": `attachment; filename="prüfer-export-${q.from}-${q.to}.zip"`,
         "cache-control": "no-store",
       },
     });

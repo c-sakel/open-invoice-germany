@@ -21,7 +21,7 @@ export const GET = withApi(async (req, ctx) => {
   const { searchParams } = new URL(req.url);
   const query = exchangeRateQuerySchema.parse(Object.fromEntries(searchParams));
   const pick = await rateFor(ctx.orgId, query.currency, query.date);
-  if (!pick) throw new NotFoundError(`Kein Kurs fuer ${query.currency} zum ${query.date.toISOString().slice(0, 10)} vorhanden.`);
+  if (!pick) throw new NotFoundError(`Kein Kurs für ${query.currency} zum ${query.date.toISOString().slice(0, 10)} vorhanden.`);
   return apiData(serializeExchangeRatePick(query.currency, pick));
 }, { scope: "read" });
 
@@ -35,7 +35,7 @@ export const spec = {
   get: {
     path: "/api/v1/ExchangeRate",
     method: "GET",
-    summary: "Kurs fuer Waehrung und Stichtag gemaess Kursquelle der Organisation (404 ohne Kurs)",
+    summary: "Kurs für Währung und Stichtag gemäß Kursquelle der Organisation (404 ohne Kurs)",
     scope: "read",
     request: { query: exchangeRateQuerySchema },
     response: apiDataResponseSchema(exchangeRatePickSchema),

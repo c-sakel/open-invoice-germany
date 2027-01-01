@@ -2,8 +2,8 @@ export type MailboxSettingsErrorCode = "TEST_REQUIRED" | "NOT_CONFIGURED" | "FET
 
 const SETTINGS_MESSAGES: Record<MailboxSettingsErrorCode, string> = {
   TEST_REQUIRED: "Das Postfach kann erst nach einem erfolgreichen Verbindungstest eingeschaltet werden.",
-  NOT_CONFIGURED: "Server, Benutzer und Passwort sind noch nicht vollstaendig eingetragen.",
-  FETCH_SINCE_INVALID: "Das Datum darf nicht in der Zukunft und hoechstens 365 Tage zurueck liegen.",
+  NOT_CONFIGURED: "Server, Benutzer und Passwort sind noch nicht vollständig eingetragen.",
+  FETCH_SINCE_INVALID: "Das Datum darf nicht in der Zukunft und höchstens 365 Tage zurück liegen.",
 };
 
 export class MailboxSettingsError extends Error {
@@ -16,7 +16,7 @@ export class MailboxSettingsError extends Error {
 /** Die Datei in der Zwischenablage fehlt oder weicht vom gespeicherten Hash ab. */
 export class StagingTamperedError extends Error {
   constructor() {
-    super("Die Datei in der Zwischenablage fehlt oder wurde veraendert.");
+    super("Die Datei in der Zwischenablage fehlt oder wurde verändert.");
     this.name = "StagingTamperedError";
   }
 }
@@ -27,9 +27,9 @@ const INBOUND_MESSAGES: Record<InboundMailErrorCode, string> = {
   NOT_INBOX: "Die Anlage wartet nicht mehr auf eine Entscheidung.",
   CONFLICT: "Die Anlage wurde gleichzeitig anders entschieden.",
   PURGED: "Die verworfene Anlage ist nicht mehr wiederherstellbar.",
-  STAGING_MISSING: "Die Datei in der Zwischenablage fehlt oder wurde veraendert.",
+  STAGING_MISSING: "Die Datei in der Zwischenablage fehlt oder wurde verändert.",
   ALREADY_RECEIVED: "Diese Datei wurde bereits als Eingangsrechnung angenommen.",
-  QUOTA_FULL: "Die Sichtung ist voll. Bitte zuerst Belege uebernehmen oder verwerfen.",
+  QUOTA_FULL: "Die Sichtung ist voll. Bitte zuerst Belege übernehmen oder verwerfen.",
 };
 
 /** Entscheidung ueber eine Postfach-Anlage nicht moeglich; 409. */

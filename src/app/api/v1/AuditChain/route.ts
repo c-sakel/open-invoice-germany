@@ -21,7 +21,7 @@ export const spec = {
   list: {
     path: "/api/v1/AuditChain",
     method: "GET",
-    summary: "Historie der Hash-Ketten-Pruefungen des Aenderungsprotokolls (neueste zuerst)",
+    summary: "Historie der Hash-Ketten-Prüfungen des Änderungsprotokolls (neueste zuerst)",
     scope: "read",
     request: { query: auditChainListQuerySchema },
     response: apiDataResponseSchema(z.array(z.unknown())),

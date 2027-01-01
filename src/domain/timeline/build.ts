@@ -141,7 +141,7 @@ async function invoiceMilestones(orgId: string, invoiceId: string, now: Date): P
         entries.push({
           at: schedule.dueAt,
           kind: "milestone" as const,
-          label: schedule.isDue ? "Mahnstufe faellig" : "Naechste Mahnstufe faellig ab",
+          label: schedule.isDue ? "Mahnstufe fällig" : "Nächste Mahnstufe fällig ab",
         });
       }
     }
@@ -158,7 +158,7 @@ async function quoteMilestones(orgId: string, quoteId: string, now: Date): Promi
     {
       at: q.validUntil,
       kind: "milestone" as const,
-      label: expired ? "Angebot abgelaufen" : "Angebot laeuft ab",
+      label: expired ? "Angebot abgelaufen" : "Angebot läuft ab",
     },
   ];
 }

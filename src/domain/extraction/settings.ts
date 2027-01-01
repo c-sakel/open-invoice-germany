@@ -24,7 +24,7 @@ const ENTITY = "EXTRACTION_SETTINGS";
 export const TEST_DOCUMENT_TEXT = [
   "Musterbeleg GmbH, Beispielweg 1, 00000 Beispielstadt",
   "USt-IdNr. DE000000000",
-  "Rechnung Nr. TEST-0001 vom 2026-01-15, faellig am 2026-01-29",
+  "Rechnung Nr. TEST-0001 vom 2026-01-15, fällig am 2026-01-29",
   "Position Testleistung  100,00 EUR netto",
   "Umsatzsteuer 19 %  19,00 EUR",
   "Gesamtbetrag 119,00 EUR",

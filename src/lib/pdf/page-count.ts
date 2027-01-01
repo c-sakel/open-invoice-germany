@@ -20,6 +20,6 @@ export function countPdfPages(pdf: Buffer): number {
   }
   if (roots.length !== 1) throw new Error("Seitenbaum nicht eindeutig lesbar.");
   const n = roots[0]!;
-  if (!Number.isInteger(n) || n < 1) throw new Error("Ungueltige Seitenzahl.");
+  if (!Number.isInteger(n) || n < 1) throw new Error("Ungültige Seitenzahl.");
   return n;
 }

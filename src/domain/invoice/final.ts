@@ -45,19 +45,19 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
     const quote = await tx.quote.findFirst({ where: { id: input.sourceId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!quote) throw new NotFoundError(`Angebot/Auftragsbestaetigung ${input.sourceId} nicht gefunden.`);
     if (!QUOTE_KINDS_ALLOWED.has(quote.kind)) {
-      throw new FinalInvoiceError(`Nur ein Angebot/eine Auftragsbestaetigung kann Quelle einer Schlussrechnung sein (kind: ${quote.kind}).`);
+      throw new FinalInvoiceError(`Nur ein Angebot/eine Auftragsbestätigung kann Quelle einer Schlussrechnung sein (kind: ${quote.kind}).`);
     }
 
     // Gelesen wird ueber tx, also auf dem Stand, auf dem auch geschrieben wird.
     const linked = await activeQuoteInvoices(tx, orgId, input.sourceId);
     if (linked.converted.length > 0) {
-      throw new FinalInvoiceError(`${quote.number} ist bereits mit der Rechnung ${invoiceLabel(linked.converted[0])} voll berechnet — keine Schlussrechnung moeglich.`);
+      throw new FinalInvoiceError(`${quote.number} ist bereits mit der Rechnung ${invoiceLabel(linked.converted[0])} voll berechnet — keine Schlussrechnung möglich.`);
     }
     if (!linked.downpayments.some((d) => FINALIZED_INVOICE_STATUSES.includes(d.status))) {
-      throw new FinalInvoiceError("Es liegt keine festgeschriebene, nicht stornierte Abschlagsrechnung fuer diese Quelle vor.");
+      throw new FinalInvoiceError("Es liegt keine festgeschriebene, nicht stornierte Abschlagsrechnung für diese Quelle vor.");
     }
     if (linked.finals.length > 0) {
-      throw new FinalInvoiceError("Fuer diese Quelle besteht bereits eine nicht stornierte Schlussrechnung.");
+      throw new FinalInvoiceError("Für diese Quelle besteht bereits eine nicht stornierte Schlussrechnung.");
     }
 
     // Positionen = Gesamtleistung: ALLE Zeilen (auch HEADING/TEXT/SUBTOTAL) 1:1 kopiert,

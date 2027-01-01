@@ -44,17 +44,17 @@ beforeAll(async () => {
 
 describe("PostalJobEvent-Guard (Phase 16d)", () => {
   it("verweigert update/updateMany/upsert/delete/deleteMany", async () => {
-    await expect(prisma.postalJobEvent.update({ where: { id: eventId }, data: { status: "X" } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.postalJobEvent.updateMany({ where: { id: eventId }, data: { status: "X" } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.postalJobEvent.update({ where: { id: eventId }, data: { status: "X" } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.postalJobEvent.updateMany({ where: { id: eventId }, data: { status: "X" } })).rejects.toThrow(/unveränderlich/);
     await expect(
       prisma.postalJobEvent.upsert({
         where: { id: eventId },
         update: { status: "X" },
         create: { jobId, orgId: "o", kind: "CREATED", status: "PENDING" },
       }),
-    ).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.postalJobEvent.delete({ where: { id: eventId } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.postalJobEvent.deleteMany({ where: { id: eventId } })).rejects.toThrow(/unveraenderlich/);
+    ).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.postalJobEvent.delete({ where: { id: eventId } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.postalJobEvent.deleteMany({ where: { id: eventId } })).rejects.toThrow(/unveränderlich/);
   });
 
   it("erlaubt create", async () => {
@@ -68,11 +68,11 @@ describe("PostalJobEvent-Guard (Phase 16d)", () => {
 
 describe("PostalJob-Guard (Phase 16d)", () => {
   it("verweigert delete/deleteMany/upsert", async () => {
-    await expect(prisma.postalJob.delete({ where: { id: jobId } })).rejects.toThrow(/nicht aenderbar/);
-    await expect(prisma.postalJob.deleteMany({ where: { id: jobId } })).rejects.toThrow(/nicht aenderbar/);
+    await expect(prisma.postalJob.delete({ where: { id: jobId } })).rejects.toThrow(/nicht änderbar/);
+    await expect(prisma.postalJob.deleteMany({ where: { id: jobId } })).rejects.toThrow(/nicht änderbar/);
     await expect(
       prisma.postalJob.upsert({ where: { id: jobId }, update: { status: "DONE" }, create: {} as never }),
-    ).rejects.toThrow(/nicht aenderbar/);
+    ).rejects.toThrow(/nicht änderbar/);
   });
 
   it("erlaubt Status, Preis und Verfolgung", async () => {

@@ -321,7 +321,7 @@ export async function importBankDocuments(
   let totalBytes = 0;
   for (const d of docs) totalBytes += d.length;
   if (totalBytes > MAX_CAMT_TOTAL_BYTES) {
-    throw new CamtFormatError("Die Dokumente eines Abrufs sind zusammen zu gross.", "DOCUMENTS_TOO_LARGE");
+    throw new CamtFormatError("Die Dokumente eines Abrufs sind zusammen zu groß.", "DOCUMENTS_TOO_LARGE");
   }
   if (docs.length === 0) {
     return {
@@ -351,7 +351,7 @@ export async function importBankDocuments(
     const parsed = parseCamt(decodeCamtBytes(bytes), { includeDebits });
     for (const st of parsed.statements) {
       if (normalizeIban(st.accountIban) !== expected) {
-        throw new CamtFormatError("Ein Dokument gehoert nicht zum abgerufenen Konto.", "ACCOUNT_MISMATCH");
+        throw new CamtFormatError("Ein Dokument gehört nicht zum abgerufenen Konto.", "ACCOUNT_MISMATCH");
       }
     }
     parsedList.push(parsed);
@@ -519,7 +519,7 @@ async function importParsed(
     }
     const { fresh, doubtful } = await select(dbInternal);
     if (fresh.length > MAX_STORED_TX) {
-      throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
+      throw new CamtFormatError("Zu viele neue Umsätze in einer Datei.", "TOO_MANY_ENTRIES");
     }
     const preview = buildResult("preview", null, fresh.length, planned.length - fresh.length, known, doubtful);
     return supplementMode ? { ...preview, supplement: supplementCounts(fresh) } : preview;
@@ -558,7 +558,7 @@ async function importParsed(
 
       const { fresh, doubtful } = await select(tx);
       if (fresh.length > MAX_STORED_TX) {
-        throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
+        throw new CamtFormatError("Zu viele neue Umsätze in einer Datei.", "TOO_MANY_ENTRIES");
       }
       const duplicateCount = planned.length - fresh.length;
       const known = await knownIbans(tx, orgId);

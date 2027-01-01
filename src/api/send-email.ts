@@ -26,7 +26,7 @@ export const sendActionBodySchema = z.object({
     .array(z.string())
     .optional()
     .describe(
-      "Standardanhaenge: exakte Dateinamen (z. B. RE-50001.pdf) oder Kuerzel \"pdf\" / \"xml\". Feld fehlt = dieselbe Vorbelegung wie im Versand-Dialog (PDF, XRechnung-XML nur bei Rechnungen mit aktivem E-Rechnungs-Default); leeres Array = bewusst keine Standardanhaenge; unbekannter Wert = 400.",
+      "Standardanhänge: exakte Dateinamen (z. B. RE-50001.pdf) oder Kürzel \"pdf\" / \"xml\". Feld fehlt = dieselbe Vorbelegung wie im Versand-Dialog (PDF, XRechnung-XML nur bei Rechnungen mit aktivem E-Rechnungs-Default); leeres Array = bewusst keine Standardanhänge; unbekannter Wert = 400.",
     ),
   attachmentIds: z.array(z.string()).optional(),
   templateId: z.string().optional(),

@@ -25,7 +25,7 @@ export const spec = {
   get: {
     path: "/api/v1/Settings/onlinePayment",
     method: "GET",
-    summary: "Einstellungen der Online-Zahlung lesen (ohne Schluessel)",
+    summary: "Einstellungen der Online-Zahlung lesen (ohne Schlüssel)",
     scope: "admin",
     response: apiDataResponseSchema(onlinePaymentSettingsSchema),
     errors: [401, 403, 429],
@@ -38,6 +38,6 @@ export const spec = {
     request: { body: onlinePaymentSettingsInputSchema },
     response: apiDataResponseSchema(onlinePaymentSettingsSchema),
     errors: [400, 401, 403, 429],
-    errorNotes: { 400: "Schluessel, Einschalter, Methoden und Waehrungen sind nur in der Oberflaeche aenderbar." },
+    errorNotes: { 400: "Schlüssel, Einschalter, Methoden und Währungen sind nur in der Oberfläche änderbar." },
   },
 } satisfies Record<string, RouteSpec>;
