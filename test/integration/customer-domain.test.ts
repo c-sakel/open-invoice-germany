@@ -228,8 +228,8 @@ describe("Phase 8a — custom-fields.ts (§31)", () => {
 
   it("upsertCustomFieldDefinition mit id aktualisiert, ohne Konflikt gegen sich selbst", async () => {
     const org = await makeOrg();
-    const created = await upsertCustomFieldDefinition(org.id, { key: "ändern", label: "Alt", type: "TEXT" });
-    const updated = await upsertCustomFieldDefinition(org.id, { key: "ändern", label: "Neu", type: "TEXT" }, created.id);
+    const created = await upsertCustomFieldDefinition(org.id, { key: "aendern", label: "Alt", type: "TEXT" });
+    const updated = await upsertCustomFieldDefinition(org.id, { key: "aendern", label: "Neu", type: "TEXT" }, created.id);
     expect(updated.label).toBe("Neu");
   });
 

@@ -14,6 +14,8 @@ import { OverdueTable } from "@/components/dunning/OverdueTable";
 import { loadPostalSettings } from "@/domain/postal/settings";
 import { listPendingPostalDunnings } from "@/domain/postal/pending";
 import { PendingPostalBatch } from "@/components/postal/PendingPostalBatch";
+import { buttonClass } from "@/components/ui/Button";
+import { chipClass } from "@/components/ui/chip";
 
 export const dynamic = "force-dynamic";
 
@@ -72,13 +74,14 @@ export default async function MahnwesenPage({ searchParams }: { searchParams: Pr
           <a
             key={s}
             href={listHref("/mahnwesen", { ...keep, state: s })}
-            className={`rounded-md border px-2.5 py-1 ${filter.state === s ? "border-pen/30 bg-pen-wash text-pen" : "border-rule-strong bg-sheet text-ink-soft hover:bg-paper"}`}
+            aria-current={filter.state === s ? "true" : undefined}
+            className={chipClass(filter.state === s)}
           >
             {s === "ACTIVE" ? "Aktiv" : s === "PAUSED" ? "Pausiert" : "Beendet"}
           </a>
         ))}
         {filter.state && (
-          <a href={listHref("/mahnwesen", { ...keep, state: undefined })} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2.5 py-1 text-ink-muted hover:bg-paper">
+          <a href={listHref("/mahnwesen", { ...keep, state: undefined })} className={buttonClass("secondary", "sm")}>
             Filter zurücksetzen
           </a>
         )}

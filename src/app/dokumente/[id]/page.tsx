@@ -35,6 +35,7 @@ import { SaveTemplateDialog } from "@/components/templates/SaveTemplateDialog";
 import type { EmailDocType } from "@/schemas/email";
 import { DocumentStatusCard } from "./_parts/DocumentStatusCard";
 import { DocumentMoreMenu } from "./_parts/DocumentMoreMenu";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -153,7 +154,7 @@ export default async function DokumentDetail({
             <a
               href={`/api/documents/${q.id}/pdf`}
               target="_blank"
-              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              className={buttonClass("secondary", "sm")}
             >
               PDF
             </a>
@@ -164,7 +165,7 @@ export default async function DokumentDetail({
                   auf der Rechnungsseite selbst umgesetzt. */}
               <Link
                 href={`/rechnungen/neu?customerId=${q.customer.id}`}
-                className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+                className={buttonClass("secondary", "sm")}
               >
                 Neue Rechnung
               </Link>

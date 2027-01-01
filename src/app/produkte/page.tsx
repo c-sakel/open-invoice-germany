@@ -22,6 +22,7 @@ import { isLow, productsTracked, trackedTotals } from "@/domain/stock/levels";
 import { productStockPath } from "@/domain/stock/scan";
 import { fromMilli } from "@/lib/editor/parse";
 import { topProducts } from "@/domain/reporting/top-products";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +71,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               </Link>
             </IfAllowed>
             <IfAllowed href="/produkte/neu">
-              <Link href="/produkte/neu" className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+              <Link href="/produkte/neu" className={buttonClass("primary")}>
                 Neues Produkt
               </Link>
             </IfAllowed>
@@ -162,18 +163,19 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               : []),
             {
               key: "revenue",
-              header: "Umsatz 12 M (Top 10)",
+              header: "Umsatz (12 Monate)",
               align: "right",
               mobile: "meta",
               cell: (p) => {
                 const cents = revenueByProduct.get(p.id) ?? 0;
                 const pct = maxRevenue > 0 ? Math.max(0, Math.min(100, Math.round((cents / maxRevenue) * 100))) : 0;
+                if (cents <= 0) return <span className="hidden text-ink-muted md:inline">—</span>;
                 return (
                   <span className="inline-flex items-center justify-end gap-2">
                     <span aria-hidden="true" className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-well">
                       <span className="block h-full rounded-full bg-pen-fill" style={{ width: `${pct}%` }} />
                     </span>
-                    <span className="tabular whitespace-nowrap text-ink-soft">{cents > 0 ? formatCents(cents, currency) : "—"}</span>
+                    <span className="tabular whitespace-nowrap text-ink-soft">{formatCents(cents, currency)}</span>
                   </span>
                 );
               },

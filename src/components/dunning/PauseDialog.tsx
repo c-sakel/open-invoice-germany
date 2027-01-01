@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { berlinDateKey } from "@/lib/berlin-time";
+import { buttonClass } from "@/components/ui/Button";
 
 function isoInDays(days: number): string {
   return berlinDateKey(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
@@ -66,7 +67,7 @@ export function PauseDialog({ invoiceId, triggerClassName }: { invoiceId: string
           </label>
           {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{error}</div>}
           <div className="flex items-center gap-3 pt-1">
-            <button type="button" onClick={submit} disabled={busy} className="rounded-md bg-pen-fill px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+            <button type="button" onClick={submit} disabled={busy} className={buttonClass("primary", "sm")}>
               {busy ? "…" : "Pausieren"}
             </button>
             <button type="button" onClick={() => dialogRef.current?.close()} className="text-sm text-ink-muted hover:text-ink">

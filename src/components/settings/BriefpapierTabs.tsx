@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TabLinks } from "@/components/ui/TabLinks";
 
 export type BriefpapierTab = "briefpapier" | "layouts" | "designer" | "druckoptionen";
 
@@ -17,19 +17,5 @@ const TABS: { tab: BriefpapierTab; label: string; href: string }[] = [
  * server-seitig anhand von `searchParams.tab`, welches Formular gerendert wird.
  */
 export function BriefpapierTabs({ active }: { active: BriefpapierTab }) {
-  return (
-    <nav className="flex flex-wrap gap-4 border-b border-rule text-sm">
-      {TABS.map((t) => (
-        <Link
-          key={t.tab}
-          href={t.href}
-          className={`-mb-px border-b-2 px-1 py-2 font-medium ${
-            active === t.tab ? "border-pen text-pen" : "border-transparent text-ink-muted hover:text-ink"
-          }`}
-        >
-          {t.label}
-        </Link>
-      ))}
-    </nav>
-  );
+  return <TabLinks label="Briefpapier" active={active} tabs={TABS.map((t) => ({ key: t.tab, label: t.label, href: t.href }))} />;
 }

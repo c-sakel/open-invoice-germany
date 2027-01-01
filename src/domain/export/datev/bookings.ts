@@ -177,7 +177,7 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
     const extra: [string, string] | undefined =
       doc.currency !== "EUR"
         ? [
-            "Fremdwährung",
+            "Fremdwaehrung",
             `${doc.currency} ${formatAmountDe(g.grossDoc)}; Kurs ${formatRate(doc.fxRateMicros ?? 0)}${doc.fxRateSource ? `; ${doc.fxRateSource}` : ""}`,
           ]
         : undefined;

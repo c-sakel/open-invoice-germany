@@ -261,7 +261,7 @@ describe("Erstattung nach manueller Gegenbuchung", () => {
     await reconcileAttempt(s.attemptId, { ...state(s.objectId, s.attemptId, 0), chargedBackCents: 1900 }, s.opts);
     expect(await reversalsOf(s.invoiceId)).toEqual([-1900]);
     const ev = await dbInternal.paymentProviderEvent.findMany({ where: { orgId: s.o.orgId, objectId: s.objectId }, select: { detail: true }, orderBy: { receivedAt: "asc" } });
-    expect(ev.at(-1)!.detail).toContain("Rueckbuchung bereits gegengebucht (1900 Cent)");
+    expect(ev.at(-1)!.detail).toContain("Rückbuchung bereits gegengebucht (1900 Cent)");
   });
 
   it("hoehere Erstattung: genau die Differenz wird gegengebucht", async () => {

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface CustomFieldDefRow {
   id: string;
@@ -142,19 +143,19 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
           const f = drafts[d.id];
           if (!f) return null;
           return (
-            <div key={d.id} className="space-y-2 card p-3">
+            <div key={d.id} className="space-y-3 card p-5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 disabled:opacity-40">
+                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`${d.label} nach oben`} className={buttonClass("quiet", "sm")}>
                   ↑
                 </button>
-                <button type="button" onClick={() => move(i, 1)} disabled={i === defs.length - 1} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 disabled:opacity-40">
+                <button type="button" onClick={() => move(i, 1)} disabled={i === defs.length - 1} aria-label={`${d.label} nach unten`} className={buttonClass("quiet", "sm")}>
                   ↓
                 </button>
                 <span>Schlüssel: {d.key}</span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <input className={input} placeholder="Bezeichnung" value={f.label} onChange={(e) => setDraft(d.id, { label: e.target.value })} />
-                <select className={input} value={f.type} onChange={(e) => setDraft(d.id, { type: e.target.value as Fields["type"] })}>
+                <input className={input} aria-label="Bezeichnung" placeholder="Bezeichnung" value={f.label} onChange={(e) => setDraft(d.id, { label: e.target.value })} />
+                <select className={input} aria-label="Art" value={f.type} onChange={(e) => setDraft(d.id, { type: e.target.value as Fields["type"] })}>
                   <option value="TEXT">Text</option>
                   <option value="NUMBER">Zahl</option>
                   <option value="DATE">Datum</option>
@@ -164,7 +165,8 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
                 {f.type === "SELECT" && (
                   <input
                     className={`${input} sm:col-span-2`}
-                    placeholder="Optionen, kommagetrennt"
+                    aria-label="Optionen"
+                    placeholder="Optionen, durch Komma getrennt"
                     value={f.options}
                     onChange={(e) => setDraft(d.id, { options: e.target.value })}
                   />
@@ -179,7 +181,7 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
                 </label>
               </div>
               <div className="flex items-center gap-3">
-                <button type="button" onClick={() => save(d.id, d.sortOrder)} disabled={busyId === d.id} className="rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+                <button type="button" onClick={() => save(d.id, d.sortOrder)} disabled={busyId === d.id} className={buttonClass("primary", "sm")}>
                   Speichern
                 </button>
                 <button type="button" onClick={() => remove(d.id)} disabled={busyId === d.id} className="text-xs font-medium text-stamp hover:underline">
@@ -193,17 +195,18 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
         {defs.length === 0 && <p className="text-sm text-ink-muted">Noch keine Kundenfelder definiert.</p>}
       </div>
 
-      <div className="card p-4">
-        <h3 className="mb-2 text-sm font-semibold text-ink">Neues Kundenfeld</h3>
+      <div className="card p-5">
+        <h2 className="mb-2 font-semibold text-ink">Neues Kundenfeld</h2>
         <div className="grid gap-2 sm:grid-cols-2">
           <input
             className={input}
+            aria-label="Schlüssel"
             placeholder="Schlüssel (a-z, 0-9, _)"
             value={newFields.key}
             onChange={(e) => setNewFields((f) => ({ ...f, key: e.target.value.toLowerCase() }))}
           />
-          <input className={input} placeholder="Bezeichnung" value={newFields.label} onChange={(e) => setNewFields((f) => ({ ...f, label: e.target.value }))} />
-          <select className={input} value={newFields.type} onChange={(e) => setNewFields((f) => ({ ...f, type: e.target.value as Fields["type"] }))}>
+          <input className={input} aria-label="Bezeichnung" placeholder="Bezeichnung" value={newFields.label} onChange={(e) => setNewFields((f) => ({ ...f, label: e.target.value }))} />
+          <select className={input} aria-label="Art" value={newFields.type} onChange={(e) => setNewFields((f) => ({ ...f, type: e.target.value as Fields["type"] }))}>
             <option value="TEXT">Text</option>
             <option value="NUMBER">Zahl</option>
             <option value="DATE">Datum</option>
@@ -213,7 +216,8 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
           {newFields.type === "SELECT" && (
             <input
               className={input}
-              placeholder="Optionen, kommagetrennt"
+              aria-label="Optionen"
+                    placeholder="Optionen, durch Komma getrennt"
               value={newFields.options}
               onChange={(e) => setNewFields((f) => ({ ...f, options: e.target.value }))}
             />
@@ -227,7 +231,7 @@ export function CustomFieldsEditor({ initialDefinitions }: { initialDefinitions:
           type="button"
           onClick={create}
           disabled={creating || !newFields.key.trim() || !newFields.label.trim()}
-          className="mt-3 rounded-md bg-pen-fill px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+          className={`${buttonClass("primary", "sm")} mt-3`}
         >
           {creating ? "…" : "Kundenfeld anlegen"}
         </button>

@@ -11,6 +11,7 @@ import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/Confirm
 import { formatCents } from "@/lib/money";
 import type { CancelPreview } from "@/domain/invoice/cancel-preview";
 import type { BulkCancelResult } from "@/domain/invoice/bulk-cancel";
+import { buttonClass } from "@/components/ui/Button";
 
 type PreviewResponse = { previews: CancelPreview[]; missing: string[]; error?: string };
 
@@ -94,7 +95,7 @@ export function BulkCancelDialog({ ids, onDone }: { ids: string[]; onDone: () =>
   const n = cancellable.length;
   return (
     <>
-      <button type="button" onClick={() => void open()} className="rounded-md bg-stamp-fill px-3 py-1.5 text-sm font-medium text-on-accent">
+      <button type="button" onClick={() => void open()} className={buttonClass("danger", "sm")}>
         Stornieren …
       </button>
       <ConfirmDialog

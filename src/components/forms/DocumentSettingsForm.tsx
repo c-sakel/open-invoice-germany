@@ -35,7 +35,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
             name="onQuoteAccept"
             defaultValue={settings.onQuoteAccept}
             options={[
-              { value: "NONE", label: "Keine — nur Status auf ACCEPTED setzen" },
+              { value: "NONE", label: "Keine, nur als angenommen markieren" },
               { value: "ORDER_CONFIRMATION", label: "Auftragsbestätigung automatisch erzeugen" },
               { value: "INVOICE", label: "Rechnungsentwurf automatisch erzeugen" },
             ]}
@@ -52,7 +52,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
           label="IP-Adresse des Entscheiders speichern"
           name="storeAcceptIp"
           defaultChecked={settings.storeAcceptIp}
-          hint="Datenschutzhinweis: Die IP-Adresse wird nur bei aktivierter Option zusammen mit Name/E-Mail/Kommentar der Online-Entscheidung gespeichert und erscheint nie im Audit-Verlauf (ChangeLog)."
+          hint="Datenschutz: Die IP-Adresse wird nur bei aktivierter Option zusammen mit Name/E-Mail/Kommentar der Online-Entscheidung gespeichert und erscheint nie im Änderungsprotokoll."
         />
         <CheckboxField
           label="Neue Angebote bekommen standardmäßig einen Annahme-Link"

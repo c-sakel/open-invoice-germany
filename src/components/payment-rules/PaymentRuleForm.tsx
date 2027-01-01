@@ -103,7 +103,7 @@ export function PaymentRuleForm({ ruleId, initial, tags, templates, onDone }: Pa
         <span className="font-medium text-ink-soft">Wartezeit (Minuten)</span>
         <input className={inputCls} inputMode="numeric" value={s.delayMinutes} onChange={(e) => patch({ delayMinutes: e.target.value })} />
         <span className="text-xs text-ink-muted">
-          Eine Gegenbuchung innerhalb der Wartezeit verhindert die Aktionen. Die Ausführung erfolgt spätestens mit dem nächsten Scheduler-Lauf.
+          Eine Gegenbuchung innerhalb der Wartezeit verhindert die Aktionen. Die Ausführung erfolgt spätestens beim nächsten Hintergrundlauf.
         </span>
       </label>
 

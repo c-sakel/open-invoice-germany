@@ -39,6 +39,7 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
     <div className="space-y-6">
       <ReportNav current={BASE} year={ctx.year} />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
+      {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Summen und Salden</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
       {error !== null && <ReportError text={error} />}
       {report !== null && (

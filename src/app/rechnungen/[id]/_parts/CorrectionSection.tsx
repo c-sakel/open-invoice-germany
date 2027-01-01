@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CancelInvoiceDialog } from "@/components/invoices/CancelInvoiceDialog";
 import { DuplicateInvoiceButton } from "@/components/DuplicateInvoiceButton";
 import { TYPE_TITLE } from "./invoice-view-model";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * Korrektur- & Vervielfaeltigungs-Erklaerblock (Phase 11d, Task 3) — unveraendert aus der
@@ -53,7 +54,7 @@ export function CorrectionSection({
           {canCancelOrCredit ? (
             <Link
               href={`/rechnungen/${invoiceId}/teilgutschrift`}
-              className="inline-block rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              className={buttonClass("secondary", "sm")}
             >
               Teilgutschrift
             </Link>

@@ -79,7 +79,7 @@ export default async function KostenstellenPage({ searchParams }: { searchParams
           </IfAllowed>
         </div>
       )}
-      <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2">
           {PERIOD_KINDS.map((k) => (
             <Link
@@ -108,7 +108,7 @@ export default async function KostenstellenPage({ searchParams }: { searchParams
         ) : (
           <div className="flex items-center gap-2">
             {p.prevStart ? <Link href={hrefWith({ von: p.prevStart })} aria-label="Zeitraum davor" className={buttonClass("secondary", "sm")}>←</Link> : null}
-            <span className="min-w-36 text-center text-sm font-medium text-ink">{p.label}</span>
+            <span className="min-w-24 text-center text-sm font-medium text-ink">{p.label}</span>
             {p.nextStart ? <Link href={hrefWith({ von: p.nextStart })} aria-label="Zeitraum danach" className={buttonClass("secondary", "sm")}>→</Link> : null}
           </div>
         )}

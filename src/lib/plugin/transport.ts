@@ -34,7 +34,7 @@ export function createPluginTransport(hosts: ReadonlySet<string>, fetchImpl?: ty
         ...(fetchImpl ? { fetchImpl } : {}),
       });
     } catch (e) {
-      if (e instanceof ExternalHttpError) throw new PluginError(e.message.startsWith("Antwort zu gross") ? "TOO_LARGE" : "NETWORK_FAILED");
+      if (e instanceof ExternalHttpError) throw new PluginError(e.message.startsWith("Antwort zu groß") ? "TOO_LARGE" : "NETWORK_FAILED");
       throw e;
     }
   };

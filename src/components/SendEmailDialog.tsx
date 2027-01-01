@@ -4,6 +4,7 @@ import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EmailDocType } from "@/schemas/email";
+import { buttonClass } from "@/components/ui/Button";
 
 interface PrefillResult {
   docType: EmailDocType;
@@ -379,10 +380,10 @@ export function SendEmailDialog({
               {sendError && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{sendError}</div>}
 
               <div className="flex items-center gap-3 pt-2">
-                <button type="button" onClick={doPreview} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+                <button type="button" onClick={doPreview} className={buttonClass("secondary", "sm")}>
                   Vorschau
                 </button>
-                <button type="button" onClick={doSend} disabled={sendBusy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+                <button type="button" onClick={doSend} disabled={sendBusy} className={buttonClass("primary")}>
                   {sendBusy ? "Sende…" : "Senden"}
                 </button>
                 <button type="button" onClick={close} className="text-sm text-ink-muted hover:text-ink">

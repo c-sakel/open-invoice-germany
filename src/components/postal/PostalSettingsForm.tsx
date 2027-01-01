@@ -7,6 +7,7 @@ import type { PostalSettingsDto } from "@/domain/postal/ui";
 import { parseDecimalInput } from "@/lib/money";
 import { inputCls, ErrorBanner } from "@/components/forms/fields";
 import { EFFECTIVE_BANNER } from "./format";
+import { buttonClass } from "@/components/ui/Button";
 
 type Mode = PostalSettingsDto["mode"];
 
@@ -236,7 +237,7 @@ export function PostalSettingsForm({ initial }: { initial: PostalSettingsDto }) 
       <button
         type="submit"
         disabled={pending || (needsAck && !ack)}
-        className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+        className={buttonClass("primary")}
       >
         {pending ? "Speichern…" : "Einstellungen speichern"}
       </button>

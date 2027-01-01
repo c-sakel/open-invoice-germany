@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { BriefpapierTabs } from "@/components/settings/BriefpapierTabs";
 import { buttonClass } from "@/components/ui/Button";
 import { LayoutDesigner } from "@/components/settings/layout-designer/LayoutDesigner";
+import { chipClass } from "@/components/ui/chip";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export default async function LayoutDesignerPage({ searchParams }: { searchParam
           <Link
             key={d.id}
             href={`/einstellungen/briefpapier/designer?id=${d.id}`}
-            className={`rounded-full px-3 py-1 ring-1 ring-inset ${d.id === current?.id ? "bg-pen-fill text-on-accent ring-pen" : "text-ink-soft ring-rule-strong hover:bg-well"}`}
+            className={chipClass(d.id === current?.id)}
           >
             {d.name}
             {d.archived ? " (archiviert)" : ""}

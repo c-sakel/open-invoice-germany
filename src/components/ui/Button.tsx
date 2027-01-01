@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, Ref } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "tonal" | "quiet" | "danger-quiet";
+export type ButtonVariant = "primary" | "secondary" | "tonal" | "quiet" | "danger" | "danger-quiet";
 export type ButtonSize = "sm" | "md";
 
 const BASE =
@@ -11,6 +11,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   secondary: "bg-sheet text-ink shadow-card ring-1 ring-inset ring-rule hover:bg-well",
   tonal: "bg-pen-wash text-pen hover:bg-pen-fill hover:text-on-accent",
   quiet: "text-ink-soft hover:bg-well hover:text-ink",
+  danger: "bg-stamp-fill text-on-accent hover:brightness-110",
   "danger-quiet": "text-stamp hover:bg-well",
 };
 

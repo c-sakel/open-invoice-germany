@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { safeRedirectPath } from "@/lib/http/safe-redirect";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Zweiter Schritt der Anmeldung: Code aus der Authenticator-App oder Wiederherstellungscode. */
 export function SecondFactorForm({ redirectTo }: { redirectTo: string }) {
@@ -57,7 +58,7 @@ export function SecondFactorForm({ redirectTo }: { redirectTo: string }) {
             required
           />
         </label>
-        <button type="submit" disabled={busy} className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+        <button type="submit" disabled={busy} className={`${buttonClass("primary")} w-full`}>
           {busy ? "…" : "Anmelden"}
         </button>
         <button type="button" onClick={() => { setRecovery(!recovery); setCode(""); setError(null); }} className="w-full text-center text-sm text-pen hover:underline">

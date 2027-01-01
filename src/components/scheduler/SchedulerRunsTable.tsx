@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 interface Run {
   id: string;
@@ -12,6 +13,33 @@ interface Run {
   finishedAt: string | null;
   summaryJson: string | null;
   error: string | null;
+}
+
+const JOB_LABELS: Record<string, string> = {
+  fx: "Wechselkurse",
+  recurring: "Wiederkehrende Rechnungen",
+  "auto-send": "Abo-Rechnungen versenden",
+  dunning: "Mahnungen",
+  postal: "Postversand",
+  archive: "Belegarchiv",
+  mailbox: "Rechnungs-Postfach",
+  plugins: "Belegquellen",
+  extraction: "Belege auslesen",
+  "bank-fetch": "Kontoabruf",
+  "online-payments": "Online-Zahlungen",
+  "payment-rules": "Regeln nach Zahlungseingang",
+  accounting: "Buchen",
+  notifications: "Benachrichtigungen",
+  webhooks: "Webhooks",
+  audit: "Änderungsprotokoll prüfen",
+  cleanup: "Aufräumen",
+};
+const STATUS_LABELS: Record<string, string> = { RUNNING: "läuft", OK: "erledigt", FAILED: "Fehler" };
+
+function duration(run: Run): string {
+  if (!run.finishedAt) return "—";
+  const ms = new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime();
+  return ms < 1000 ? "unter 1 s" : `${Math.round(ms / 1000)} s`;
 }
 
 const STATUS_CLS: Record<string, string> = {
@@ -54,36 +82,44 @@ export function SchedulerRunsTable({ initialRuns }: { initialRuns: Run[] }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
-        <button type="button" onClick={runNow} disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+        <button type="button" onClick={runNow} disabled={busy} className={buttonClass("primary")}>
           {busy ? "Läuft…" : "Jetzt prüfen"}
         </button>
         {error && <span className="text-xs text-stamp">{error}</span>}
       </div>
 
-      <div className="overflow-x-auto card">
+      <div tabIndex={0} role="region" aria-label="Letzte Läufe" className="overflow-x-auto card p-2 sm:p-3">
         <table className="w-full text-sm">
-          <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
+          <thead className="text-left text-xs text-ink-muted">
             <tr>
-              <th className="px-3 py-2">Job</th>
+              <th className="px-3 py-2">Aufgabe</th>
               <th className="px-3 py-2">Auslöser</th>
               <th className="px-3 py-2">Status</th>
               <th className="px-3 py-2">Gestartet</th>
-              <th className="px-3 py-2">Beendet</th>
+              <th className="px-3 py-2">Dauer</th>
               <th className="px-3 py-2">Ergebnis</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-rule">
             {runs.map((r) => (
               <tr key={r.id}>
-                <td className="px-3 py-2 font-medium text-ink">{r.job}</td>
-                <td className="px-3 py-2 text-ink-soft">{r.trigger}</td>
+                <td className="px-3 py-2 font-medium text-ink">{JOB_LABELS[r.job] ?? r.job}</td>
+                <td className="px-3 py-2 text-ink-soft">{r.trigger === "SCHEDULER" || r.trigger === "CRON" ? "Automatisch" : r.trigger === "MANUAL" ? "Von Hand" : r.trigger}</td>
                 <td className="px-3 py-2">
-                  <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status] ?? "bg-well text-ink-soft"}`}>{r.status}</span>
+                  <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_CLS[r.status] ?? "bg-well text-ink-soft"}`}>{STATUS_LABELS[r.status] ?? r.status}</span>
                 </td>
                 <td className="px-3 py-2 text-ink-soft">{deDateTime(r.startedAt)}</td>
-                <td className="px-3 py-2 text-ink-soft">{deDateTime(r.finishedAt)}</td>
+                <td className="px-3 py-2 text-ink-soft">{duration(r)}</td>
                 <td className="px-3 py-2 text-xs text-ink-muted">
-                  <span className="line-clamp-2 break-all">{r.error ?? r.summaryJson ?? "—"}</span>
+                  {r.error && <p className="break-words text-stamp">{r.error}</p>}
+                  {r.summaryJson && r.summaryJson !== "{}" ? (
+                    <details>
+                      <summary className="cursor-pointer">Einzelheiten</summary>
+                      <code className="mt-1 block max-w-sm break-all">{r.summaryJson}</code>
+                    </details>
+                  ) : r.error ? null : (
+                    "—"
+                  )}
                 </td>
               </tr>
             ))}

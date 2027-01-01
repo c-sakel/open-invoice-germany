@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 // server-seitig ohnehin ueber die Prop (login/page.tsx ruft safeBrand()); dieser Default
 // ist nur eine Typ-Absicherung fuer Aufrufer ohne Marke.
 import { DEFAULT_APP_NAME, DEFAULT_APP_SHORT_NAME } from "@/lib/brand-defaults";
+import { buttonClass } from "@/components/ui/Button";
 
 export function AuthForm({
   mode,
@@ -99,7 +100,7 @@ export function AuthForm({
         <button
           type="submit"
           disabled={busy}
-          className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+          className={`${buttonClass("primary")} w-full`}
         >
           {busy ? "…" : isSetup ? "Konto erstellen" : "Anmelden"}
         </button>

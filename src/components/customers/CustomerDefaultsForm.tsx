@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseDecimalInput } from "@/lib/money";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface CustomerDefaultsData {
   defaultCurrency: string | null;
@@ -113,7 +114,7 @@ export function CustomerDefaultsForm({ customerId, initial }: { customerId: stri
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={eInvoicePreferred} onChange={(e) => setEInvoicePreferred(e.target.checked)} className="h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" />
-          <span className="font-medium text-ink-soft">E-Rechnung bevorzugt (kann die Org-Vorbelegung nur einschalten)</span>
+          <span className="font-medium text-ink-soft">E-Rechnung bevorzugen</span>
         </label>
       </div>
       <label className="flex flex-col gap-1 text-sm">
@@ -125,7 +126,7 @@ export function CustomerDefaultsForm({ customerId, initial }: { customerId: stri
         <textarea className={input} rows={2} value={paymentTermsText} onChange={(e) => setPaymentTermsText(e.target.value)} />
       </label>
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+        <button type="submit" disabled={busy} className={buttonClass("primary")}>
           {busy ? "Speichern…" : "Vorgaben speichern"}
         </button>
         {saved && <span className="text-xs text-ledger">Gespeichert.</span>}

@@ -339,7 +339,7 @@ describe("Zuordnung und Faelligkeit (Randfaelle)", () => {
     await processIncomingDue(o.id, new Date("2241-06-20T10:00:00.000Z"), on, later, 3);
     expect(later.INCOMING_DUE).toBe(7);
     const titles = (await dbInternal.notification.findMany({ where: { orgId: o.id, type: "INCOMING_DUE" }, select: { title: true } })).map((n) => n.title);
-    expect(titles.filter((x) => x.includes("ueberfaellig seit 17.06.2241"))).toHaveLength(7);
+    expect(titles.filter((x) => x.includes("überfällig seit 17.06.2241"))).toHaveLength(7);
     expect(new Set(ids).size).toBe(7);
   });
 });
@@ -388,8 +388,8 @@ describe("Fälligkeit", () => {
     const notes = await dbInternal.notification.findMany({ where: { orgId: dueOrg, type: "INCOMING_DUE" }, select: { title: true, link: true, entityId: true } });
     expect(notes).toHaveLength(2);
     expect(notes.map((n) => n.entityId)).not.toContain(paid);
-    expect(notes.find((n) => n.entityId === late)?.title).toMatch(/ueberfaellig seit 10\.06\.2241/);
-    expect(notes.find((n) => n.entityId === soon)?.title).toMatch(/faellig am 17\.06\.2241/);
+    expect(notes.find((n) => n.entityId === late)?.title).toMatch(/überfällig seit 10\.06\.2241/);
+    expect(notes.find((n) => n.entityId === soon)?.title).toMatch(/fällig am 17\.06\.2241/);
     expect(notes.find((n) => n.entityId === soon)?.link).toBe(`/eingang/${soon}`);
   });
 });

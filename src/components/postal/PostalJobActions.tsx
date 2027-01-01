@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { cancelPostalJobAction, resolveUnknownPostalJobAction } from "@/app/actions/postal";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { remainingLabel } from "./format";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * Aktionen je Postauftrag: Stornieren (nur QUEUED/HOLD/DRAFT binnen 15 Minuten) und
@@ -90,7 +91,7 @@ export function PostalJobActions({
           <button
             type="button"
             onClick={() => resolveRef.current?.showModal()}
-            className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper"
+            className={buttonClass("secondary", "sm")}
           >
             {staleTest ? "Als nicht versendet abschließen" : "Manuell abschließen"}
           </button>
@@ -124,7 +125,7 @@ export function PostalJobActions({
                 <button
                   type="submit"
                   disabled={pending || note.trim().length < 3}
-                  className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+                  className={buttonClass("primary", "sm")}
                 >
                   Abschließen
                 </button>

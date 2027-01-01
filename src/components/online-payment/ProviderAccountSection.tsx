@@ -13,6 +13,7 @@ import { canEnableProvider, MODE_LABEL, PROVIDER_LABEL, STRIPE_WEBHOOK_EVENTS } 
 import { TWO_DECIMAL_CURRENCIES } from "@/lib/payment/amount";
 import { inputCls, ErrorBanner } from "@/components/forms/fields";
 import { deDateTimeValue } from "./format";
+import { buttonClass } from "@/components/ui/Button";
 
 const btnPrimary = "rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60";
 const btnSecondary = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
@@ -229,7 +230,7 @@ export function ProviderAccountSection({
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={pending} className={btnPrimary}>Schlüssel speichern</button>
           {account.hasApiKey && (
-            <button type="button" onClick={removeKey} disabled={pending} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-stamp hover:bg-paper disabled:opacity-60">
+            <button type="button" onClick={removeKey} disabled={pending} className={`${buttonClass("secondary")} text-stamp`}>
               Entfernen
             </button>
           )}
@@ -283,7 +284,7 @@ export function ProviderAccountSection({
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={pending} className={btnPrimary}>Signaturschlüssel speichern</button>
               {account.hasWebhookSecret && (
-                <button type="button" onClick={removeSecret} disabled={pending} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-stamp hover:bg-paper disabled:opacity-60">
+                <button type="button" onClick={removeSecret} disabled={pending} className={`${buttonClass("secondary")} text-stamp`}>
                   Entfernen
                 </button>
               )}

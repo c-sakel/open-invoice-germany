@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { RowPaymentDialog } from "@/components/list/RowPaymentDialog";
 import { PaymentForm } from "@/components/PaymentForm";
 import { formatCents } from "@/lib/money";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * Phase 13c, Task 3 (Review-Fund zu Task 3, Task 5): die Zahlungserfassung sitzt nicht mehr
@@ -69,7 +70,7 @@ export function PaymentDialog({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+        className={buttonClass("secondary", "sm")}
       >
         Zahlung erfassen
       </button>

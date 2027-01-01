@@ -99,9 +99,11 @@ const open = (key: YearEndKey, count: number): Auto => ({ key, count, state: cou
 async function openReceipts(where: ReturnType<typeof receiptsToBookWhere>, end: Date): Promise<number> {
   const [dated, late] = await Promise.all([
     dbInternal.incomingInvoice.count({ where: { AND: [where, { OR: [{ issueDate: { lt: end } }, { issueDate: null, receivedAt: { lt: end } }] }] } }),
-    dbInternal.incomingInvoice.findMany({ where: { AND: [where, { issueDate: null, receivedAt: { gte: end }, manualJson: { not: null } }] }, select: INCOMING_DOC_SELECT }),
+    dbInternal.incomingInvoice.findMany({ where: { AND: [where, { issueDate: null, receivedAt: { gte: end } }] }, select: { ...INCOMING_DOC_SELECT, receivedAt: true } }),
   ]);
-  return dated + late.filter((r) => (effectiveHeader(r).issueDate ?? end) < end).length;
+  // Im Januar hochgeladen und noch ohne Datum: kann ins alte Jahr gehoeren, also nicht "alles erledigt" melden.
+  const unclearUntil = new Date(end.getTime() + 31 * 86_400_000);
+  return dated + late.filter((r) => { const day = effectiveHeader(r).issueDate; return day ? day < end : r.receivedAt < unclearUntil; }).length;
 }
 
 /** Einnahmen, die noch Entwurf sind (hochgeladen oder angefangen); ohne Rechnungsdatum zaehlt der Tag, an dem sie dazukamen. Null = die Firma nutzt das nicht. */

@@ -8,6 +8,7 @@ import { rateLimit, RateLimitError } from "@/lib/rate-limit";
 import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { DecisionForm } from "./DecisionForm";
 import { LineItemsTable } from "@/components/LineItemsTable";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -92,7 +93,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
         </h1>
         <a
           href={`/api/public/angebot/${token}/pdf`}
-          className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+          className={buttonClass("secondary", "sm")}
         >
           {t.downloadPdf}
         </a>

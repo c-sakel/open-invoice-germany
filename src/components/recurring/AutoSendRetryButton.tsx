@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RowPaymentDialog } from "@/components/list/RowPaymentDialog";
 import { retryAutoSendAction } from "@/app/rechnungen/[id]/auto-send-actions";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * "Erneut versuchen" fuer den automatischen Versand einer Abo-Rechnung (Belegansicht).
@@ -45,7 +46,7 @@ export function AutoSendRetryButton({ invoiceId, status }: { invoiceId: string; 
         type="button"
         disabled={busy}
         onClick={() => (unclear ? (setError(null), setOpen(true)) : void run(false))}
-        className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
+        className={buttonClass("secondary", "sm")}
       >
         Erneut versuchen
       </button>
@@ -78,14 +79,14 @@ export function AutoSendRetryButton({ invoiceId, status }: { invoiceId: string; 
                 type="button"
                 disabled={busy}
                 onClick={() => void run(true)}
-                className="rounded-md bg-pen-fill px-3 py-1.5 font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-50"
+                className={buttonClass("primary", "sm")}
               >
                 {busy ? "Sende…" : "Trotzdem erneut senden"}
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-ink-soft hover:bg-paper"
+                className={buttonClass("secondary", "sm")}
               >
                 Abbrechen
               </button>

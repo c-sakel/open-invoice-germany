@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PrintSettingsInput, PrintBooleanKey } from "@/schemas";
 import { parseClampedNumberInput } from "@/lib/forms/clamped-number-input";
+import { buttonClass } from "@/components/ui/Button";
 
 const LABELS: Record<PrintBooleanKey, string> = {
   showFooter: "Fußzeile anzeigen",
@@ -98,7 +99,7 @@ export function PrintSettingsForm({ initial }: { initial: PrintSettingsInput }) 
         type="button"
         onClick={save}
         disabled={saving}
-        className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+        className={buttonClass("primary")}
       >
         {saving ? "Speichern…" : "Einstellungen speichern"}
       </button>

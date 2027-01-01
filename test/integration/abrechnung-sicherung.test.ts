@@ -154,7 +154,7 @@ describe("Lieferschein aus einer Rechnung zum Angebot, die Rechnung ist stornier
     await finalize((await dn.bill()).id);
     await expect(toInvoice(q.id)).rejects.toThrow(/bereits berechnet/);
     await finalize((await partial(q.id, { mode: "NET_AMOUNT", amountCents: 70_000 })).id);
-    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 100 })).rejects.toThrow(/uebersteig/);
+    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 100 })).rejects.toThrow(/übersteig/);
   });
 
   it.each(["Abschlag", "Teilrechnung aus dem Bestand"])("umbenannter Anteil: %s zaehlt auch ueber den Lieferschein zum Angebot", async (kind) => {
@@ -166,7 +166,7 @@ describe("Lieferschein aus einer Rechnung zum Angebot, die Rechnung ist stornier
     const dn = await deliver("INVOICE", share.id);
     await cancel(share.id);
     const viaNote = await dn.bill();
-    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 80_000 })).rejects.toThrow(/uebersteig/);
+    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 80_000 })).rejects.toThrow(/übersteig/);
     const old = await beside(viaNote.id, () => partial(q.id, { mode: "NET_AMOUNT", amountCents: 80_000 }));
     await finalize(viaNote.id);
     await expect(finalize(old.id)).rejects.toThrow(/übersteigen/);

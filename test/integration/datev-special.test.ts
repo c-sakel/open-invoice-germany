@@ -72,7 +72,7 @@ describe.skipIf(!have("unzip", "-v"))("Sonderfaelle", () => {
   });
 
   it("USD-Rechnung bucht EUR-Zeilen mit Zusatzinformation, USD-Zahlung ist MANUAL", () => {
-    const line = rows.find((r) => r[47] === '"Fremdwährung"');
+    const line = rows.find((r) => r[47] === '"Fremdwaehrung"');
     expect(line).toBeDefined();
     expect(line?.[48]).toContain("USD");
     expect(line?.[48]).toContain("Kurs 1,200000");

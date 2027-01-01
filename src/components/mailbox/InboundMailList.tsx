@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { acceptInboundAction, acceptInboundBatchAction, discardInboundAction, restoreInboundAction } from "@/app/eingang/postfach/actions";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
 import { formatReceivedAt, sizeLabel } from "@/components/incoming/incoming-ui";
 import { ACCEPT_DOC_TYPES, DOC_TYPE_HINT, UI_MAX_ACCEPT_BATCH as MAX_ACCEPT_BATCH, PREVIEW_CAVEAT, previewAmount, previewKindLabel, skipText, toPreviewView, type AcceptDocType, type InboxTab } from "./mailbox-ui";
@@ -112,7 +112,7 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
 
       <div className="mt-2 flex flex-wrap gap-2 pl-0 sm:pl-7">
         {(row.status === "INBOX" || (row.status === "DISCARDED" && !row.purged)) && (
-          <a href={`/api/inbound-mail/${row.id}/file`} className="inline-flex min-h-9 items-center rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1 text-[0.8125rem] text-ink-soft hover:bg-paper">
+          <a href={`/api/inbound-mail/${row.id}/file`} className={buttonClass("secondary", "sm")}>
             Datei laden
           </a>
         )}

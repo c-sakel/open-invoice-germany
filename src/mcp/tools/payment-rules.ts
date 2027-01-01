@@ -58,7 +58,7 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
       try {
         const org = await ctx.requireOrg();
         const saved = id ? await updatePaymentRule(org.id, id, fields, MCP_ACTOR) : await createPaymentRule(org.id, fields, MCP_ACTOR);
-        return ctx.ok(`Regel "${saved.name}" ${id ? "geaendert" : "angelegt"} (${saved.active ? "aktiv" : "inaktiv"}, ${saved.trigger}, Aktionen: ${saved.actions.map((a) => a.type).join(", ")}).\n\n${JSON.stringify(serializePaymentRule(saved), null, 2)}`);
+        return ctx.ok(`Regel "${saved.name}" ${id ? "geändert" : "angelegt"} (${saved.active ? "aktiv" : "inaktiv"}, ${saved.trigger}, Aktionen: ${saved.actions.map((a) => a.type).join(", ")}).\n\n${JSON.stringify(serializePaymentRule(saved), null, 2)}`);
       } catch (e) {
         return fail(ctx, e);
       }

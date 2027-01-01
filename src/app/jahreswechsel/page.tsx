@@ -7,6 +7,7 @@ import { defaultYearEndYear, YEAR_END_MAX, YEAR_END_MIN, yearEndChecklist } from
 import { berlinYear } from "@/lib/berlin-time";
 import { formatIsoDayDe } from "@/lib/iso-day";
 import { getActiveOrg } from "@/lib/org";
+import { chipClass } from "@/components/ui/chip";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function JahreswechselPage({ searchParams }: { searchParams
               key={y}
               href={`/jahreswechsel?jahr=${y}`}
               aria-current={y === year ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium ${y === year ? "bg-pen-wash text-pen" : "text-ink-soft hover:bg-well"}`}
+              className={chipClass(y === year)}
             >
               {y}
             </Link>

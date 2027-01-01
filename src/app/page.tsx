@@ -68,13 +68,13 @@ function MarketingPage() {
         <div className="flex flex-wrap gap-3">
           <Link
             href="/login"
-            className="rounded-md bg-pen-fill px-5 py-2.5 font-medium text-on-accent hover:bg-pen-fill-hover"
+            className={buttonClass("primary")}
           >
             Anmelden
           </Link>
           <a
             href={SOURCE_URL}
-            className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-5 py-2.5 font-medium text-ink-soft hover:bg-paper"
+            className={buttonClass("secondary")}
           >
             Quellcode auf GitHub
           </a>

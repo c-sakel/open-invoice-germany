@@ -7,6 +7,7 @@ import { EMAIL_TEMPLATE_DOC_TYPES, type EmailTemplateDocType } from "@/schemas/e
 import { TemplateRowActions } from "@/components/forms/TemplateRowActions";
 import { LanguageFilter } from "@/components/forms/LanguageFilter";
 import { DOC_LANGUAGES, DOC_LANGUAGE_LABEL, type DocLanguage } from "@/lib/i18n/doc";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export default async function EmailTemplatesPage({ searchParams }: { searchParam
       <SettingsTabs active="vorlagen" />
       <div className="flex items-center justify-between">
         <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Textvorlagen</h1>
-        <Link href="/einstellungen/vorlagen/neu" className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+        <Link href="/einstellungen/vorlagen/neu" className={buttonClass("primary")}>
           Neue Vorlage
         </Link>
       </div>

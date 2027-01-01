@@ -72,6 +72,7 @@ export default async function UmsaetzePage({ searchParams }: { searchParams: Pro
         ))}
       </nav>
       <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2">
           {PERIOD_KINDS.map((k) => (
             <Link
@@ -87,10 +88,11 @@ export default async function UmsaetzePage({ searchParams }: { searchParams: Pro
         {p.kind === "custom" ? null : (
           <div className="flex items-center gap-2">
             {p.prevStart ? <Link href={hrefWith({ von: p.prevStart })} aria-label="Zeitraum davor" className={buttonClass("secondary", "sm")}>←</Link> : null}
-            <span className="min-w-36 text-center text-sm font-medium text-ink">{p.label}</span>
+            <span className="min-w-24 text-center text-sm font-medium text-ink">{p.label}</span>
             {p.nextStart ? <Link href={hrefWith({ von: p.nextStart })} aria-label="Zeitraum danach" className={buttonClass("secondary", "sm")}>→</Link> : null}
           </div>
         )}
+        </div>
         <form method="get" action={BREAKDOWN_BASE} className="grid grid-cols-2 items-end gap-3 text-sm sm:flex sm:flex-wrap">
           {params.nach ? <input type="hidden" name="nach" value={params.nach} /> : null}
           {params.zeitraum ? <input type="hidden" name="zeitraum" value={params.zeitraum} /> : null}

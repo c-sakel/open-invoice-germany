@@ -3,6 +3,7 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface ShareLinkRow {
   id: string;
@@ -113,7 +114,7 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
             type="button"
             onClick={createLink}
             disabled={creating}
-            className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+            className={buttonClass("secondary", "sm")}
           >
             {creating ? "Erzeuge…" : "Link erzeugen"}
           </button>
@@ -184,11 +185,11 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
             className="w-full rounded-md border border-rule-strong px-3 py-2 text-sm"
             onFocus={(e) => e.currentTarget.select()}
           />
-          <button type="button" onClick={copy} className="whitespace-nowrap rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+          <button type="button" onClick={copy} className={buttonClass("secondary", "sm")}>
             {copied ? "Kopiert" : "Kopieren"}
           </button>
         </div>
-        <button type="button" onClick={() => dialogRef.current?.close()} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+        <button type="button" onClick={() => dialogRef.current?.close()} className={buttonClass("primary")}>
           Schließen
         </button>
       </dialog>

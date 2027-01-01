@@ -6,10 +6,11 @@ import { saveProduct } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
 import { ActionForm } from "./ActionForm";
 import { OSS_CATEGORY_LABELS, type OssCategory } from "@/schemas/oss";
-import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
+import { UNIT_OPTIONS, defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
 import { fromMilli } from "@/lib/editor/parse";
 import { formatTaxPercent } from "@/lib/tax-rate";
 import { TextField, SelectField, TextAreaField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
+import { unitLabel } from "@/lib/units";
 
 export interface ProductFormData {
   id: string;
@@ -27,6 +28,12 @@ export interface ProductFormData {
   trackStock: boolean;
   minStockMilli: number | null;
   defaultLocationId: string | null;
+}
+
+/** Auswahl der Einheit; eine andere, bereits gespeicherte Einheit bleibt wählbar. */
+function unitOptions(current: string | undefined): { value: string; label: string }[] {
+  const known = UNIT_OPTIONS.map((u) => ({ value: u.code, label: u.label }));
+  return current === undefined || known.some((u) => u.value === current) ? known : [...known, { value: current, label: unitLabel(current) }];
 }
 
 export function ProductForm({
@@ -59,7 +66,7 @@ export function ProductForm({
 
   const initialRate = product ? String(product.taxRate) : String(defaultTaxRate(taxRates));
   // Kleinunternehmer sehen und pflegen immer den Endpreis, auch bei frueher netto erfassten Produkten.
-  const initialPrice = product ? ((smallBusiness ? productEndPriceCents(product) : product.netPriceCents) / 100).toFixed(2) : "";
+  const initialPrice = product ? ((smallBusiness ? productEndPriceCents(product) : product.netPriceCents) / 100).toFixed(2).replace(".", ",") : "";
   const taxRateField = (
     <SelectField
       label="USt-Satz"
@@ -85,12 +92,7 @@ export function ProductForm({
           placeholder="wird automatisch vergeben"
           hint="Leer lassen für automatische Vergabe aus dem Nummernkreis."
         />
-        <TextField
-          label="Einheit (UN/ECE)"
-          name="unit"
-          defaultValue={product?.unit ?? "C62"}
-          hint="z. B. C62 = Stück, HUR = Stunde, KGM = kg, MTR = m, DAY = Tag"
-        />
+        <SelectField label="Einheit" name="unit" defaultValue={product?.unit ?? "C62"} options={unitOptions(product?.unit)} />
         <TextField
           label={smallBusiness ? "Endpreis (€)" : "Preis (€)"}
           name="netPrice"

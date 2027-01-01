@@ -3,6 +3,7 @@ import { getActiveOrg } from "@/lib/org";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { PaymentMethodRowActions } from "@/components/forms/PaymentMethodRowActions";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export default async function PaymentMethodsPage() {
       <SettingsTabs active="zahlungsmethoden" />
       <div className="flex items-center justify-between">
         <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Zahlungsmethoden</h1>
-        <Link href="/einstellungen/zahlungsmethoden/neu" className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+        <Link href="/einstellungen/zahlungsmethoden/neu" className={buttonClass("primary")}>
           Neue Zahlungsmethode
         </Link>
       </div>

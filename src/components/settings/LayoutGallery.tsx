@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { BrandingSettingsInput } from "@/schemas";
 import { LAYOUT_DOC_TYPES, LAYOUT_DOC_TYPE_LABEL, designIdOf, type LayoutDocType, type LayoutRef } from "@/lib/pdf/layouts/ids";
 import { useLayoutPreview } from "./layout-designer/use-layout-preview";
+import { buttonClass } from "@/components/ui/Button";
 
 interface LayoutInfo {
   id: LayoutRef;
@@ -228,18 +229,18 @@ export function LayoutGallery({ initial, layouts, designs = [] }: { initial: Bra
               <button
                 type="button"
                 onClick={useOrgDefaultForType}
-                className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-xs font-medium text-ink-muted hover:bg-paper"
+                className={buttonClass("secondary", "sm")}
               >
                 Organisationsstandard verwenden
               </button>
             )}
-            <Link href={designerHref} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-center text-xs font-medium text-ink-muted hover:bg-paper">
+            <Link href={designerHref} className={buttonClass("secondary", "sm")}>
               Designer öffnen
             </Link>
             <button
               type="button"
               onClick={applyAsDefault}
-              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-xs font-medium text-ink-soft hover:bg-paper"
+              className={buttonClass("secondary", "sm")}
             >
               Als Standard für alle
             </button>
@@ -253,7 +254,7 @@ export function LayoutGallery({ initial, layouts, designs = [] }: { initial: Bra
           type="button"
           onClick={save}
           disabled={saving || !dirty}
-          className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+          className={buttonClass("primary")}
         >
           {saving ? "Speichern…" : "Einstellungen speichern"}
         </button>

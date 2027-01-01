@@ -7,6 +7,7 @@ import { formatCents } from "@/lib/money";
 import { formatTaxPercent } from "@/lib/tax-rate";
 import { creditLineFromItem, creditLinePayload, creditLineValid, creditTotals, withQuantity, type CreditAdjustments, type CreditLineState } from "@/lib/editor/credit-lines";
 import { UnitSelect } from "@/components/editor/blocks/UnitSelect";
+import { buttonClass } from "@/components/ui/Button";
 
 export function PartialCreditForm({
   invoiceId,
@@ -184,7 +185,7 @@ export function PartialCreditForm({
           {totals && ` (netto ${formatCents(totals.netCents, currency)})`}
           {hasAdjustments && " · Rabatt und Aufschlag des Belegs sind anteilig eingerechnet"}
         </span>
-        <button type="submit" disabled={busy} className="rounded-md bg-stamp-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:brightness-110 disabled:opacity-60">
+        <button type="submit" disabled={busy} className={buttonClass("danger")}>
           {busy ? "…" : "Teilgutschrift erstellen"}
         </button>
       </div>

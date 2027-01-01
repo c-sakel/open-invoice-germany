@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Neues Passwort festlegen; bei aktiver Zwei-Faktor-Anmeldung zusaetzlich mit Code. */
 export function PasswordResetConfirmForm({ token, requiresSecondFactor }: { token: string; requiresSecondFactor: boolean }) {
@@ -64,7 +65,7 @@ export function PasswordResetConfirmForm({ token, requiresSecondFactor }: { toke
                 <input className={input} type="text" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required />
               </label>
             )}
-            <button type="submit" disabled={busy} className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+            <button type="submit" disabled={busy} className={`${buttonClass("primary")} w-full`}>
               {busy ? "…" : "Passwort festlegen"}
             </button>
           </>

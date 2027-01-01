@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface TakeOverLineDTO {
   lineType: "ITEM" | "HEADING" | "TEXT" | "SUBTOTAL";
@@ -130,7 +131,7 @@ export function TakeOverPrompt({
         type="button"
         onClick={apply}
         disabled={busy}
-        className="rounded-md bg-pen-fill px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+        className={buttonClass("primary", "sm")}
       >
         {busy ? "…" : "Übernehmen"}
       </button>

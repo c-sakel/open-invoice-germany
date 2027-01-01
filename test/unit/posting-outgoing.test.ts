@@ -296,9 +296,9 @@ describe("planOutgoingDocument", () => {
       kind: "ISSUES",
       key: "doc:d1",
       issues: [
-        { code: "MISSING_DEBTOR", message: "Keine Debitorennummer fuer den Kunden von RE-2424-1", documents: ["RE-2424-1"] },
-        { code: "MISSING_MAPPING", message: "Kein Konto fuer REVENUE REGULAR|S|16 (RE-2424-1)", key: "REVENUE REGULAR|S|16", documents: ["RE-2424-1"] },
-        { code: "MISSING_MAPPING", message: "Kein Konto fuer DOWNPAYMENT REGULAR|S|7 (RE-2424-1)", key: "DOWNPAYMENT REGULAR|S|7", documents: ["RE-2424-1"] },
+        { code: "MISSING_DEBTOR", message: "Keine Debitorennummer für den Kunden von RE-2424-1", documents: ["RE-2424-1"] },
+        { code: "MISSING_MAPPING", message: "Kein Konto für REVENUE REGULAR|S|16 (RE-2424-1)", key: "REVENUE REGULAR|S|16", documents: ["RE-2424-1"] },
+        { code: "MISSING_MAPPING", message: "Kein Konto für DOWNPAYMENT REGULAR|S|7 (RE-2424-1)", key: "DOWNPAYMENT REGULAR|S|7", documents: ["RE-2424-1"] },
       ],
       amountsEur: [116, 107],
     });
@@ -369,7 +369,7 @@ describe("planOutgoingPayments", () => {
     expect(planOutgoingPayments([pay({ provider: "MOLLIE" })], noTransit)[0]).toEqual({
       kind: "ISSUES",
       key: "pay:p1",
-      issues: [{ code: "MISSING_TRANSIT", message: "Kein Geldtransitkonto fuer MOLLIE (RE 2424 1)", key: "MONEY PROVIDER:MOLLIE", documents: ["RE 2424 1"] }],
+      issues: [{ code: "MISSING_TRANSIT", message: "Kein Geldtransitkonto für MOLLIE (RE 2424 1)", key: "MONEY PROVIDER:MOLLIE", documents: ["RE 2424 1"] }],
     });
     expect(planOutgoingPayments([pay({ provider: "BANK" })], ctx({ bank: null, debtorOf: () => null }))[0]).toMatchObject({
       kind: "ISSUES",

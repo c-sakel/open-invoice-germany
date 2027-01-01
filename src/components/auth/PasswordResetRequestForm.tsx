@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Passwort-Reset anfordern: immer dieselbe Antwort, unabhaengig davon, ob das Konto existiert. */
 export function PasswordResetRequestForm() {
@@ -45,7 +46,7 @@ export function PasswordResetRequestForm() {
               <span className="font-medium text-ink-soft">E-Mail</span>
               <input className={input} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
             </label>
-            <button type="submit" disabled={busy} className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+            <button type="submit" disabled={busy} className={`${buttonClass("primary")} w-full`}>
               {busy ? "…" : "Link anfordern"}
             </button>
           </>
