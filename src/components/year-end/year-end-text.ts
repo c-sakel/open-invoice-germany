@@ -214,7 +214,7 @@ export function yearEndText(item: YearEndItem, year: number, accounting: boolean
       return {
         title: `Daten ${year} fürs Archiv sichern`,
         text: "Lade am Schluss alle Rechnungen und Daten des Jahres als Datei herunter und bewahre sie gut auf.",
-        href: `/einstellungen/pruefung?jahr=${year}`,
+        href: `/einstellungen/pruefung/export?jahr=${year}`,
         button: "Zum Export",
       };
   }

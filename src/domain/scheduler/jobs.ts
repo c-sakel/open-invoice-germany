@@ -22,6 +22,8 @@ import { runShopsJob } from "@/domain/shop/run";
 import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
 import { runAccountingJob } from "@/domain/accounting/posting/runner";
+import { runAutoCloseJob } from "@/domain/accounting/auto-close";
+import { runControlsJob } from "@/domain/audit/controls/job";
 import { runAutoBookJob } from "@/domain/accounting/bank/rule-run";
 import { runAdvisorReportJob } from "@/domain/accounting/report/advisor/job";
 import { describeError } from "@/lib/safe-error";
@@ -41,15 +43,17 @@ async function settleStep(label: string, step: JobStep, now: Date): Promise<Step
 }
 
 /**
- * Job `accounting`: Buchungslauf und danach Autobuchung, voneinander isoliert — ein Fehler des einen verhindert den
+ * Job `accounting`: Buchungslauf, Autobuchung und das selbsttaetige Abschliessen vergangener Monate, voneinander isoliert — ein Fehler des einen verhindert den
  * anderen nicht. Schlägt einer fehl, endet der Job mit einem Fehler, dessen Text beide Ergebnisse nennt (Protokoll/Alarm).
  */
-export async function runAccountingSteps(now: Date, posting: JobStep = runAccountingJob, autoBook: JobStep = async (n) => ({ ...(await runAutoBookJob(n)) })): Promise<Record<string, unknown>> {
+export async function runAccountingSteps(now: Date, posting: JobStep = runAccountingJob, autoBook: JobStep = async (n) => ({ ...(await runAutoBookJob(n)) }), autoClose: JobStep = async (n) => ({ ...(await runAutoCloseJob(n)) })): Promise<Record<string, unknown>> {
   const p = await settleStep("Buchungslauf", posting, now);
   const a = await settleStep("Autobuchung", autoBook, now);
-  if (p.ok && a.ok) return { ...p.value, autoBook: a.value };
+  // Erst buchen, dann abschliessen: was im selben Lauf noch gebucht wurde, haelt den Monat nicht auf.
+  const c = await settleStep("Monatsabschluss", autoClose, now);
+  if (p.ok && a.ok && c.ok) return { ...p.value, autoBook: a.value, autoClose: c.value };
   const part = (label: string, o: StepOutcome) => (o.ok ? `${label} OK ${JSON.stringify(o.value)}` : `${label} FEHLER ${o.error}`);
-  throw new Error(`${part("Buchungslauf", p)}; ${part("Autobuchung", a)}`);
+  throw new Error([part("Buchungslauf", p), part("Autobuchung", a), ...(c.ok ? [] : [part("Monatsabschluss", c)])].join("; "));
 }
 
 export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, unknown>>> = {
@@ -115,6 +119,8 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
     const result = await runAuditJob(now);
     return { ...result };
   },
+  // Kontrollen: Stand fuer die Startseite, Monatsbericht, Meldung neuer Punkte.
+  controls: async (now) => ({ ...(await runControlsJob(now)) }),
   cleanup: async (now) => {
     const result = await runCleanupJob(now);
     return { ...result };

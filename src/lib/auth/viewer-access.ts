@@ -24,6 +24,8 @@ export const getAccessViewer = cache(async (): Promise<AccessViewer | null> => a
 export interface PageRights {
   read: (...scope: Scope) => boolean;
   write: (...scope: Scope) => boolean;
+  /** Inhaber: Seiten und Hinweise, die nur ihn angehen. */
+  owner: boolean;
   /** Erst fragen, dann laden: gesperrte Daten werden gar nicht erst gelesen. */
   ifRead: <T>(area: Area, load: () => Promise<T>) => Promise<T | null>;
 }
@@ -34,7 +36,7 @@ export interface PageRights {
  */
 export function rightsFor(viewer: Role | Grant | null): PageRights {
   const read = (...scope: Scope): boolean => viewer !== null && canRead(viewer, ...scope);
-  return { read, write: (...scope) => viewer !== null && canWrite(viewer, ...scope), ifRead: async (area, load) => (read(area) ? load() : null) };
+  return { read, write: (...scope) => viewer !== null && canWrite(viewer, ...scope), owner: (typeof viewer === "string" ? viewer : viewer?.role) === "INHABER", ifRead: async (area, load) => (read(area) ? load() : null) };
 }
 
 /** Ausserhalb einer Anfrage (Skripte, Tests, Hintergrundlauf) gibt es kein Konto und damit nichts einzuschraenken. */
