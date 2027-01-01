@@ -21,6 +21,7 @@
  * - `dismissTask`: ohne Buchung erledigen (SKIPPED `DISMISSED`, Lösung DISMISSED) nur mit Begründung und nur bei den
  *   Gründen der Handbuchung; eine wartende Aufgabe (DEPENDENCY) nur, wenn ihre Quelle ohne Buchung erledigt ist.
  */
+import { readTransaction } from "@/lib/db-read";
 import { createHash } from "node:crypto";
 import { z, ZodError } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -282,7 +283,7 @@ export async function listClarifications(orgId: string, input: ClarifyListQuery 
     prisma.postingTask.groupBy({ by: ["status", "reasonCode"], where: { orgId, status: { in: ["PENDING", "BLOCKED"] } }, _count: { _all: true } }),
   ]);
   const page = rows.slice(0, q.limit);
-  const sources = await dbInternal.$transaction((tx) => loadSources(tx, orgId, page));
+  const sources = await readTransaction((tx) => loadSources(tx, orgId, page));
   const items = page.map((t): ClarificationItem => {
     const guide = t.status === "BLOCKED" && t.reasonCode !== null ? clarifyGuide(t.reasonCode) : null;
     return {

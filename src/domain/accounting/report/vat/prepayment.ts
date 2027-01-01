@@ -12,9 +12,9 @@
  * Kanonische Werte der Anmeldung (`values`): festgesetzte Sondervorauszahlung unter Zeile + Kz 38 der USt 1 H des Jahres
  * (ohne Formulartabelle nur `Kz38`); leer, solange nichts anzumelden oder kein Wert erfasst ist.
  */
+import { readTransaction } from "@/lib/db-read";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { SVZ_DIVISOR } from "../../constants";
 import { AccountingError } from "../../errors";
 import { readFiscalYearVat, type FiscalVatPeriod } from "../../fiscal-year";
@@ -86,7 +86,7 @@ export function prepaymentValueKey(formYear: number): string {
 }
 
 export async function getSpecialPrepayment(orgId: string, year: number, options: SpecialPrepaymentOptions = {}): Promise<SpecialPrepaymentView> {
-  return dbInternal.$transaction((tx) => specialPrepaymentWithinTx(tx, orgId, year, options), REPORT_TX_OPTIONS);
+  return readTransaction((tx) => specialPrepaymentWithinTx(tx, orgId, year, options), REPORT_TX_OPTIONS);
 }
 
 /** Wie `getSpecialPrepayment`, aber in der Transaktion des Aufrufers (Meldung markieren rechnet unter Org-Sperre neu). */

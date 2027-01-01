@@ -6,7 +6,7 @@
  * - Spalten: Zeitraum und derselbe Zeitraum im Vorjahr (§ 265 Abs. 2 HGB verlangt den Vorjahresbetrag je Posten).
  * - Erfolgskonten ohne Posten stehen sichtbar unter „Noch nicht zugeordnet“ und zählen im Jahresergebnis mit.
  */
-import { dbInternal } from "@/lib/db";
+import { readTransaction } from "@/lib/db-read";
 import type { AccountingChart } from "@/schemas/accounting";
 import { REPORT_TX_OPTIONS, reportHeaderTexts, type ReportHeaderTexts } from "../common";
 import { isComparable } from "./bwa";
@@ -96,7 +96,7 @@ export interface GuvReport {
 }
 
 export async function getGuv(orgId: string, opts: ResultReportOptions): Promise<GuvReport> {
-  const report = await dbInternal.$transaction((tx) => guvWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
+  const report = await readTransaction((tx) => guvWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
   return { ...report, notes: await resultNotes(orgId, { year: report.year, period: report.period, now: opts.now, unassigned: report.rows.some((r) => r.key === "ohne") }) };
 }
 

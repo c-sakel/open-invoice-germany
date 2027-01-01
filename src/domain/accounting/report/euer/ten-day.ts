@@ -16,6 +16,7 @@
  * Anfrage liefert die vorhandene Entscheidung, abweichender Inhalt → IDEMPOTENCY_CONFLICT. ChangeLog `EUER_YEAR`
  * (CONFIRM/REVOKE) ohne Freitext.
  */
+import { readTransaction } from "@/lib/db-read";
 import { incomeRefs } from "@/domain/income/refs";
 import { createHash } from "node:crypto";
 import { dbInternal } from "@/lib/db";
@@ -301,7 +302,7 @@ function checkedYear(year: unknown): number {
 /** Vorschläge der 10-Tage-Regel für ein Berichtsjahr (Fenster am Jahresanfang und am Jahresende). */
 export async function listTenDayCandidates(orgId: string, year: number): Promise<TenDayCandidate[]> {
   const y = checkedYear(year);
-  return dbInternal.$transaction(async (tx) => {
+  return readTransaction(async (tx) => {
     await assertEnabledWithinTx(tx, orgId);
     const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
     const data = await loadEuerData(tx, orgId, euerReadWindow(y));

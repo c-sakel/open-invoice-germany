@@ -8,7 +8,7 @@
  *   Kosten, 10-Tage-Regel, Klärposten. Es bleibt ein Rest, wenn Anlagen in einem anderen Jahr bezahlt als gebucht werden.
  * Die Schritte ergeben in Summe immer genau den Überschuss der EÜR; der Rest ist ein eigener, sichtbarer Schritt.
  */
-import { dbInternal } from "@/lib/db";
+import { readTransaction } from "@/lib/db-read";
 import { REPORT_TX_OPTIONS } from "../common";
 import { AccountingError } from "../../errors";
 import { computeEuer, summarizeEuerYear } from "../euer/compute";
@@ -56,7 +56,7 @@ export interface ReconcileOptions {
 }
 
 export async function getReconciliation(orgId: string, opts: ReconcileOptions): Promise<ReconcileReport> {
-  return dbInternal.$transaction((tx) => reconciliationWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
+  return readTransaction((tx) => reconciliationWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
 }
 
 export async function reconciliationWithinTx(tx: Tx, orgId: string, opts: ReconcileOptions): Promise<ReconcileReport> {

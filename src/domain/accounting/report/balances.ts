@@ -7,9 +7,9 @@
  * - Vorzeichen: Soll positiv, Haben negativ. Die Datenbank zählt nur gleiche Beträge; summiert wird in
  *   JavaScript (eine Datenbanksumme über int4 kann überlaufen).
  */
+import { readTransaction } from "@/lib/db-read";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { AccountingError } from "../errors";
 import { reportHeaderTexts, REPORT_TX_OPTIONS, type ReportHeaderTexts } from "./common";
 
@@ -38,7 +38,7 @@ export interface BalanceReport {
 }
 
 export async function getAccountBalances(orgId: string, year: number): Promise<BalanceReport> {
-  return dbInternal.$transaction((tx) => accountBalancesWithinTx(tx, orgId, year), REPORT_TX_OPTIONS);
+  return readTransaction((tx) => accountBalancesWithinTx(tx, orgId, year), REPORT_TX_OPTIONS);
 }
 
 export async function accountBalancesWithinTx(tx: Tx, orgId: string, rawYear: number): Promise<BalanceReport> {

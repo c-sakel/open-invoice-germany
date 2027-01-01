@@ -9,7 +9,7 @@
  * - Erfolgskonten ohne Zeile stehen sichtbar unter „Noch nicht zugeordnet“ und zählen im vorläufigen Ergebnis mit: das
  *   Ergebnis ist immer die Summe aller Erfolgskonten (= GuV = Summen und Salden).
  */
-import { dbInternal } from "@/lib/db";
+import { readTransaction } from "@/lib/db-read";
 import type { AccountingChart } from "@/schemas/accounting";
 import { REPORT_TX_OPTIONS, reportHeaderTexts, type ReportHeaderTexts } from "../common";
 import { loadResultInput, monthSum, type ResultAccount, type ResultInput, type ResultReportOptions, type ResultYear, type Tx } from "./load";
@@ -139,7 +139,7 @@ export function isComparable(prior: ResultYear | null, fromMonth: number): prior
 }
 
 export async function getBwa(orgId: string, opts: ResultReportOptions): Promise<BwaReport> {
-  const report = await dbInternal.$transaction((tx) => bwaWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
+  const report = await readTransaction((tx) => bwaWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
   return { ...report, notes: await resultNotes(orgId, { year: report.year, period: report.period, now: opts.now, unassigned: report.rows.some((r) => r.key === "ohne") }) };
 }
 

@@ -7,10 +7,10 @@
  * sonst rechnet es die Steuer ein zweites Mal. Welcher Schlüssel das tut, legt die Kanzlei fest (nie geraten); der Hinweis
  * steht in der LIESMICH. Der DATEV-Stapel (`accounting/datev`) bleibt davon unberührt.
  */
+import { readTransaction } from "@/lib/db-read";
 import { incomeRefs } from "@/domain/income/refs";
 import { Writable } from "node:stream";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { ZipWriter } from "@/lib/zip/writer";
 import { col, csvTable, CSV_BOM } from "@/domain/export/csv-writer";
@@ -148,7 +148,7 @@ async function zipOf(files: readonly { name: string; data: string }[], modified:
 
 /** ZIP des Jahres. Fehler: FISCAL_YEAR_MISSING, UNBALANCED (Datenfehler), VALIDATION (zu viele Buchungen). */
 export async function buildJournalExport(orgId: string, year: number, now: Date = new Date()): Promise<{ bytes: Buffer; filename: string; entryCount: number }> {
-  const { entries, balances, accounts, numbers, handedOver } = await dbInternal.$transaction(async (tx) => {
+  const { entries, balances, accounts, numbers, handedOver } = await readTransaction(async (tx) => {
     const report = await accountBalancesWithinTx(tx, orgId, year);
     const where = { orgId, fiscalYear: year } as const;
     if ((await tx.journalEntry.count({ where })) > JOURNAL_EXPORT_MAX_ENTRIES) throw new AccountingError("VALIDATION");

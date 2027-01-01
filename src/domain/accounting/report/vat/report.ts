@@ -20,9 +20,9 @@
  * Summen nur in JavaScript (BigInt), nie in der Datenbank; Zeilen werden in Id-Bloecken gelesen. Kennzahlen, die die
  * Formulartabelle nicht kennt, werden nie geraten, sondern als Klaerposten gefuehrt.
  */
+import { readTransaction } from "@/lib/db-read";
 import { incomeRefs } from "@/domain/income/refs";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { chunkIds } from "@/lib/id-filter";
 import { vatPeriodQuerySchema } from "@/schemas/accounting-report";
@@ -513,7 +513,7 @@ export async function assertReportEnabled(tx: Pick<Tx, "accountingSettings">, or
  * ohne Sperre.
  */
 export async function getVatReturn(orgId: string, input: GetVatReturnInput): Promise<VatReturnReport> {
-  return dbInternal.$transaction(async (tx) => (await vatReturnWithinTx(tx, orgId, input)).report, REPORT_TX_OPTIONS);
+  return readTransaction(async (tx) => (await vatReturnWithinTx(tx, orgId, input)).report, REPORT_TX_OPTIONS);
 }
 
 /**

@@ -16,10 +16,10 @@
  * Werte-Hash nach `report/canonical.ts`.
  * Summen nur in JS, nie als DB-Summe. Lesen in einer Lese-Transaktion ohne Sperre.
  */
+import { readTransaction } from "@/lib/db-read";
 import { incomeRefs } from "@/domain/income/refs";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { berlinParts } from "@/lib/berlin-time";
 import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
 import { reportPeriodKeySchema, type ZmPeriod } from "@/schemas/accounting-report";
@@ -162,7 +162,7 @@ export function zmValues(rows: readonly ZmRow[], clarify: readonly ZmClarifyItem
 }
 
 export async function getZmReport(orgId: string, raw: ZmReportOptions): Promise<ZmReport> {
-  return dbInternal.$transaction(async (tx) => (await zmReportWithinTx(tx, orgId, raw)).report, REPORT_TX_OPTIONS);
+  return readTransaction(async (tx) => (await zmReportWithinTx(tx, orgId, raw)).report, REPORT_TX_OPTIONS);
 }
 
 /**

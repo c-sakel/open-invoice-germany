@@ -7,6 +7,7 @@
  * - Vorzeichen: Soll positiv, Haben negativ. Reihenfolge: Buchungstag, Buchungsnummer, Zeile.
  * - Seitenweise (`offset`, `limit`); Anfangs- und Endstand und Summen gelten immer für den ganzen Zeitraum.
  */
+import { readTransaction } from "@/lib/db-read";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -75,7 +76,7 @@ const optionsSchema = z.object({
 });
 
 export async function getAccountSheet(orgId: string, opts: AccountSheetOptions): Promise<AccountSheet> {
-  return dbInternal.$transaction((tx) => accountSheetWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
+  return readTransaction((tx) => accountSheetWithinTx(tx, orgId, opts), REPORT_TX_OPTIONS);
 }
 
 export async function accountSheetWithinTx(tx: Tx, orgId: string, raw: AccountSheetOptions): Promise<AccountSheet> {

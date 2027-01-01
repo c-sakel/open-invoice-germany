@@ -1,4 +1,5 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { getActiveOrg } from "@/lib/org";
 import { getAccountBalances, type BalanceReport, type BalanceRow } from "@/domain/accounting/report/balances";
 import { buttonClass } from "@/components/ui/Button";
@@ -56,12 +57,14 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
             file={{ kind: "salden", year: report.year }}
             csvHref={`${BASE}/csv?year=${report.year}`}
           >
-            <p className="max-w-3xl text-sm text-ink-soft print:hidden">
-              Für die Kanzlei:{" "}
-              <a href={`/buchhaltung/auswertungen/journal-export?year=${report.year}`} className={buttonClass("secondary", "sm")}>
-                Journal-Export {report.year} herunterladen
-              </a>
-            </p>
+            <IfAllowed href="/buchhaltung/auswertungen/journal-export">
+              <p className="max-w-3xl text-sm text-ink-soft print:hidden">
+                Für die Kanzlei:{" "}
+                <a href={`/buchhaltung/auswertungen/journal-export?year=${report.year}`} className={buttonClass("secondary", "sm")}>
+                  Journal-Export {report.year} herunterladen
+                </a>
+              </p>
+            </IfAllowed>
           </ReportHeader>
           <Card>
             <DataTable rows={report.rows} columns={columns(report.year)} rowKey={(r) => String(r.accountNumber)} empty={{ text: "Noch keine Buchungen in diesem Jahr." }} caption={`Summen und Salden ${report.year}`} />
