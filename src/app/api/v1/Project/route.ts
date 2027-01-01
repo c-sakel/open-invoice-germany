@@ -14,12 +14,12 @@ export const GET = withApi(async (req, ctx) => {
   const { searchParams } = new URL(req.url);
   const result = await listProjects(ctx.orgId, Object.fromEntries(searchParams));
   const figures = await projectFigures(ctx.orgId, result.rows.map((r) => r.id));
-  return apiList(result.rows.map((r) => serializeProject(r, figures.get(r.id)!)), result);
+  return apiList(result.rows.map((r) => serializeProject(r, figures.get(r.id)!, ctx.apiKey.rights)), result);
 }, { scope: "read" });
 
 export const POST = withApi(async (_req, ctx) => {
   const row = await saveProject(ctx.orgId, ctx.body, ctx.actor);
-  return apiData(serializeProject(row, (await projectFigures(ctx.orgId, [row.id])).get(row.id)!), 201);
+  return apiData(serializeProject(row, (await projectFigures(ctx.orgId, [row.id])).get(row.id)!, ctx.apiKey.rights), 201);
 }, { scope: "write" });
 
 export const spec = {

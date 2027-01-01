@@ -32,6 +32,9 @@ export const PROJECT_DOC_SCOPE: Readonly<Record<ProjectDocKind, Scope>> = {
   TRAVEL: ["PROJEKTE", "BELEGE"],
 };
 
+/** Umsatz, Kosten, Ergebnis und Euro-Budget eines Projekts stammen aus Rechnungen und Belegen. Stunden gehoeren zum Projekt. */
+export const PROJECT_MONEY_SCOPE: Scope = ["RECHNUNGEN", "BELEGE"];
+
 export const SEARCH_SCOPE: Readonly<Record<SearchGroupKey, Scope>> = {
   invoices: ["RECHNUNGEN"],
   documents: ["RECHNUNGEN"],

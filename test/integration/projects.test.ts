@@ -33,8 +33,10 @@ import { getTimeEntry, listTimes, patchTimeEntry, runningTimer, saveTimeEntry, s
 import { timesCsv, timeReportPdf } from "@/domain/time/report";
 import { loadWeek, recentRows, saveWeekCell } from "@/domain/time/week";
 import { saveTask } from "@/domain/task/tasks";
+import { rightsOf, type AreaRights } from "@/lib/auth/areas";
 import { dbInternal } from "@/lib/db";
 import { resetRateLimits } from "@/lib/rate-limit";
+import { callTool } from "@/mcp/http/tools";
 import { server } from "@/mcp/server";
 import { mkIncoming } from "../helpers/accounting-incoming";
 
@@ -267,8 +269,8 @@ describe("Zuordnen und Kennzahlen", () => {
 
 describe("REST", () => {
   type Handler = (req: never, ctx: never) => Promise<Response>;
-  const call = async (token: string, handler: unknown, method: string, body?: unknown, id = "", query = "") => {
-    const req = new Request(`http://x/api/v1/x${query}`, { method, headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const call = async (token: string, handler: unknown, method: string, body?: unknown, id = "", query = "", path = "x") => {
+    const req = new Request(`http://x/api/v1/${path}${query}`, { method, headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const res = await (handler as Handler)(req as never, { params: Promise.resolve({ id }) } as never);
     return { status: res.status, json: (await res.json()) as { data: never; total?: number } };
   };
@@ -286,6 +288,37 @@ describe("REST", () => {
     const foreign = await key(otherOrg, ["read", "write"]);
     for (const [h, m, b] of [[projectGet, "GET"], [projectPatch, "PATCH", { name: "x" }], [projectDelete, "DELETE"]] as const) expect((await call(foreign, h, m, b, id)).status).toBe(404);
     expect((await call(rw, projectDelete, "DELETE", undefined, id)).json.data).toEqual({ deleted: true });
+  });
+
+  it("Umsatz, Kosten und Budget in Euro nur mit Rechnungen und Belegen, wie in der Oberfläche; Stunden immer", async () => {
+    const id = await mkProject("Sichtbar77", { customerId, budgetMinutes: 120, budgetCents: 100000, rateCents: 6000 });
+    await time({ projectId: id });
+    await dbInternal.invoice.create({ data: { orgId, customerId, projectId: id, number: "PJ-Z1", status: "SENT", issueDate: NOW, netTotalCents: 50000, taxTotalCents: 0, grossTotalCents: 50000 } });
+    const money = ["revenueCents", "receiptCents", "travelCents", "costCents", "resultCents", "missing", "budgetCentsPercent"];
+    const limited = async (rights: Partial<AreaRights>) => (await createApiKey(orgId, { name: "Begrenzt", scopes: ["read", "write"], rights: rightsOf("NONE", rights) })).token;
+    const access = (rights: AreaRights | null) => ({ kinds: new Set(["read", "write"] as const), rights });
+    const viaMcp = async (rights: AreaRights | null, tool: string, args: object) => {
+      const r = await callTool(access(rights), orgId, tool, args);
+      if (!r.known || r.result.isError) throw new Error(JSON.stringify(r));
+      const body = JSON.parse(r.result.content[0]!.text);
+      return (body.projects?.[0] ?? body).figures as Record<string, unknown>;
+    };
+    const answers = async (token: string, rights: AreaRights | null) => [
+      (await call(token, projectGet, "GET", undefined, id, "", `Project/${id}`)).json.data,
+      (await call(token, projectPatch, "PATCH", { note: "x" }, id, "", `Project/${id}`)).json.data,
+      ((await call(token, projectList, "GET", undefined, "", "?q=Sichtbar77", "Project")).json.data as unknown[])[0],
+      { figures: await viaMcp(rights, "get_project", { project: id }) },
+      { figures: await viaMcp(rights, "list_projects", { q: "Sichtbar77" }) },
+      { figures: await viaMcp(rights, "update_project", { project: id, note: "y" }) },
+    ].map((x) => (x as unknown as { figures: Record<string, unknown> }).figures);
+
+    for (const rights of [{ PROJEKTE: "WRITE" }, { PROJEKTE: "WRITE", RECHNUNGEN: "READ" }, { PROJEKTE: "WRITE", BELEGE: "READ" }] as const)
+      for (const f of await answers(await limited(rights), rightsOf("NONE", rights))) {
+        expect(money.map((k) => f[k])).toEqual(money.map(() => null));
+        expect(f).toMatchObject({ minutes: 60, openCents: 6000, budgetMinutesPercent: 50, budgetLevel: "ok" });
+      }
+    const both = { PROJEKTE: "WRITE", RECHNUNGEN: "READ", BELEGE: "READ" } as const;
+    for (const f of [...(await answers(await limited(both), rightsOf("NONE", both))), ...(await answers(await key(orgId, ["read", "write"]), null))]) expect(f).toMatchObject({ revenueCents: 50000, resultCents: 50000, budgetCentsPercent: 6 });
   });
 
   it("Zeiten und Uhr gehören dem einzigen Benutzer; abrechnen ergibt einen Entwurf", async () => {

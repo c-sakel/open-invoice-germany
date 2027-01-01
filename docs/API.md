@@ -1026,7 +1026,7 @@ Dauern in Minuten, Beträge netto in Cent, Tage als `JJJJ-MM-TT`, Uhrzeiten als 
 
 | Aufruf | Zweck |
 |---|---|
-| `GET /api/v1/Project` (Scope `read`) | Liste mit Kennzahlen (`figures`: Stunden, Umsatz, Kosten, Ergebnis, Budgetverbrauch). Query `q`, `status` (`ALL` Standard, `ACTIVE`, `PAUSED`, `DONE`), `customerId`, `limit`, `offset` |
+| `GET /api/v1/Project` (Scope `read`) | Liste mit Kennzahlen (`figures`: Stunden, Umsatz, Kosten, Ergebnis, Budgetverbrauch). Umsatz, Kosten, Ergebnis und Euro-Budget sind `null`, wenn der Schlüssel auf Bereiche begrenzt ist und `RECHNUNGEN` oder `BELEGE` fehlt. Query `q`, `status` (`ALL` Standard, `ACTIVE`, `PAUSED`, `DONE`), `customerId`, `limit`, `offset` |
 | `POST /api/v1/Project` (Scope `write`) | Anlegen: `name` (Pflicht), optional `number`, `customerId`, `color`, `status`, `startOn`, `endOn`, `budgetMinutes`, `budgetCents`, `rateCents`, `note` |
 | `GET`, `PATCH`, `DELETE /api/v1/Project/{id}` | Lesen, ändern (weggelassen = unverändert, `null` leert), löschen (nur unbenutzt, sonst `409`; dann `status: "DONE"` setzen) |
 | `GET /api/v1/TimeEntry` (Scope `read`) | Zeiten, neueste zuerst. Query `projectId` (`none` = ohne Projekt), `customerId`, `person`, `state` (`open`, `draft`, `billed`, `free`), `from`, `to`, `limit`, `offset` |

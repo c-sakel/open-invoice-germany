@@ -1,13 +1,21 @@
-/** Serialisierer fuer `/api/v1/Project` (`src/domain/project`). Beträge in Cent und netto, Dauern in Minuten. */
+/**
+ * Serialisierer fuer `/api/v1/Project` und die MCP-Werkzeuge (`src/domain/project`). Beträge in Cent und netto, Dauern in Minuten.
+ * `rights`: Bereiche des API-Schlüssels, `null` = alle. Umsatz, Kosten und Euro-Budget zeigt die Antwort wie die Oberfläche nur mit
+ * Zugriff auf Rechnungen und Belege, sonst `null`.
+ */
 import "../openapi-zod-init"; // muss vor jedem z.object()-Aufruf hier stehen
 import { z } from "zod";
 import { projectBudget, type ProjectFigures } from "@/domain/project/figures";
 import type { ProjectRow } from "@/domain/project/manage";
+import { hasScope, type AreaRights } from "@/lib/auth/areas";
+import { PROJECT_MONEY_SCOPE } from "@/lib/auth/entity-areas";
 import { PROJECT_COLORS, PROJECT_STATUSES } from "@/schemas/project";
 import { iso } from "./common";
 
-export function serializeProject(p: ProjectRow, figures: ProjectFigures) {
-  const budget = projectBudget(p, figures);
+export function serializeProject(p: ProjectRow, figures: ProjectFigures, rights: AreaRights | null) {
+  const money = rights === null || hasScope(rights, PROJECT_MONEY_SCOPE, "READ");
+  const budget = projectBudget(money ? p : { ...p, budgetCents: null }, figures);
+  const only = (v: number): number | null => (money ? v : null);
   return {
     objectName: "Project" as const,
     id: p.id,
@@ -31,12 +39,12 @@ export function serializeProject(p: ProjectRow, figures: ProjectFigures) {
       billedMinutes: figures.billedMinutes,
       openCents: figures.openCents,
       billableCents: figures.billableCents,
-      revenueCents: figures.revenueCents,
-      receiptCents: figures.receiptCents,
-      travelCents: figures.travelCents,
-      costCents: figures.costCents,
-      resultCents: figures.resultCents,
-      missing: figures.missing,
+      revenueCents: only(figures.revenueCents),
+      receiptCents: only(figures.receiptCents),
+      travelCents: only(figures.travelCents),
+      costCents: only(figures.costCents),
+      resultCents: only(figures.resultCents),
+      missing: only(figures.missing),
       budgetMinutesPercent: budget.hours?.percent ?? null,
       budgetCentsPercent: budget.euro?.percent ?? null,
       budgetLevel: budget.level,
@@ -46,6 +54,7 @@ export function serializeProject(p: ProjectRow, figures: ProjectFigures) {
   };
 }
 
+const money = (what: string) => z.number().int().nullable().describe(`${what}; null, wenn der Schlüssel Rechnungen oder Belege nicht ansehen darf`);
 const percent = z.number().int().nullable().describe("Verbrauch in Prozent, null = kein Budget");
 export const projectSchema = z.object({
   objectName: z.literal("Project"),
@@ -71,14 +80,14 @@ export const projectSchema = z.object({
       billedMinutes: z.number().int().describe("auf einer fertigen Rechnung"),
       openCents: z.number().int(),
       billableCents: z.number().int().describe("Wert aller abrechenbaren Stunden"),
-      revenueCents: z.number().int().describe("fertige Rechnungen, Gutschriften und Stornos negativ"),
-      receiptCents: z.number().int().describe("Eingangsbelege"),
-      travelCents: z.number().int().describe("Fahrten ohne eigenen Beleg"),
-      costCents: z.number().int().describe("Belege und Fahrten, ohne eigene Arbeitszeit"),
-      resultCents: z.number().int().describe("Umsatz minus Kosten"),
-      missing: z.number().int().describe("Belege ohne Datum oder Betrag und Fremdwährung ohne Kurs; fehlen in den Summen"),
+      revenueCents: money("fertige Rechnungen, Gutschriften und Stornos negativ"),
+      receiptCents: money("Eingangsbelege"),
+      travelCents: money("Fahrten ohne eigenen Beleg"),
+      costCents: money("Belege und Fahrten, ohne eigene Arbeitszeit"),
+      resultCents: money("Umsatz minus Kosten"),
+      missing: money("Belege ohne Datum oder Betrag und Fremdwährung ohne Kurs; fehlen in den Summen"),
       budgetMinutesPercent: percent,
-      budgetCentsPercent: percent,
+      budgetCentsPercent: percent.describe("Verbrauch in Prozent, null = kein Budget oder kein Zugriff auf Rechnungen und Belege"),
       budgetLevel: z.enum(["ok", "warn", "over"]).nullable(),
     })
     .describe("Kennzahlen netto über die ganze Laufzeit"),

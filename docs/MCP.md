@@ -359,7 +359,7 @@ Tags sind reine interne Metadaten (kein GoBD-Belegbestandteil) — setz-/entfern
 
 ### Projekte und Zeiten
 
-Dauern als Stunden (`1.5`) oder wie gesprochen (`1:30`, `90 min`), Beträge in Euro netto. Projekte findest du per Name, Nummer oder ID. Zeiten gehören einem Benutzer; gibt es mehrere, nennst du seine E-Mail-Adresse. Keine Arbeitszeiterfassung nach dem Arbeitszeitgesetz.
+Dauern als Stunden (`1.5`) oder wie gesprochen (`1:30`, `90 min`), Beträge in Euro netto. Projekte findest du per Name, Nummer oder ID. Zeiten gehören einem Benutzer; gibt es mehrere, nennst du seine E-Mail-Adresse. Keine Arbeitszeiterfassung nach dem Arbeitszeitgesetz. Umsatz, Kosten und Ergebnis nennt ein auf Bereiche begrenzter Schlüssel nur mit Rechnungen und Belegen.
 
 | Tool | Zweck | Beispiel |
 |---|---|---|

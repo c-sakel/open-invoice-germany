@@ -4,6 +4,7 @@
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { withToolRights } from "../access";
 import { registerAllTools } from "../tools";
 import { createDefaultContext, fail, failUnknown, type Result } from "../tools/context";
 import { hasScope, type AreaRights } from "@/lib/auth/areas";
@@ -126,7 +127,7 @@ export async function callTool(access: ToolAccess, orgId: string, name: string, 
     input = parsed.data;
   }
   try {
-    return { known: true, allowed: true, result: await tool.handler(input) };
+    return { known: true, allowed: true, result: await withToolRights(access.rights, () => tool.handler(input)) };
   } catch (e) {
     return { known: true, allowed: true, result: failUnknown(e) };
   }

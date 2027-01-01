@@ -1,6 +1,6 @@
 /** /api/v1/Project/{id}: ein Projekt lesen, ändern (weggelassen = unverändert, null leert) oder löschen (nur unbenutzt). */
 import { z } from "zod";
-import { withApi } from "@/api/auth";
+import { withApi, type ApiContext } from "@/api/auth";
 import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { projectSchema, serializeProject } from "@/api/serializers/project";
@@ -12,11 +12,11 @@ import { projectInputSchema } from "@/schemas/project";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const answer = async (orgId: string, row: ProjectRow) => apiData(serializeProject(row, (await projectFigures(orgId, [row.id])).get(row.id)!));
+const answer = async ({ orgId, apiKey }: Pick<ApiContext, "orgId" | "apiKey">, row: ProjectRow) => apiData(serializeProject(row, (await projectFigures(orgId, [row.id])).get(row.id)!, apiKey.rights));
 
-export const GET = withApi<{ id: string }>(async (_req, ctx) => answer(ctx.orgId, await getProject(ctx.orgId, ctx.params.id)), { scope: "read" });
+export const GET = withApi<{ id: string }>(async (_req, ctx) => answer(ctx, await getProject(ctx.orgId, ctx.params.id)), { scope: "read" });
 
-export const PATCH = withApi<{ id: string }>(async (_req, ctx) => answer(ctx.orgId, await saveProject(ctx.orgId, ctx.body, ctx.actor, ctx.params.id)), { scope: "write" });
+export const PATCH = withApi<{ id: string }>(async (_req, ctx) => answer(ctx, await saveProject(ctx.orgId, ctx.body, ctx.actor, ctx.params.id)), { scope: "write" });
 
 export const DELETE = withApi<{ id: string }>(async (_req, ctx) => {
   await deleteProject(ctx.orgId, ctx.params.id, ctx.actor);

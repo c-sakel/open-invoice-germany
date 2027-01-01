@@ -22,6 +22,7 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import { dbInternal } from "@/lib/db";
 import { PROJECT_COLORS, PROJECT_STATUSES, WITHOUT_PROJECT } from "@/schemas/project";
 import { TIME_GROUPINGS, TIME_STATES, timeEntryPatchSchema, timeFilterSchema } from "@/schemas/time";
+import { toolRights } from "../access";
 import { MCP_ACTOR } from "../actor";
 import { ToolError, type McpToolsContext, type Result } from "./context";
 
@@ -62,7 +63,7 @@ function minutesOf(d: number | string): number {
 const json = (v: unknown): string => JSON.stringify(v, null, 2);
 const view = async (orgId: string, rows: ProjectRow[]) => {
   const figures = await projectFigures(orgId, rows.map((r) => r.id));
-  return rows.map((r) => serializeProject(r, figures.get(r.id)!));
+  return rows.map((r) => serializeProject(r, figures.get(r.id)!, toolRights()));
 };
 
 const projectFields = {
