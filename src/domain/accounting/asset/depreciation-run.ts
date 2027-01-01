@@ -22,6 +22,7 @@
  * Anschaffungskosten nach der AfA des Jahres, bucht ein weiterer Lauf des Jahres den Unterschied (auch negativ); ist der
  * Dezember schon geschlossen, gleicht das Folgejahr aus.
  */
+import { readTransaction } from "@/lib/db-read";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
@@ -350,7 +351,7 @@ async function previewWithinTx(tx: Tx, orgId: string, year: number, now: Date): 
 export async function previewDepreciation(orgId: string, year: number, options: WriteOptions = {}): Promise<DepreciationPreview> {
   const y = checkedYear(year);
   const now = resolveNow(options);
-  return dbInternal.$transaction(
+  return readTransaction(
     async (tx) => {
       await assertAccountingEnabledWithinTx(tx, orgId);
       return (await previewWithinTx(tx, orgId, y, now)).preview;

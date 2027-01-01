@@ -5,9 +5,9 @@
  * Alle Pfade verlangen eingerichtete und eingeschaltete Buchhaltung (`NOT_SET_UP`, `NOT_ENABLED`). Fremde oder unbekannte
  * Ids -> NotFoundError (404), nie ein Hinweis auf Daten anderer Firmen. Lesen in einer Lese-Transaktion ohne Sperre.
  */
+import { readTransaction } from "@/lib/db-read";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { NotFoundError } from "@/domain/errors";
 import { ASSET_GROUPS, ASSET_METHODS, ASSET_SOURCES, DISPOSAL_KINDS, type AssetGroup, type AssetMethod, type AssetSource, type DisposalKind } from "@/schemas/accounting-report";
@@ -314,7 +314,7 @@ function readNow(options: ReadOptions): Date {
 /** Alle Anlagegüter der Firma nach Nummer, mit Status und Buchwert zum Stichtag. */
 export async function listAssets(orgId: string, options: ReadOptions = {}): Promise<AssetListItem[]> {
   const now = readNow(options);
-  return dbInternal.$transaction(async (tx) => {
+  return readTransaction(async (tx) => {
     await assertAccountingEnabledWithinTx(tx, orgId);
     const assets = await withCostChanges(tx, orgId, await tx.fixedAsset.findMany({ where: { orgId }, orderBy: { number: "asc" }, select: ASSET_SELECT }));
     const events = await tx.assetEvent.findMany({ where: { orgId }, orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: EVENT_SELECT });
@@ -328,7 +328,7 @@ export async function listAssets(orgId: string, options: ReadOptions = {}): Prom
 export async function getAsset(orgId: string, id: string, options: ReadOptions = {}): Promise<AssetDetail> {
   const assetId = checkedAssetId(id);
   const now = readNow(options);
-  return dbInternal.$transaction(async (tx) => {
+  return readTransaction(async (tx) => {
     await assertAccountingEnabledWithinTx(tx, orgId);
     const { asset, events } = await loadAssetWithinTx(tx, orgId, assetId);
     return detailOf(asset, events, now);
@@ -375,7 +375,7 @@ const CANDIDATE_LIMIT = 1000;
 
 /** Buchungszeilen, aus denen ein Anlagegut angelegt werden kann (neueste zuerst, höchstens 1.000). */
 export async function listAssetCandidates(orgId: string): Promise<AssetCandidate[]> {
-  return dbInternal.$transaction(async (tx) => {
+  return readTransaction(async (tx) => {
     await assertAccountingEnabledWithinTx(tx, orgId);
     const rows = await tx.journalLine.findMany({
       where: candidateLineWhere(orgId),
