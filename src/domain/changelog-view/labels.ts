@@ -102,6 +102,9 @@ export const CHANGE_TARGETS: Readonly<Record<string, ChangeTarget>> = {
   API_KEY: { label: "API-Schlüssel", area: "zugang", page: "/einstellungen/api" },
   API_SETTINGS: { label: "API und KI-Zugang", area: "zugang", page: "/einstellungen/api" },
   MCP_CONNECTION: { label: "KI-Assistent", area: "zugang" },
+  AUDIT_EXPORT: { label: "Daten für die Prüfung", area: "programm", page: "/einstellungen/pruefung/export" },
+  PROCEDURE_DOC: { label: "Verfahrensdokumentation", area: "programm", page: "/einstellungen/pruefung/verfahrensdokumentation" },
+  SYSTEM: { label: "Programm", area: "programm", page: "/einstellungen/pruefung" },
   SYSTEM_VERSION: { label: "Programmversion", area: "programm" },
 };
 
@@ -182,6 +185,7 @@ export const CHANGE_ACTIONS: Readonly<Record<string, { label: string; kind: Chan
   RETURN_BOOKED: act("Rücklastschrift gebucht", "storno"),
   POST: act("gebucht", "fest"),
   RUN: act("gebucht", "fest"),
+  APPROVE: act("freigegeben", "fest"),
   CONFIRM: act("bestätigt", "fest"),
   CLOSE: act("abgeschlossen", "fest"),
   COMPLETE: act("als vollständig bestätigt", "fest"),
@@ -242,6 +246,9 @@ export const CHANGE_ACTIONS: Readonly<Record<string, { label: string; kind: Chan
   TESTED: act("geprüft"),
   VAT_CHECK: act("USt-IdNr. geprüft"),
   RENEW: act("neuer Link"),
+  AUDITOR_LOGIN: act("als Betriebsprüfung angemeldet"),
+  GUARDS_RESTORED: act("Sperren in der Datenbank erneuert"),
+  RESTORE_CONFIRMED: act("Rücksicherung bestätigt"),
   ADD_ACCOUNT: act("Konto ergänzt", "neu"),
   BOOK_NEXT_OPEN_MONTH: act("im nächsten offenen Monat gebucht", "fest"),
   RESOLVE_MANUALLY: act("von Hand geklärt"),

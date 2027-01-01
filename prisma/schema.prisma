@@ -158,6 +158,8 @@ model Organization {
   userInvitations         UserInvitation[]
   userAccess              UserAccess[]
   auditPackages           AuditExportPackage[]
+  procedureDocDraft       ProcedureDocDraft?
+  procedureDocVersions    ProcedureDocVersion[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -4116,4 +4118,40 @@ model AuditExportPackage {
 
   @@index([orgId, createdAt])
   @@index([status])
+}
+
+/// Verfahrensdokumentation (GoBD Rz. 151 bis 155): Arbeitsstand des Fragebogens, genau eine Zeile je Firma. Frei aenderbar;
+/// verbindlich wird er erst mit der Freigabe (ProcedureDocVersion).
+model ProcedureDocDraft {
+  id          String       @id @default(cuid())
+  orgId       String       @unique
+  org         Organization @relation(fields: [orgId], references: [id])
+  answersJson String       @default("{}") // Antworten je Frage (src/lib/procedure-doc/questions.ts); null = "weiß ich nicht"
+  updatedBy   String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+/// Freigegebene Fassung der Verfahrensdokumentation: unveraenderlich (nur create). "Gueltig bis" ergibt sich aus der naechsten Fassung.
+model ProcedureDocVersion {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id])
+  version        Int // 1, 2, 3 ... je Firma lueckenlos
+  validFrom      DateTime // Berliner Mitternacht
+  approvedAt     DateTime
+  approvedBy     String // Benutzer-Id
+  approvedByName String
+  reason         String
+  programVersion String
+  factsJson      String // Momentaufnahme der Einstellungen, Grundlage fuer "Seit der letzten Fassung hat sich geaendert"
+  answersJson    String
+  changesJson    String // Aenderungen gegenueber der vorigen Fassung, wie im PDF
+  openAnswers    Int
+  path           String // relativ zum Belegarchiv
+  sha256         String
+  size           Int
+  createdAt      DateTime     @default(now())
+
+  @@unique([orgId, version])
 }
