@@ -8,7 +8,8 @@ vi.mock("@/app/actions/accounting", () => ({
   previewAccountingSetupAction: async () => ({ ok: false, error: "x" }),
   completeAccountingSetupAction: async () => ({ ok: false, error: "x" }),
   setAccountingEnabledAction: async () => ({ ok: false, error: "x" }),
-  createFiscalYearAction: async () => ({ ok: false, error: "x" }),
+  createYearLikeLastAction: async () => ({ ok: false, error: "x" }),
+  setTaxationAction: async () => ({ ok: false, error: "x" }),
   confirmFiscalYearCompleteAction: async () => ({ ok: false, error: "x" }),
   runPostingNowAction: async () => ({ ok: false, error: "x" }),
   runBackfillAction: async () => ({ ok: false, error: "x" }),
@@ -108,14 +109,14 @@ describe("Assistent und Einstellungen", () => {
   const view = {
     setUp: true, enabled: false, chart: "SKR03" as const, bookkeepingStart: "2026-09-18", firstBookingDay: null as string | null, vatPeriod: "QUARTER" as const, permanentExtension: false,
     creditorMode: "COLLECTIVE" as const,
-    years: [{ year: 2026, taxation: "SOLL" as const, completeness: "PARTIAL" as const, completenessConfirmedAt: null, completenessReason: null }],
+    years: [{ year: 2026, taxation: "SOLL" as const, completeness: "PARTIAL" as const, completenessConfirmedAt: null, completenessReason: null, taxationLocked: false }],
     missingAccountCount: 0, tasks: { PENDING: 0, POSTED: 0, BLOCKED: 0, SKIPPED: 0 }, canEnable: false, canEnableReason: "ENABLE_LOCKED" as const,
     suggestion: { year: 2027, taxation: "SOLL" as const }, datevChart: "SKR03" as const,
   };
   it("Beginn änderbar, solange vor der ersten Buchung noch Platz ist", () => {
     expect(renderToStaticMarkup(<AccountingSettingsPanel initial={view} />)).toMatch(/18\.09\.2026<button[^>]*>Ändern/);
     expect(renderToStaticMarkup(<AccountingSettingsPanel initial={{ ...view, firstBookingDay: "2026-09-20" }} />)).toContain("Ändern");
-    expect(renderToStaticMarkup(<AccountingSettingsPanel initial={{ ...view, firstBookingDay: "2026-09-18" }} />)).not.toContain("Ändern");
+    expect(renderToStaticMarkup(<AccountingSettingsPanel initial={{ ...view, firstBookingDay: "2026-09-18", years: view.years.map((y) => ({ ...y, taxationLocked: true })) }} />)).not.toContain("Ändern");
   });
 
   it("Nach der Einrichtung lässt sich der Schalter ohne DATEV-Bestätigung bedienen", () => {
@@ -130,7 +131,7 @@ describe("Assistent und Einstellungen", () => {
     expect(html).toContain("hat das Einschalten der Buchhaltung gesperrt");
     expect(html).toMatch(/role="switch"[^>]* disabled=""/);
     expect(html).toContain("Bestand aufbauen");
-    expect(html).toContain("Jahr 2027 anlegen");
+    expect(html).toContain("2027 anlegen, alles wie 2026");
     expect(html).toContain("Als vollständig bestätigen");
     expect(html).toContain("18.09.2026");
   });

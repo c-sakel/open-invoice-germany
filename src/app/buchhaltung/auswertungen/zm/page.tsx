@@ -55,7 +55,7 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Zusammenfassende Meldung</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
-      {error !== null && <ReportError text={error} />}
+      {error !== null && <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && unit === null && (
         <p className="text-sm">
           <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">

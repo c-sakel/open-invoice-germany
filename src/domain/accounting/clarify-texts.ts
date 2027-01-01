@@ -77,7 +77,7 @@ const GUIDE: Readonly<Record<PostingBlockedReason, { hint: string; actions: read
     actions: ["RESOLVE_MANUALLY", "DISMISS", "RETRY"],
   },
   FISCAL_YEAR_MISSING: {
-    hint: "Das Geschäftsjahr anlegen, dann erneut versuchen.",
+    hint: "Das neue Geschäftsjahr legt das Programm von selbst an, mit den Einstellungen des Vorjahrs. „Erneut versuchen“ geht auch sofort.",
     actions: ["RETRY"],
   },
   IST_CREDIT_AFTER_PAYMENT: {

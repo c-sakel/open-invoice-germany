@@ -61,7 +61,7 @@ export default async function BwaPage({ searchParams }: { searchParams: Promise<
         {ctx.enabled ? <PeriodPicker base={BASE} years={ctx.years} year={ctx.year} period={ctx.period} /> : null}
       </div>
       {ctx.enabled ? null : <GateNotice setUp={ctx.setUp} what="Die BWA" />}
-      {error === null ? null : <ReportError text={error} />}
+      {error === null ? null : <ReportError text={error} year={ctx.year} />}
       {report === null || table === null ? null : (
         <>
           <section aria-label="Kurz gesagt" className="card space-y-1.5 p-4 sm:p-5.5" data-result={report.totals.resultCents}>

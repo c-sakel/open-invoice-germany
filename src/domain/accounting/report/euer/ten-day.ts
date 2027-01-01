@@ -29,6 +29,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { tenDayDecisionSchema, type TenDayDecision } from "@/schemas/accounting-report";
 import { TEN_DAY_WINDOW } from "../../constants";
 import { AccountingError } from "../../errors";
+import { ensureFiscalYearsWithinTx } from "../../fiscal-year-auto";
 import { readFiscalYearVat } from "../../fiscal-year";
 import { REPORT_TX_OPTIONS } from "../common";
 import { computeEuer, moneyFlowCents, type EuerEffect, type EuerJournalEntry } from "./compute";
@@ -435,6 +436,7 @@ export async function decideTenDay(orgId: string, raw: unknown, actor: string, o
         const data = await loadEuerData(tx, orgId, { ids: [entry.id] });
         const loaded = data.byId.get(entry.id);
         if (loaded === undefined || !isMoneyEntry(loaded)) throw new AccountingError("EUER_DECISION_WINDOW");
+        await ensureFiscalYearsWithinTx(tx, orgId, now);
         const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: input.targetYear } }, select: { id: true } });
         if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
         if (active) throw new AccountingError("EUER_DECISION_STATE");

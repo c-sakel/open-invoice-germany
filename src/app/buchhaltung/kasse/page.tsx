@@ -44,7 +44,7 @@ export default async function CashBooksPage({ searchParams }: { searchParams: Pr
         </div>
       ) : null}
       {yearReady ? null : <YearMissing year={year} />}
-      {enabled && yearReady && books.length === 0 ? (
+      {enabled && books.length === 0 ? (
         <>
           <IfAllowed>
             <StartCashCard initialKey={randomUUID()} enabled={enabled} />

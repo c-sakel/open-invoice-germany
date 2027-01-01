@@ -209,8 +209,8 @@ export type RecordedWait = "PENDING" | "AMOUNT" | "NOT_POSTED" | "ACCOUNT_UNCLEA
 
 type BookingPlan = { kind: "NONE"; reason: string | null } | { kind: "WAIT"; code: RecordedWait } | { kind: "ENTRY"; debit: number; credit: number; day: Date };
 
-/** Welche Buchung gehoert zur Verbindung? Nur lesend. */
-async function planBooking(client: Tx, orgId: string, t: Pick<TxRow, "bookingDate" | "accountIban">, hit: Pick<RecordedHit, "origin" | "originIds">, now: Date): Promise<BookingPlan> {
+/** Welche Buchung gehoert zur Verbindung? `readOnly` fuer den Hinweis in der Liste. */
+async function planBooking(client: Tx, orgId: string, t: Pick<TxRow, "bookingDate" | "accountIban">, hit: Pick<RecordedHit, "origin" | "originIds">, now: Date, readOnly: boolean): Promise<BookingPlan> {
   const s = await client.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true, bookkeepingStart: true } });
   if (!s || !s.enabled || s.setupCompletedAt === null) return { kind: "NONE", reason: null };
   const day = planDay(t.bookingDate.toISOString().slice(0, 10));
@@ -227,7 +227,7 @@ async function planBooking(client: Tx, orgId: string, t: Pick<TxRow, "bookingDat
   try {
     const debit = await resolveBankMoneyAccount(client, orgId, t.accountIban);
     if (debit === accounts[0]) return { kind: "NONE", reason: SAME_ACCOUNT_REASON };
-    await assertBookableWithinTx(client, orgId, day, "POST", { now });
+    await assertBookableWithinTx(client, orgId, day, "POST", { now, readOnly });
     return { kind: "ENTRY", debit, credit: accounts[0]!, day };
   } catch (e) {
     if (e instanceof AccountingError) return { kind: "WAIT", code: e.code };
@@ -265,7 +265,7 @@ async function linkOne(orgId: string, txId: string, opts: { actor: string; now: 
       if (hit?.state !== "READY" || t === null) return false;
       // Gegenumsatz einer Umbuchung gehoert schon zu einem anderen Umsatz.
       if (await tx.bankAssignment.findFirst({ where: { orgId, kind: "ASSIGN", undoneBy: { is: null }, counterpartTransactionId: txId }, select: { id: true } })) return false;
-      const plan = await planBooking(tx, orgId, t, hit, opts.now);
+      const plan = await planBooking(tx, orgId, t, hit, opts.now, false);
       if (plan.kind === "WAIT") return false;
 
       const id = randomUUID();
@@ -296,7 +296,7 @@ async function supplementOne(orgId: string, assignmentId: string, opts: { actor:
       if (a === null || a.recordedKey === null) return false;
       const source = await sourceOfKey(tx, orgId, a.recordedKey);
       if (source === null) return false;
-      const plan = await planBooking(tx, orgId, a.transaction, source, opts.now);
+      const plan = await planBooking(tx, orgId, a.transaction, source, opts.now, false);
       if (plan.kind === "WAIT" || (plan.kind === "NONE" && plan.reason === null)) return false;
       const journalEntryId = plan.kind === "ENTRY" ? await writeEntry(tx, orgId, plan, a.id, a.amountCents, a.text ?? "", opts) : null;
       await tx.bankAssignment.updateMany({ where: { id: a.id, orgId, journalEntryId: null }, data: journalEntryId !== null ? { journalEntryId } : { reason: SAME_ACCOUNT_REASON } });
@@ -371,7 +371,7 @@ export async function recordedNotes(orgId: string, txIds: readonly string[], now
     const hit = hits.get(t.id)!;
     let code: RecordedWait | null = hit.state === "READY" ? (t.allocatedCents > 0 ? "PARTLY" : null) : hit.state;
     if (code === null) {
-      const plan = await planBooking(dbInternal, orgId, t, hit, now);
+      const plan = await planBooking(dbInternal, orgId, t, hit, now, true);
       if (plan.kind === "WAIT") code = plan.code;
     }
     out.set(t.id, { label: hit.label, text: code === null ? null : (WAIT_TEXT[code] ?? "Sie lässt sich gerade nicht verbinden. Ordne sie als „Zwischen eigenen Konten“ zu.") });

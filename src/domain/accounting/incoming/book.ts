@@ -24,6 +24,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { formatCentsDe } from "@/domain/audit/export-csv";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
+import { ensureFiscalYearsWithinTx } from "@/domain/accounting/fiscal-year-auto";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { berlinDay, type Taxation } from "@/domain/accounting/posting/journal-common";
 import { planIncomingEntry } from "@/domain/accounting/posting/incoming";
@@ -177,6 +178,7 @@ export async function bookIncomingInvoiceWithinTx(
   assertBookingDate(bookingDate ?? berlinDay(header.issueDate), berlinDay(header.issueDate), now);
   const categories = await loadIncomingCategories(tx, orgId);
   const accounts = await loadSystemAccounts(tx, orgId);
+  await ensureFiscalYearsWithinTx(tx, orgId, now);
   const taxation = await taxationOf(tx, orgId, bookingDate ?? berlinDay(header.issueDate));
   // Kleinunternehmer-Status des Belegjahrs (Leistungsbezug), nicht des Buchungstags.
   const smallBusiness = await smallBusinessOn(tx, orgId, header.issueDate);

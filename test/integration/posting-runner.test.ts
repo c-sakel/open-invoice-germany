@@ -6,7 +6,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { processPostingTask, runPostingTasks } from "@/domain/accounting/posting/runner";
-import { createFiscalYear } from "@/domain/accounting/fiscal-year";
 import { resolveManually } from "@/domain/accounting/clarify";
 import { closePeriod, reopenPeriod } from "@/domain/accounting/period";
 import { resetPostingTaskWithinTx } from "@/domain/accounting/posting/reset-task";
@@ -337,16 +336,13 @@ describe("Blockiert und Wiederholung", () => {
     expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "BLOCKED", reasonCode: "UNKNOWN_ACCOUNT", reasonText: "Ein Konto der Buchung fehlt im Kontenplan" });
   });
 
-  it("Zahlung im neuen Jahr ohne Geschäftsjahr: BLOCKED, nach Anlage des Jahres POSTED", async () => {
+  it("Zahlung im neuen Jahr ohne Geschäftsjahr: das Jahr entsteht, die Zahlung ist gebucht", async () => {
     const o = await mkPostingOrg({ year: 2428, name: "Lauf Jahr GmbH" });
     const inv = await mkPostingInvoice(o, new Date("2428-12-20T10:00:00.000Z"));
     const paidNext = new Date("2429-01-08T10:00:00.000Z");
     const p = await pay(o, inv.id, inv.grossCents, paidNext);
     await runPostingTasks({ orgId: o.orgId, now: paidNext });
     expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "POSTED" });
-    expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "FISCAL_YEAR_MISSING" });
-    await createFiscalYear(o.orgId, { year: 2429, taxation: "SOLL", completeness: "COMPLETE" }, "tester", { now: paidNext });
-    await runPostingTasks({ orgId: o.orgId, now: paidNext });
     expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "POSTED" });
   });
 

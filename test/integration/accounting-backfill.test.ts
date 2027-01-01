@@ -10,7 +10,6 @@ import path from "node:path";
 import { dbInternal } from "@/lib/db";
 import { runAccountingBackfill } from "@/domain/accounting/backfill";
 import { AccountingError } from "@/domain/accounting/errors";
-import { createFiscalYear } from "@/domain/accounting/fiscal-year";
 import { setAccountingEnabled } from "@/domain/accounting/settings";
 import { processPostingTask, runPostingTasks } from "@/domain/accounting/posting/runner";
 import { JOURNAL_CONTENT_HEAD_SELECT, JOURNAL_CONTENT_LINE_SELECT, journalContent } from "@/domain/accounting/journal/content";
@@ -227,7 +226,7 @@ describe("Bestandsaufbau", () => {
     expect(fa).toEqual(fb);
   }, 120_000);
 
-  it("Vorbedingungen: ohne Einrichtung, ausgeschaltet, Jahr ohne Versteuerung -> BACKFILL_PRECONDITION mit Liste; nach Behebung laeuft er", async () => {
+  it("Vorbedingungen: ohne Einrichtung, ausgeschaltet -> BACKFILL_PRECONDITION mit Liste; das neue Jahr haelt ihn nicht auf", async () => {
     const bare = await dbInternal.organization.create({ data: { legalName: "Ohne Einrichtung GmbH", addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } });
     const e1 = await runAccountingBackfill(bare.id, { now: RUN }).then(() => null, (x: unknown) => x);
     expect(e1).toBeInstanceOf(AccountingError);
@@ -245,12 +244,7 @@ describe("Bestandsaufbau", () => {
     await saveDatevSettings(o.orgId, { dictationCode: "XY" }, "test");
     expect((await getDatevSettings(o.orgId)).confirmed).toBe(false);
     const later = new Date("2430-01-10T10:00:00.000Z");
-    const e3 = await runAccountingBackfill(o.orgId, { now: later }).then(() => null, (x: unknown) => x);
-    expect((e3 as AccountingError).code).toBe("BACKFILL_PRECONDITION");
-    expect((e3 as AccountingError).details).toEqual(["FISCAL_YEAR_MISSING:2430"]);
-    expect(await dbInternal.postingTask.count({ where: { orgId: o.orgId } })).toBe(0);
-
-    await createFiscalYear(o.orgId, { year: 2430, taxation: "SOLL", completeness: "COMPLETE" }, "test", { now: later });
+    // Das Jahr 2430 entsteht dabei von selbst.
     expect(await runAccountingBackfill(o.orgId, { now: later })).toMatchObject({ enqueued: 13, posted: 11, remaining: 0 });
   }, 120_000);
 

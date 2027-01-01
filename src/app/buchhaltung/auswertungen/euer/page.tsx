@@ -40,7 +40,7 @@ export default async function EuerPage({ searchParams }: { searchParams: Promise
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Anlage EÜR</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
-      {error !== null && <ReportError text={error} />}
+      {error !== null && <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && error !== null && <FormYearNav base={BASE} years={formYears} year={ctx.year} formYear={formYear} />}
       {report !== null && panel !== null && (
         <>

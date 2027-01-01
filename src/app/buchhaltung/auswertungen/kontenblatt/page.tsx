@@ -83,7 +83,7 @@ export default async function AccountSheetPage({ searchParams }: { searchParams:
         )}
       </div>
       {ctx.enabled ? null : <GateNotice setUp={ctx.setUp} what="Das Kontenblatt" />}
-      {error === null ? null : <ReportError text={error} />}
+      {error === null ? null : <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && sheet === null ? <AccountList accounts={accounts.map(({ number, name }) => ({ number, name }))} year={ctx.year} /> : null}
       {sheet === null ? null : (
         <>
