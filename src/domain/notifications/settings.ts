@@ -51,6 +51,7 @@ export const NOTIFICATION_TYPES = {
   EXPENSE_REMINDER: "Regelmäßige Ausgabe: Erinnerung an die Kündigungsfrist",
   CUSTOMER_REMINDER: "Erinnerung aus einer Kundennotiz",
   TASK_DUE: "Eigene Aufgabe ist fällig",
+  ADVISOR_REPORT_FAILED: "Auswertungen nicht an die Steuerberatung gesendet",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;

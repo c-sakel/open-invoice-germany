@@ -29,6 +29,7 @@ const JOB_LABELS: Record<string, string> = {
   "online-payments": "Online-Zahlungen",
   "payment-rules": "Regeln nach Zahlungseingang",
   accounting: "Buchen",
+  reports: "Auswertungen an die Steuerberatung",
   notifications: "Benachrichtigungen",
   webhooks: "Webhooks",
   audit: "Änderungsprotokoll prüfen",

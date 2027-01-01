@@ -147,3 +147,6 @@ export function computeGuv(input: ResultInput): Omit<GuvReport, "notes"> {
     previousResultCents: last.previousCents,
   };
 }
+
+/** Posten für Anzeige, PDF und CSV: leere Posten fallen weg, Summen bleiben. */
+export const visibleGuvRows = (r: Pick<GuvReport, "rows">): GuvRow[] => r.rows.filter((x) => x.type === "SUM" || x.cents !== 0 || (x.previousCents ?? 0) !== 0);

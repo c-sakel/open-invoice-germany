@@ -32,6 +32,7 @@ async function backLink(orgId: string, docType: string, docId: string): Promise<
     const d = await dbInternal.dunning.findUnique({ where: { id: docId }, select: { invoiceId: true } });
     return d ? `/rechnungen/${d.invoiceId}` : null;
   }
+  if (docType === "REPORT") return "/buchhaltung/auswertungen/senden";
   return null;
 }
 
@@ -53,7 +54,7 @@ export default async function EmailDetailPage({ params }: { params: Promise<{ id
       <div className="flex flex-col items-start gap-0.5">
         {back && (
           <Link href={back} className="text-sm text-ink-muted hover:text-ink">
-            ← Zurück zum Beleg
+            {log.docType === "REPORT" ? "← Zurück zum Senden" : "← Zurück zum Beleg"}
           </Link>
         )}
         <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">E-Mail-Details</h1>

@@ -231,3 +231,10 @@ export function computeBwa(input: ResultInput): Omit<BwaReport, "notes"> {
   };
   return { ...base, sentences: bwaSentences(base) };
 }
+
+const NEUTRAL_SUMS: ReadonlySet<BwaRowKey> = new Set(["neutraler_aufwand", "neutraler_ertrag"]);
+const isEmpty = (f: BwaFigures): boolean => f.cents === 0 && (f.previousCents ?? 0) === 0;
+
+/** Zeilen für Anzeige, PDF und CSV: leere Zeilen fallen weg, Summen bleiben (leere neutrale Summen nicht). */
+export const visibleBwaRows = (r: Pick<BwaReport, "rows">): BwaRow[] =>
+  r.rows.filter((x) => (x.type === "LINE" ? x.accounts.length > 0 : !NEUTRAL_SUMS.has(x.key) || !isEmpty(x.period) || !isEmpty(x.cumulative)));
