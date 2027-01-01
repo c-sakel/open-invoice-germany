@@ -115,9 +115,12 @@ async function loadAccounts(orgId: string, connectionId: string): Promise<Map<st
 
 type Doubts = Pick<RunSummary, "doubtful" | "doubtfulCount">;
 
-async function recordRun(
-  ctx: Ctx,
-  acc: AccountRef | null,
+/** Was eine Protokollzeile ueber den Lauf wissen muss (auch fuer den Abruf ueber einen Dienst). */
+export type RunContext = Pick<Ctx, "orgId" | "connectionId" | "trigger" | "now" | "actorLabel" | "runs">;
+
+export async function recordRun(
+  ctx: RunContext,
+  acc: Pick<AccountRef, "id" | "iban"> | null,
   window: FetchWindow | null,
   result: string,
   bankCodes: readonly string[],
@@ -370,7 +373,7 @@ type StartResult = { kind: "DONE"; runs: RunSummary[]; status: AutoStatus; code:
  * Bei eingeschalteter Buchhaltung beginnt ein manueller Abruf nicht vor dem Buchfuehrungsbeginn (Berliner Tag).
  * Ohne Buchhaltung bleibt es bei der bisherigen Grenze (365 Tage, im Zeitraum gekuerzt).
  */
-async function assertManualFromAllowed(orgId: string, from: string, now: Date): Promise<void> {
+export async function assertManualFromAllowed(orgId: string, from: string, now: Date): Promise<void> {
   const s = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, bookkeepingStart: true } });
   if (s?.enabled !== true) return;
   const earliest = earliestManualFrom({

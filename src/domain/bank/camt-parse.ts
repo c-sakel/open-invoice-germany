@@ -68,8 +68,8 @@ export interface ParsedStatement {
 }
 
 export interface ParsedCamt {
-  /** CSV entsteht in `csv/parse.ts` (gleiche Gestalt, damit der Import derselbe ist). */
-  format: "CAMT052" | "CAMT053" | "CAMT054" | "CSV";
+  /** CSV entsteht in `csv/parse.ts`, ONLINE und PAYPAL im Abruf ueber einen Dienst (gleiche Gestalt, damit der Import derselbe ist). */
+  format: "CAMT052" | "CAMT053" | "CAMT054" | "CSV" | "ONLINE" | "PAYPAL";
   schemaVersion: string;
   statements: ParsedStatement[];
   entryCount: number;

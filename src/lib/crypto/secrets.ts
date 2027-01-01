@@ -57,6 +57,9 @@ export const INBOUND_MAIL_PASSWORD_PURPOSE = "oig-imap-v1";
 /** Eigener HKDF-Info-String fuer die gespeicherte Online-Banking-PIN (nur bei ausdruecklich gewaehlter Speicherung). */
 export const FINTS_PIN_PURPOSE = "oig-fints-pin-v1";
 
+/** Eigener HKDF-Info-String fuer die Zugangsdaten der Dienste beim Kontoabruf (Zugangsdatei, PayPal-App). */
+export const BANK_FEED_SECRET_PURPOSE = "oig-bank-feed-secret-v1";
+
 /** Eigener HKDF-Info-String fuer die Pruefsumme einer abgelehnten PIN (verhindert erneutes Senden derselben PIN). */
 export const FINTS_PIN_REJECT_PURPOSE = "oig-fints-pin-reject-v1";
 

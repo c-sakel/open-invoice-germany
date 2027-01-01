@@ -25,7 +25,7 @@ import type { DoubtfulTransaction } from "./doubtful";
 import { baseCounts, selectNewTransactions, type DoubtfulTx, type ImportSelection, type PlannedTx, type StoredByBase, type StoredFullTx, type StoredTx } from "./import-match";
 import { CamtFormatError, MAX_CAMT_BYTES, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
 import { archiveStatementFile, type ArchivedStatement } from "./statement-archive";
-import { berlinYear } from "@/lib/berlin-time";
+import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 
 export const MAX_IMPORT_DOCUMENTS = 400;
 
@@ -126,6 +126,11 @@ export interface BankImportOptions {
   mapping?: ParseCsvOptions["mapping"];
 }
 
+/** Formate des Abrufs ueber einen Dienst; sie heissen wie die Herkunft des Imports. */
+const FEED_FORMATS = ["ONLINE", "PAYPAL"] as const;
+type FeedFormat = (typeof FEED_FORMATS)[number];
+const isFeedFormat = (format: string): format is FeedFormat => (FEED_FORMATS as readonly string[]).includes(format);
+
 const BLOCK = 500;
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 
@@ -191,10 +196,11 @@ async function loadStored(db: Db, orgId: string, planned: readonly PlannedTx[]):
 }
 
 /**
- * Bestand der jeweils anderen Quelle im Zeitraum der Datei: fuer eine CSV-Datei alle Umsaetze der Konten ausser denen aus
- * demselben CSV-Format (`csvFormat`; dort genuegt die Merkmalsfolge), fuer CAMT und Kontoabruf nur, was aus CSV stammt (CAMT gegen CAMT bleibt unveraendert).
+ * Bestand der jeweils anderen Quelle im Zeitraum der Datei: fuer eine CSV-Datei und den Abruf ueber einen Dienst alle Umsaetze
+ * der Konten ausser denen aus demselben Format (dort genuegt die Merkmalsfolge), fuer CAMT und FinTS nur, was aus CSV oder
+ * einem Dienst stammt (CAMT gegen CAMT bleibt unveraendert).
  */
-async function loadOthers(db: Db, orgId: string, planned: readonly PlannedTx[], csvFormat: string | null): Promise<StoredFullTx[]> {
+async function loadOthers(db: Db, orgId: string, planned: readonly PlannedTx[], source: Pick<ParsedCamt, "format" | "schemaVersion">): Promise<StoredFullTx[]> {
   if (planned.length === 0) return [];
   const accounts = [...new Set(planned.map((p) => p.accountIban))];
   let [from, to] = [planned[0]!.tx.bookingDate, planned[0]!.tx.bookingDate];
@@ -202,11 +208,13 @@ async function loadOthers(db: Db, orgId: string, planned: readonly PlannedTx[], 
     if (tx.bookingDate < from) from = tx.bookingDate;
     if (tx.bookingDate > to) to = tx.bookingDate;
   }
+  const importWhere: Prisma.BankStatementImportWhereInput =
+    source.format === "CSV" ? { NOT: { format: "CSV", schemaVersion: source.schemaVersion } } : isFeedFormat(source.format) ? { format: { not: source.format } } : { format: { in: ["CSV", ...FEED_FORMATS] } };
   const out: StoredFullTx[] = [];
   for (const block of chunks(accounts, BLOCK)) {
     out.push(
       ...(await db.bankTransaction.findMany({
-        where: { orgId, accountIban: { in: block }, bookingDate: { gte: from, lte: to }, import: csvFormat === null ? { format: "CSV" } : { NOT: { format: "CSV", schemaVersion: csvFormat } } },
+        where: { orgId, accountIban: { in: block }, bookingDate: { gte: from, lte: to }, import: importWhere },
         select: {
           fingerprint: true, currency: true, counterpartyName: true, counterpartyIban: true, accountIban: true,
           bookingDate: true, amountCents: true, direction: true, remittance: true, endToEndId: true,
@@ -248,9 +256,9 @@ export interface BankDocumentsImportOptions {
 }
 
 interface ImportMeta {
-  origin: "UPLOAD" | "FINTS";
+  origin: "UPLOAD" | "FINTS" | FeedFormat;
   fileName?: string;
-  source: "UI" | "API" | "MCP" | "FINTS";
+  source: "UI" | "API" | "MCP" | "FINTS" | FeedFormat;
   actor: string;
   now?: Date;
   dryRun?: boolean;
@@ -260,6 +268,8 @@ interface ImportMeta {
   supplementSource?: string;
   /** Nachlese ohne neue Umsaetze legt keinen Import-Eintrag an (Kontoabruf: Ergebnis "nichts fehlt"). */
   skipEmptySupplement?: boolean;
+  /** Abruf ueber einen Dienst: ohne neue Umsaetze weder Import-Eintrag noch Archivdatei. */
+  skipEmpty?: boolean;
   /** Originalbytes je Dokument (gleiche Reihenfolge wie die gelesenen Dokumente), fuer das Archiv. */
   documents: readonly Uint8Array[];
 }
@@ -381,6 +391,64 @@ export async function importBankDocuments(
   });
 }
 
+export interface FeedStatementImportOptions {
+  actor: string;
+  format: FeedFormat;
+  accountIban: string;
+  /** Abgerufener Zeitraum, Tage YYYY-MM-DD. */
+  from: string;
+  to: string;
+  includeDebits: boolean;
+  entryCount: number;
+  skippedReasons: Record<string, number>;
+  /** Angaben des Dienstes; bei eingeschalteter Buchhaltung Beleg im Archiv. */
+  raw: unknown;
+  balance: { amountCents: number; at: Date } | null;
+  now?: Date;
+}
+
+/** Liest der Import gerade Belastungen mit? (Der Dienst wird vorher gefragt, der Import prueft es erneut.) */
+export async function importsDebits(orgId: string): Promise<boolean> {
+  return debitsEnabled(dbInternal, orgId);
+}
+
+/** Umsaetze eines Kontos aus dem Abruf ueber einen Dienst; derselbe Weg wie eine CSV-Datei, ohne Neues bleibt keine Spur. */
+export async function importFeedStatement(orgId: string, transactions: ParsedTransaction[], opts: FeedStatementImportOptions): Promise<BankImportResult> {
+  const day = (d: string): Date => new Date(`${d}T00:00:00.000Z`);
+  const bytes = Buffer.from(JSON.stringify(opts.raw, null, 1), "utf8");
+  const balanceDay = opts.balance === null ? null : berlinDateKey(opts.balance.at);
+  const parsed: ParsedCamt = {
+    format: opts.format,
+    schemaVersion: "1",
+    statements: [
+      {
+        accountIban: normalizeIban(opts.accountIban),
+        statementId: null,
+        seqNo: null,
+        periodFrom: day(opts.from),
+        periodTo: day(opts.to),
+        transactions,
+        balances: opts.includeDebits && opts.balance !== null && balanceDay !== null ? [{ code: "ITBD", amountCents: opts.balance.amountCents, currency: "EUR", balanceDate: day(balanceDay) }] : [],
+      },
+    ],
+    entryCount: opts.entryCount,
+    skippedCount: Object.values(opts.skippedReasons).reduce((a, b) => a + b, 0),
+    skippedReasons: opts.skippedReasons,
+    balanceOutOfRange: 0,
+    mergedBatches: 0,
+  };
+  return importParsed(orgId, [parsed], createHash("sha256").update(bytes).digest("hex"), {
+    origin: opts.format,
+    fileName: `${opts.format === "PAYPAL" ? "paypal" : "kontoabruf"}-${opts.from}-${opts.to}.json`,
+    source: opts.format,
+    actor: opts.actor,
+    now: opts.now,
+    includeDebits: opts.includeDebits,
+    documents: [bytes],
+    skipEmpty: true,
+  });
+}
+
 async function importParsed(
   orgId: string,
   parsedList: readonly ParsedCamt[],
@@ -492,7 +560,7 @@ async function importParsed(
   };
 
   const select = async (db: Db): Promise<ImportSelection> =>
-    selectNewTransactions(planned, await loadStored(db, orgId, planned), await ownNames(db, orgId), await loadOthers(db, orgId, planned, csv ? firstDoc.schemaVersion : null));
+    selectNewTransactions(planned, await loadStored(db, orgId, planned), await ownNames(db, orgId), await loadOthers(db, orgId, planned, firstDoc));
 
   const supplementMode = opts.supplementSource !== undefined;
   const existingImport = async (db: Db): Promise<{ id: string; createdAt: Date; debitsIncluded: boolean } | null> =>
@@ -530,13 +598,17 @@ async function importParsed(
   // bleibt die inhaltsadressierte Datei bewusst liegen (write-once, kein Loeschpfad); ein spaeterer Import derselben
   // Datei verwendet sie wieder ("gleicher Inhalt = vorhanden").
   let archived: ArchivedStatement[] | null = null;
+  if (opts.skipEmpty === true) {
+    const { fresh, doubtful } = await select(dbInternal);
+    if (fresh.length === 0) return buildResult("imported", null, 0, planned.length, await knownIbans(dbInternal, orgId), doubtful);
+  }
   if (includeDebits) {
     const prior = supplementMode ? null : await existingImport(dbInternal);
     if (prior) throw duplicateError(prior);
     archived = [];
     const now = opts.now ?? new Date();
     for (const [i, bytes] of opts.documents.entries()) {
-      const { sha256, path, size } = await archiveStatementFile(orgId, bytes, archiveYear(parsedList[i]!, now), csv ? "csv" : "xml");
+      const { sha256, path, size } = await archiveStatementFile(orgId, bytes, archiveYear(parsedList[i]!, now), csv ? "csv" : isFeedFormat(firstDoc.format) ? "json" : "xml");
       archived.push({ sha256, path, size });
     }
   }
