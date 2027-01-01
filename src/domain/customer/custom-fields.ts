@@ -19,6 +19,7 @@ import {
   type CustomFieldType,
 } from "@/schemas";
 import { parsePatch } from "@/schemas/partial-input";
+import { recordedChange } from "@/domain/audit/record";
 
 type CustomFieldDefinitionRow = {
   id: string;
@@ -170,7 +171,7 @@ export function customFieldValuesFromJson(json: string | null, definitions: Cust
  * werden abgelehnt, siehe customFieldValuesSchema) und ersetzt damit die Werte der aktiven
  * Felder. Werte zu deaktivierten oder geloeschten Definitionen bleiben im JSON stehen.
  */
-export async function setCustomerCustomFields(orgId: string, customerId: string, raw: unknown) {
+export async function setCustomerCustomFields(orgId: string, customerId: string, raw: unknown, actor: string = "system") {
   const customer = await dbInternal.customer.findFirst({ where: { id: customerId, orgId } });
   if (!customer) throw new NotFoundError("Kunde nicht gefunden.");
   const definitions = (await listCustomFieldDefinitions(orgId, { activeOnly: true })).map(toLike);
@@ -178,8 +179,8 @@ export async function setCustomerCustomFields(orgId: string, customerId: string,
   const validated = schema.parse(raw);
   const active = new Set(definitions.map((d) => d.key));
   const kept = Object.entries(storedValues(customer.customFieldsJson)).filter(([key]) => !active.has(key));
-  return dbInternal.customer.update({
+  return recordedChange({ orgId, actor }, { table: "CUSTOMER", where: { id: customerId, orgId } }, (tx) => tx.customer.update({
     where: { id: customerId },
     data: { customFieldsJson: JSON.stringify({ ...Object.fromEntries(kept), ...validated }) },
-  });
+  }));
 }

@@ -15,6 +15,7 @@ import { MAX_BANK_CONNECTIONS, MAX_FETCH_ACCOUNTS } from "./limits";
 import { dropConnectionSessions } from "./sessions";
 import { loadBankFetchSettings, nextAutoRunAt, requireProductId } from "./settings";
 import { scaRenewBy } from "./window";
+import { recordCreated, recordedChange, recordedTx, type Watch } from "@/domain/audit/record";
 
 export { scaRenewBy };
 
@@ -140,10 +141,10 @@ export function pinHmac(pin: string): string {
 export async function createBankConnection(orgId: string, raw: unknown, actor: string, now: Date = new Date()): Promise<BankConnectionView> {
   const input = bankConnectionCreateSchema.parse(raw);
   await requireProductId(orgId);
-  const row = await dbInternal.$transaction(async (tx) => {
+  const row = await recordedTx(orgId, async (tx) => {
     const count = await tx.bankConnection.count({ where: { orgId, archivedAt: null, kind: "FINTS" } });
     if (count >= MAX_BANK_CONNECTIONS) throw new BankFetchError("LIMIT_CONNECTIONS");
-    return tx.bankConnection.create({
+    const created = await tx.bankConnection.create({
       data: {
         orgId,
         label: input.label,
@@ -155,10 +156,18 @@ export async function createBankConnection(orgId: string, raw: unknown, actor: s
       },
       select: CONNECTION_SELECT,
     });
+    await recordCreated(tx, { orgId, actor, at: now }, "BANK_CONNECTION", created.id);
+    return created;
   });
   await logActivity(dbInternal, { orgId, entityType: "BANK_CONNECTION", entityId: row.id, type: "BANK_CONNECTION_CREATED", actor, at: now, data: { fields: ["label", "bankCode", "url", "userId"] } });
   return toConnectionView(row);
 }
+
+/** Zugang und Konten: alter und neuer Stand gehen ins Aenderungsprotokoll, Kennung, PIN und Zugangsdaten nur als „geändert“. */
+export const connectionWatch = (orgId: string, id: string): Watch[] => [
+  { table: "BANK_CONNECTION", where: { id, orgId } },
+  { table: "BANK_CONNECTION_ACCOUNT", where: { connectionId: id, orgId } },
+];
 
 /** Alles, was nach einer Aenderung der Zugangsdaten ungueltig ist. */
 const CREDENTIAL_RESET = {
@@ -223,7 +232,7 @@ export async function updateBankConnection(orgId: string, id: string, raw: unkno
     ...(targetChanged ? { ...CREDENTIAL_RESET, credentialsChangedAt: now } : {}),
     ...(dropPin ? { pinEnc: null, pinMode: "PER_FETCH", autoEnabled: false, nextAutoAt: null } : {}),
   };
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor, at: now }, connectionWatch(orgId, id), async (tx) => {
     await tx.bankConnection.updateMany({ where: { id, orgId }, data });
     if (targetChanged) {
       // Konten gehoeren zur alten Anmeldung: Auswahl entfallen, IBAN und Verlauf bleiben.
@@ -238,7 +247,7 @@ export async function updateBankConnection(orgId: string, id: string, raw: unkno
 export async function archiveBankConnection(orgId: string, id: string, actor: string, now: Date = new Date()): Promise<void> {
   const existing = await loadConnectionRow(orgId, id);
   assertNotBusy(existing, now);
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor, at: now, action: "ARCHIVE" }, connectionWatch(orgId, id), async (tx) => {
     // Die Sperre wird in derselben Anweisung geprueft: ein parallel gestarteter Vorgang macht das Archivieren zu BUSY.
     const res = await tx.bankConnection.updateMany({
       where: { id, orgId, archivedAt: null, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
@@ -258,18 +267,16 @@ export async function setStoredPin(orgId: string, id: string, raw: unknown, acto
   assertPinMaySend(existing, pinHmac(input.pin), input);
   const pinEnc = encryptSecret(input.pin, FINTS_PIN_PURPOSE);
   const reset = existing.state === "PIN_REJECTED" || existing.state === "AUTH_UNCLEAR";
-  await dbInternal.bankConnection.updateMany({
-    where: { id, orgId, archivedAt: null },
-    data: {
-      pinEnc,
-      pinMode: "STORED",
-      autoEnabled: false,
-      nextAutoAt: null,
-      credentialsChangedAt: now,
-      ...(input.unlockConfirmed === true || input.bankUnlockConfirmed === true ? { rejectedPinHmac: null } : {}),
-      ...(reset ? { state: "NEW", lastErrorCode: null } : {}),
-    },
-  });
+  const data = {
+    pinEnc,
+    pinMode: "STORED",
+    autoEnabled: false,
+    nextAutoAt: null,
+    credentialsChangedAt: now,
+    ...(input.unlockConfirmed === true || input.bankUnlockConfirmed === true ? { rejectedPinHmac: null } : {}),
+    ...(reset ? { state: "NEW", lastErrorCode: null } : {}),
+  };
+  await recordedChange({ orgId, actor, at: now }, connectionWatch(orgId, id), (tx) => tx.bankConnection.updateMany({ where: { id, orgId, archivedAt: null }, data }));
   await logActivity(dbInternal, { orgId, entityType: "BANK_CONNECTION", entityId: id, type: "BANK_CONNECTION_UPDATED", actor, at: now, data: { changed: ["pin"] } });
 }
 
@@ -277,7 +284,7 @@ export async function setAutoEnabled(orgId: string, id: string, enabled: boolean
   const existing = await loadConnectionRow(orgId, id);
   if (!enabled) {
     if (existing.autoEnabled) {
-      await dbInternal.bankConnection.updateMany({ where: { id, orgId }, data: { autoEnabled: false, nextAutoAt: null } });
+      await recordedChange({ orgId, actor, at: now }, connectionWatch(orgId, id), (tx) => tx.bankConnection.updateMany({ where: { id, orgId }, data: { autoEnabled: false, nextAutoAt: null } }));
       await logActivity(dbInternal, { orgId, entityType: "BANK_CONNECTION", entityId: id, type: "BANK_CONNECTION_UPDATED", actor, at: now, data: { changed: ["autoEnabled"] } });
     }
     return getBankConnection(orgId, id);
@@ -291,7 +298,7 @@ export async function setAutoEnabled(orgId: string, id: string, enabled: boolean
     (existing.credentialsChangedAt == null || existing.lastSuccessAt.getTime() >= existing.credentialsChangedAt.getTime());
   if (!fresh) throw new BankFetchError("TEST_REQUIRED");
   const settings = await loadBankFetchSettings(orgId);
-  await dbInternal.bankConnection.updateMany({ where: { id, orgId }, data: { autoEnabled: true, nextAutoAt: nextAutoRunAt(now, settings.autoHour) } });
+  await recordedChange({ orgId, actor, at: now }, connectionWatch(orgId, id), (tx) => tx.bankConnection.updateMany({ where: { id, orgId }, data: { autoEnabled: true, nextAutoAt: nextAutoRunAt(now, settings.autoHour) } }));
   await logActivity(dbInternal, { orgId, entityType: "BANK_CONNECTION", entityId: id, type: "BANK_CONNECTION_UPDATED", actor, at: now, data: { changed: ["autoEnabled"] } });
   return getBankConnection(orgId, id);
 }
@@ -310,7 +317,7 @@ export async function selectAccounts(orgId: string, id: string, raw: unknown, ac
     where: { orgId, selected: true, connectionId: { not: id }, connection: { archivedAt: null } },
   });
   if (others + wanted.size > MAX_FETCH_ACCOUNTS) throw new BankFetchError("LIMIT_ACCOUNTS");
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor, at: now }, connectionWatch(orgId, id), async (tx) => {
     for (const acc of existing.accounts) {
       const sel = wanted.has(acc.id);
       if (sel !== acc.selected) await tx.bankConnectionAccount.updateMany({ where: { id: acc.id, orgId }, data: { selected: sel } });
@@ -380,7 +387,10 @@ export function authOutcomeData(state: string, outcome: AuthOutcome, now: Date):
 export async function applyAuthOutcome(orgId: string, id: string, outcome: AuthOutcome, actor: string, now: Date = new Date()): Promise<void> {
   const row = await dbInternal.bankConnection.findFirst({ where: { id, orgId, archivedAt: null }, select: { state: true } });
   if (!row) return;
-  await dbInternal.bankConnection.updateMany({ where: { id, orgId, archivedAt: null }, data: authOutcomeData(row.state, outcome, now) });
+  const data = authOutcomeData(row.state, outcome, now);
+  // Nur was die Einstellung aendert (Abruf aus, PIN verworfen), steht im Aenderungsprotokoll; ein gewoehnlicher Abruf nicht.
+  if (outcome.ok) await dbInternal.bankConnection.updateMany({ where: { id, orgId, archivedAt: null }, data });
+  else await recordedChange({ orgId, actor, at: now, extra: { code: outcome.error.code } }, connectionWatch(orgId, id), (tx) => tx.bankConnection.updateMany({ where: { id, orgId, archivedAt: null }, data }));
   if (!outcome.ok && (outcome.error.code === "PIN_REJECTED" || outcome.error.code === "ACCESS_LOCKED" || outcome.error.code === "AUTH_UNCLEAR")) {
     await logActivity(dbInternal, { orgId, entityType: "BANK_CONNECTION", entityId: id, type: "BANK_FETCH_PIN_REJECTED", actor, at: now, data: { code: outcome.error.code } });
     await logActivity(dbInternal, { orgId, entityType: "BANK_CONNECTION", entityId: id, type: "BANK_FETCH_ACTION", actor, at: now, data: { action: "PIN_CHECK_REQUIRED" } });

@@ -15,7 +15,7 @@ import type { MailProvider } from "@/lib/mail/provider";
 import { appendChangeLog } from "@/domain/audit";
 import { RESET_IP_LIMIT, RESET_IP_WINDOW_MS } from "@/domain/auth/password-reset";
 import { instanceOrgId } from "@/domain/auth/instance";
-import { accessUntilOf, assertOwner, lockUsers, resolveAccessEnd } from "@/domain/auth/users";
+import { accessUntilOf, assertOwner, lockUsers, resolveAccessEnd, yearsLabel } from "@/domain/auth/users";
 import { loadMailSettings } from "@/domain/email/settings";
 import { InvalidOperationError, NotFoundError } from "@/domain/errors";
 import { DEFAULT_APP_NAME, loadBrand } from "@/domain/settings/brand";
@@ -53,7 +53,7 @@ export async function inviteUser(orgId: string, raw: InviteUserInput, actor: str
       // Je Adresse gilt nur die neueste Einladung.
       await tx.userInvitation.updateMany({ where: { orgId, email: input.email, usedAt: null, revokedAt: null }, data: { revokedAt: now } });
       const created = await tx.userInvitation.create({
-        data: { orgId, email: input.email, role: input.role, totpRequired: input.totpRequired, accessExpiresAt, tokenHash: hashInvitationToken(token), expiresAt, createdBy: actor, createdAt: now },
+        data: { orgId, email: input.email, role: input.role, totpRequired: input.totpRequired, accessExpiresAt, auditFromYear: input.auditFromYear, auditToYear: input.auditToYear, tokenHash: hashInvitationToken(token), expiresAt, createdBy: actor, createdAt: now },
         select: { id: true },
       });
       await appendChangeLog(tx, {
@@ -63,7 +63,7 @@ export async function inviteUser(orgId: string, raw: InviteUserInput, actor: str
         action: "CREATE",
         actor,
         at: now,
-        diff: { email: input.email, role: input.role, totpRequired: input.totpRequired, accessUntil: input.accessUntil, expiresAt: expiresAt.toISOString() },
+        diff: { email: input.email, role: input.role, totpRequired: input.totpRequired, accessUntil: input.accessUntil, ...(input.role === "PRUEFUNG" ? { auditYears: yearsLabel(input) } : {}), expiresAt: expiresAt.toISOString() },
       });
       return created;
     }),
@@ -118,13 +118,15 @@ export interface InvitationListItem {
   expiresAt: string;
   expired: boolean;
   accessUntil: string | null;
+  auditFromYear: number | null;
+  auditToYear: number | null;
 }
 
 export async function listInvitations(orgId: string, now: Date = new Date()): Promise<InvitationListItem[]> {
   const rows = await dbInternal.userInvitation.findMany({
     where: { orgId, ...open },
     orderBy: { createdAt: "asc" },
-    select: { id: true, email: true, role: true, expiresAt: true, accessExpiresAt: true },
+    select: { id: true, email: true, role: true, expiresAt: true, accessExpiresAt: true, auditFromYear: true, auditToYear: true },
   });
   return rows.map((r) => ({
     id: r.id,
@@ -133,6 +135,8 @@ export async function listInvitations(orgId: string, now: Date = new Date()): Pr
     expiresAt: r.expiresAt.toISOString(),
     expired: r.expiresAt.getTime() <= now.getTime(),
     accessUntil: accessUntilOf(r.accessExpiresAt),
+    auditFromYear: r.auditFromYear,
+    auditToYear: r.auditToYear,
   }));
 }
 
@@ -162,10 +166,10 @@ export async function acceptInvitation(raw: unknown, ctx: { ip?: string; now?: D
         if (claimed.count !== 1) return { status: "invalid_token" as const };
         const row = await tx.userInvitation.findUniqueOrThrow({
           where: { tokenHash: hashInvitationToken(input.token) },
-          select: { id: true, orgId: true, email: true, role: true, totpRequired: true, accessExpiresAt: true, createdBy: true },
+          select: { id: true, orgId: true, email: true, role: true, totpRequired: true, accessExpiresAt: true, auditFromYear: true, auditToYear: true, createdBy: true },
         });
         const user = await tx.user.create({
-          data: { email: row.email, passwordHash, orgId: row.orgId, role: row.role, totpRequired: row.totpRequired, accessExpiresAt: row.accessExpiresAt },
+          data: { email: row.email, passwordHash, orgId: row.orgId, role: row.role, totpRequired: row.totpRequired, accessExpiresAt: row.accessExpiresAt, auditFromYear: row.auditFromYear, auditToYear: row.auditToYear },
           select: { id: true },
         });
         await appendChangeLog(tx, {
@@ -175,7 +179,7 @@ export async function acceptInvitation(raw: unknown, ctx: { ip?: string; now?: D
           action: "CREATE",
           actor: user.id,
           at: now,
-          diff: { email: row.email, role: row.role, totpRequired: row.totpRequired, accessUntil: accessUntilOf(row.accessExpiresAt), invitationId: row.id, invitedBy: row.createdBy },
+          diff: { email: row.email, role: row.role, totpRequired: row.totpRequired, accessUntil: accessUntilOf(row.accessExpiresAt), ...(row.role === "PRUEFUNG" ? { auditYears: yearsLabel(row) } : {}), invitationId: row.id, invitedBy: row.createdBy },
         });
         return { status: "ok" as const };
       }),

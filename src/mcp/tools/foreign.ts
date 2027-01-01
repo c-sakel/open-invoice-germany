@@ -34,6 +34,7 @@ const SOURCES: readonly { what: string; tools: string }[] = [
   },
   { what: "Antworten und Anmerkungen von Kunden", tools: "list_documents get_quote list_portal_events get_timeline" },
   { what: "Dateinamen und Inhalte der Anhänge", tools: "list_attachments" },
+  { what: "Namen, Gründe und andere Angaben im Protokoll", tools: "list_change_log" },
   { what: "Name und Anschrift aus der Auskunft", tools: "check_vat_id list_vat_id_checks" },
 ];
 

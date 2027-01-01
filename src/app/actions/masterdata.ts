@@ -20,7 +20,7 @@ import { productStockPath } from "@/domain/stock/scan";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { ActionResult } from "./result";
 import { actionError } from "./action-error";
-import { updateOrganization } from "@/domain/masterdata/organization";
+import { createOrganization, updateOrganization } from "@/domain/masterdata/organization";
 import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
@@ -99,7 +99,7 @@ export async function saveOrganization(_prev: ActionResult, fd: FormData): Promi
     const existing = await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
     const org = existing
       ? await updateOrganization(existing.id, data, actor)
-      : await dbInternal.organization.create({ data });
+      : await createOrganization(data, actor);
     // idempotent: Bestandsorganisationen ohne Systemdaten bekommen sie beim naechsten Speichern
     await ensureOrgMasterdata(dbInternal, org.id);
   } catch (e) {
@@ -165,7 +165,7 @@ export async function saveCustomer(_prev: ActionResult, fd: FormData): Promise<A
       // Alle Formularfelder sind Schluessel des Formulars; leere Felder loeschen den Wert (PATCH-Semantik der Domain).
       await updateCustomerWithDatev(org.id, id, datevAccount === undefined ? v : { ...v, datevAccount }, await requireSessionActor());
     } else {
-      await createCustomer(org.id, v);
+      await createCustomer(org.id, v, await requireSessionActor());
     }
   } catch (e) {
     if (e instanceof CustomerValidationError || e instanceof DatevError) return { ok: false, error: e.message };
@@ -216,7 +216,7 @@ export async function createCustomerInline(input: CreateCustomerInlineInput): Pr
 
   try {
     const org = await requireActionOrg();
-    const customer = await createCustomer(org.id, v);
+    const customer = await createCustomer(org.id, v, await requireSessionActor());
     revalidatePath("/kunden");
     return {
       ok: true,
@@ -293,9 +293,9 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
       if (!res) return { ok: false, error: "Produkt nicht gefunden." };
       if (v.trackStock && !res.trackStock) countNext = id;
       // Das Formular kennt keine Kategorie: eine gespeicherte 0-%-Kategorie bleibt erhalten.
-      await updateProduct(org.id, id, { ...v, taxCategory: categoryForRate(v.taxRate, res.taxCategory) });
+      await updateProduct(org.id, id, { ...v, taxCategory: categoryForRate(v.taxRate, res.taxCategory) }, await requireSessionActor());
     } else {
-      const created = await createProduct(org.id, { ...v, taxCategory: categoryForRate(v.taxRate) });
+      const created = await createProduct(org.id, { ...v, taxCategory: categoryForRate(v.taxRate) }, await requireSessionActor());
       if (v.trackStock) countNext = created.id;
     }
   } catch (e) {
@@ -355,7 +355,7 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
 
   try {
     const org = await requireActionOrg();
-    const product = await createProduct(org.id, v);
+    const product = await createProduct(org.id, v, await requireSessionActor());
     revalidatePath("/produkte");
     return { ok: true, product: {
         id: product.id,

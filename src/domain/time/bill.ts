@@ -22,6 +22,7 @@ import { createInvoiceSchema } from "@/schemas";
 import { timeBillSchema, type TimeBillInput } from "@/schemas/time";
 import { billLines } from "./lines";
 import { REPORT_ACTOR, timeReportPdf } from "./report";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 
 export interface BilledTimes {
   invoiceId: string;
@@ -60,7 +61,10 @@ export async function billOpenTimes(orgId: string, selection: string | TimeBillI
         lines: billLines(entries, grouping).map((l) => ({ description: l.description, quantityMilli: l.quantityMilli, unit: "HUR", unitNetPriceCents: l.rateCents, taxRate })),
       });
       const invoice = await createDraftInvoiceWithinTx(tx, orgId, input, { actor, now, inheritedProjectId: sameProject, changeLogExtra: { timeEntries: entries.length } });
-      const claimed = await tx.timeEntry.updateMany({ where: { id: { in: entries.map((e) => e.id) }, orgId, invoiceId: null }, data: { invoiceId: invoice.id } });
+      const ids = entries.map((e) => e.id);
+      const claimed = await recordChanges(tx, { orgId, actor, at: now, action: "BILL" }, { table: "TIME_ENTRY", where: { id: { in: ids }, orgId } }, () =>
+        tx.timeEntry.updateMany({ where: { id: { in: ids }, orgId, invoiceId: null }, data: { invoiceId: invoice.id } }),
+      );
       if (claimed.count !== entries.length) throw new ValidationError("Eine Zeit wurde inzwischen schon abgerechnet. Bitte die Seite neu laden.");
       return { invoiceId: invoice.id, count: entries.length };
     }, { timeout: 60_000, maxWait: 10_000 }),
@@ -107,7 +111,10 @@ export async function discardTimeDraft(orgId: string, invoiceId: string, actor: 
       }
       await tx.documentTag.deleteMany({ where: ref });
       // Zeiten werden durch den Fremdschluessel frei (SetNull); Bedingung noch einmal im Loeschbefehl.
-      const gone = await tx.invoice.deleteMany({ where: { id: invoiceId, orgId, status: "DRAFT", number: null } });
+      const freed = (await tx.timeEntry.findMany({ where: { orgId, invoiceId }, select: { id: true } })).map((t) => t.id);
+      const gone = await recordChanges(tx, { orgId, actor, at: now, action: "RELEASE" }, { table: "TIME_ENTRY", where: { id: { in: freed }, orgId } }, () =>
+        tx.invoice.deleteMany({ where: { id: invoiceId, orgId, status: "DRAFT", number: null } }),
+      );
       if (gone.count !== 1) throw new ValidationError("Der Entwurf wurde inzwischen geändert. Bitte die Seite neu laden.");
       await appendChangeLog(tx, { orgId, entity: "INVOICE", entityId: invoiceId, action: "DELETE_PRE_FINALIZE", actor, at: now, diff: { grossTotalCents: invoice.grossTotalCents, timeEntries } });
       return timeEntries;
@@ -119,8 +126,13 @@ export async function discardTimeDraft(orgId: string, invoiceId: string, actor: 
 }
 
 /** Gibt die Zeiten einer stornierten Rechnung wieder frei. */
-export async function releaseCancelledTimes(orgId: string, invoiceId: string): Promise<number> {
-  const res = await dbInternal.timeEntry.updateMany({ where: { orgId, invoiceId, invoice: { is: { status: "CANCELLED" } } }, data: { invoiceId: null } });
+export async function releaseCancelledTimes(orgId: string, invoiceId: string, actor: string = "system"): Promise<number> {
+  const res = await recordedTx(orgId, async (tx) => {
+    const ids = (await tx.timeEntry.findMany({ where: { orgId, invoiceId }, select: { id: true } })).map((t) => t.id);
+    return recordChanges(tx, { orgId, actor, action: "RELEASE" }, { table: "TIME_ENTRY", where: { id: { in: ids }, orgId } }, () =>
+      tx.timeEntry.updateMany({ where: { orgId, invoiceId, invoice: { is: { status: "CANCELLED" } } }, data: { invoiceId: null } }),
+    );
+  });
   if (res.count === 0) throw new ValidationError("Nur nach dem Storno der Rechnung lassen sich die Zeiten wieder freigeben.");
   return res.count;
 }

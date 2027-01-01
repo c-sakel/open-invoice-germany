@@ -4,8 +4,8 @@
 import Link from "next/link";
 import { useGrant } from "@/components/auth/RoleProvider";
 import { canAccess, pageScope } from "@/lib/auth/access-routes";
-import { canWrite, type Grant, type Role } from "@/lib/auth/roles";
-import { itemMatches, MOBILE_NAV, type NavItem } from "@/lib/nav";
+import { canWrite, toGrant, type Grant, type Role } from "@/lib/auth/roles";
+import { itemMatches, MOBILE_NAV, NAV_GROUPS, type NavItem } from "@/lib/nav";
 import { NavIcon } from "./NavIcons";
 import { navGroupsFor } from "./Sidebar";
 import { useNavLocation, useShell } from "./ShellProvider";
@@ -14,7 +14,9 @@ const ITEM = "flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 tex
 
 /** Die vier Hauptziele. Ist eins gesperrt, ruecken erlaubte Seiten nach: zuerst, was das Konto bearbeiten darf (z. B. "Zeiten"). */
 export function mobileItemsFor(who: Role | Grant): NavItem[] {
-  const main = MOBILE_NAV.filter((i) => canAccess(who, i.href));
+  // Eine Rolle mit eigener Startseite beginnt dort.
+  const own = NAV_GROUPS[0]!.items.filter((i) => i.onlyRole === toGrant(who).role);
+  const main = [...own, ...MOBILE_NAV.filter((i) => canAccess(who, i.href))];
   if (main.length === MOBILE_NAV.length) return main;
   const edits = (i: NavItem) => canWrite(who, ...(pageScope(i.href) ?? []));
   const other = navGroupsFor(who, false)
@@ -24,8 +26,8 @@ export function mobileItemsFor(who: Role | Grant): NavItem[] {
       // Unterwegs zaehlt die Uhr, nicht die Projektliste.
       const times = g.items.find((i) => i.href === "/zeiten");
       if (times) return [times, head];
-      const own = edits(head) ? undefined : g.items.find(edits);
-      return own ? [head, own] : [head];
+      const first = edits(head) ? undefined : g.items.find(edits);
+      return first ? [head, first] : [head];
     });
   const [home, ...rest] = [...main, ...other.filter((i) => !main.some((m) => m.href === i.href))];
   // Ein Konto ohne jede Freigabe sieht nur das Menue.

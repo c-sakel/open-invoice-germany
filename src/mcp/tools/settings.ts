@@ -77,7 +77,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const current = await loadDocumentSettings(org.id);
-        const saved = await saveDocumentSettings(org.id, { ...current, ...args });
+        const saved = await saveDocumentSettings(org.id, { ...current, ...args }, MCP_ACTOR);
         return ctx.ok(`Beleg-Einstellungen gespeichert: ${JSON.stringify(saved)}`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -265,7 +265,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
         // baseRateValidFrom, siehe dortiger Kommentar). Ein vorheriges `{ ...current, ...args }`
         // haette baseInterestRateBp IMMER in die Merge-Eingabe gemischt, auch wenn der Aufrufer
         // nur z. B. autoSend aendern wollte.
-        const saved = await saveDunningSettings(org.id, args);
+        const saved = await saveDunningSettings(org.id, args, MCP_ACTOR);
         return ctx.ok(`Mahnwesen-Einstellungen gespeichert: ${JSON.stringify(saved)}`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -320,7 +320,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     async (args): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
-        const saved = await upsertBaseRate(org.id, args);
+        const saved = await upsertBaseRate(org.id, args, MCP_ACTOR);
         return ctx.ok(`Basiszinssatz gespeichert: ${JSON.stringify(saved)}`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -342,7 +342,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     async ({ id }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
-        await deleteBaseRate(org.id, id);
+        await deleteBaseRate(org.id, id, MCP_ACTOR);
         return ctx.ok(`Basiszinssatz "${id}" gelöscht.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);

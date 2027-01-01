@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const GET = withApi(async (req, ctx) => {
-  return auditExportResponse(ctx.orgId, Object.fromEntries(new URL(req.url).searchParams));
+  return auditExportResponse(ctx.orgId, Object.fromEntries(new URL(req.url).searchParams), { actor: ctx.actor, channel: "API" });
 }, { scope: "admin" });
 
 export const spec = {

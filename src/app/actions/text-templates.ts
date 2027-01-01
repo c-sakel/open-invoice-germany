@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireActionOrg } from "@/lib/auth/require-session";
+import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import {
   saveTextTemplate,
   deleteTextTemplate,
@@ -33,7 +33,7 @@ export async function saveTextTemplateAction(_prev: ActionResult, fd: FormData):
 
   try {
     const org = await requireActionOrg();
-    await saveTextTemplate(org.id, input);
+    await saveTextTemplate(org.id, input, await requireSessionActor());
   } catch (e) {
     if (e instanceof TemplateNameConflictError) return { ok: false, error: e.message };
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
@@ -50,7 +50,7 @@ export async function deleteTextTemplateAction(_prev: ActionResult, fd: FormData
 
   try {
     const org = await requireActionOrg();
-    await deleteTextTemplate(org.id, id);
+    await deleteTextTemplate(org.id, id, await requireSessionActor());
   } catch (e) {
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     if (e instanceof SystemTemplateProtectedError) return { ok: false, error: e.message };
@@ -67,7 +67,7 @@ export async function setDefaultTextTemplateAction(_prev: ActionResult, fd: Form
 
   try {
     const org = await requireActionOrg();
-    await setDefaultTextTemplate(org.id, id);
+    await setDefaultTextTemplate(org.id, id, await requireSessionActor());
   } catch (e) {
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     return actionError(e, "setDefaultTextTemplateAction", "Aktion fehlgeschlagen.");

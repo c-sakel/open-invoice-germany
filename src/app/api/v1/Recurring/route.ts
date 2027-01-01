@@ -27,7 +27,7 @@ export const GET = withApi(async (req, ctx) => {
 export const POST = withApi(async (_req, ctx) => {
   const input = createRecurringSchema.parse(ctx.body);
   await requireSendForNewRecurring(ctx.apiKey, input.autoSend);
-  const rec = await createRecurring(ctx.orgId, input);
+  const rec = await createRecurring(ctx.orgId, input, ctx.actor);
   return apiData(serializeRecurring(rec), 201);
 }, { scope: "write" });
 

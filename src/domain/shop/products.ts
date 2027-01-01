@@ -1,10 +1,11 @@
 /** Artikel aus dem Shop uebernehmen: fehlende anlegen, Abgleich ueber die Artikelnummer. Vorhandene Artikel bleiben, wie sie sind; in den Shop wird nie geschrieben. */
 import { dbInternal } from "@/lib/db";
-import { lockOrganization } from "@/lib/db-lock";
+import { recordedTx } from "@/domain/audit/record";
 import { createProductWithinTx } from "@/domain/product/save";
 import { productSchema } from "@/schemas";
 import { shopAdapter } from "@/lib/shop/registry";
 import type { ShopProduct } from "@/lib/shop/types";
+import { SHOP_ACTOR } from "./context";
 import { accessFor, type ShopDeps, type ShopRow } from "./store";
 
 const MAX_PAGES = 100;
@@ -17,10 +18,9 @@ async function saveProduct(orgId: string, p: ShopProduct): Promise<boolean> {
   // Eine falsche EAN im Shop soll den Artikel nicht verhindern.
   const v = parsed.success ? parsed : productSchema.safeParse({ name: p.title, articleNumber: p.sku, netPriceCents: p.priceCents, priceIncludesTax: p.priceIncludesTax, taxRate: p.taxRate === 7 ? 7 : 19 });
   if (!v.success) return false;
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedTx(orgId, async (tx) => {
     if (await tx.product.findFirst({ where: { orgId, articleNumber: p.sku }, select: { id: true } })) return false;
-    await createProductWithinTx(tx, orgId, v.data);
+    await createProductWithinTx(tx, orgId, v.data, SHOP_ACTOR);
     return true;
   });
 }

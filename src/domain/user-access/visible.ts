@@ -13,6 +13,7 @@ const blockedColumns = (may: PageRights) => TASK_COLUMNS.filter((c) => !may.read
 
 /** Aufgaben ohne Bezug sieht jeder; Aufgaben zu Kunde, Rechnung, Beleg oder Projekt nur, wer den Bereich ansehen darf. */
 export function taskWhere(may: PageRights): Prisma.UserTaskWhereInput {
+  if (!may.internal) return { id: { in: [] } };
   const blocked = blockedColumns(may);
   return blocked.length === 0 ? {} : { AND: blocked.map((c) => ({ [c]: null })) };
 }

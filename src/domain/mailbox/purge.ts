@@ -6,6 +6,8 @@
 import { dbInternal } from "@/lib/db";
 import { DISCARD_RESTORE_DAYS, ORPHAN_MIN_AGE_HOURS, SUBJECT_RETENTION_DAYS } from "./limits";
 import { listStagingFiles, removeStagingFile } from "./staging";
+import { appendChangeLog } from "@/domain/audit";
+import { recordedTx } from "@/domain/audit/record";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -21,7 +23,15 @@ export async function purgeMailboxStaging(orgId: string, now: Date): Promise<{ p
     // Dieselbe Datei kann von einer weiteren offenen Anlage genutzt werden (gleicher Hash): dann bleibt sie liegen.
     const shared = await dbInternal.inboundMailAttachment.count({ where: { orgId, stagingPath: a.stagingPath, id: { not: a.id }, status: { in: ["INBOX", "DISCARDED"] } } });
     if (shared === 0) await removeStagingFile(a.stagingPath);
-    const upd = await dbInternal.inboundMailAttachment.updateMany({ where: { id: a.id, orgId, status: "DISCARDED", purgedAt: null }, data: { stagingPath: null, purgedAt: now } });
+    const upd = await recordedTx(orgId, async (tx) => {
+      const res = await tx.inboundMailAttachment.updateMany({ where: { id: a.id, orgId, status: "DISCARDED", purgedAt: null }, data: { stagingPath: null, purgedAt: now } });
+      // Die Datei ist jetzt weg: was sie war und wann sie geloescht wurde, bleibt im Aenderungsprotokoll.
+      if (res.count === 1) {
+        const row = await tx.inboundMailAttachment.findUniqueOrThrow({ where: { id: a.id }, select: { fileName: true, size: true, sha256: true } });
+        await appendChangeLog(tx, { orgId, entity: "INBOUND_MAIL", entityId: a.id, action: "PURGE", actor: "system", at: now, diff: { name: row.fileName, size: row.size, sha256: row.sha256, days: DISCARD_RESTORE_DAYS } });
+      }
+      return res;
+    });
     purged += upd.count;
   }
   const cleared = await dbInternal.inboundMailMessage.updateMany({

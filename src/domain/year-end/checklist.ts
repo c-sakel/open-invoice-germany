@@ -15,14 +15,14 @@ import { effectiveHeader, INCOMING_DOC_SELECT } from "@/domain/accounting/incomi
 import { specialPrepaymentDue } from "@/domain/accounting/report/deadlines";
 import { listVatElsewhere } from "@/domain/accounting/report/vat/elsewhere";
 import { openVatReturns, type OpenVatReturn } from "@/domain/accounting/report/vat/open-returns";
+import { backupState } from "@/domain/audit/controls/list/backup";
 import { accountingScope, paymentsToAssignWhere, receiptsToBookWhere, receiptsToCheckWhere } from "@/domain/dashboard/todo";
 import { invoiceStatusWhere } from "@/domain/invoice/list";
 import { loadOssConfig } from "@/domain/oss/config";
 import { openOssReturns, type OpenOssReturn } from "@/domain/oss/report";
 import { stockInUse } from "@/domain/stock/levels";
-import { readBackupStatus } from "@/domain/system/health";
-import { WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
 import { openSupplierInvoices } from "@/domain/transfer/payables";
+import { recordedChange } from "@/domain/audit/record";
 
 /** Reihenfolge = Reihenfolge der Liste. */
 export const YEAR_END_KEYS = [
@@ -176,11 +176,9 @@ async function ossReturns(orgId: string, year: number, yearOver: boolean, now: D
 
 /** Sicherung: nur pruefbar, wenn der Server sie meldet (BACKUP_STATUS_FILE), sonst von Hand. */
 async function backup(now: Date): Promise<Auto & { manual: boolean }> {
-  if (!process.env.BACKUP_STATUS_FILE) return { key: "BACKUP", count: 0, state: "OPEN", manual: true };
-  const status = await readBackupStatus();
-  const last = status ? new Date(status.lastOkAt) : null;
-  const fresh = last !== null && now.getTime() - last.getTime() <= WATCHDOG_BACKUP_MAX_AGE_MS;
-  return { ...open("BACKUP", fresh ? 0 : 1), manual: false, ...(last ? { day: berlinDateKey(last) } : {}) };
+  const s = await backupState(now);
+  if (!s.watched) return { key: "BACKUP", count: 0, state: "OPEN", manual: true };
+  return { ...open("BACKUP", s.fresh ? 0 : 1), manual: false, ...(s.last ? { day: berlinDateKey(s.last) } : {}) };
 }
 
 export async function yearEndChecklist(orgId: string, year: number, now: Date = new Date()): Promise<YearEndChecklist> {
@@ -251,6 +249,8 @@ export async function yearEndChecklist(orgId: string, year: number, now: Date = 
 /** Haken von Hand setzen oder entfernen. */
 export async function setYearEndCheck(orgId: string, year: number, key: YearEndKey, done: boolean, actor: string, now: Date = new Date()): Promise<void> {
   const id = { orgId, year, key };
-  if (done) await dbInternal.yearEndCheck.upsert({ where: { orgId_year_key: id }, create: { ...id, doneBy: actor, doneAt: now }, update: {} });
-  else await dbInternal.yearEndCheck.deleteMany({ where: id });
+  await recordedChange({ orgId, actor, at: now }, { table: "YEAR_END_CHECK", where: id }, async (tx) => {
+    if (done) await tx.yearEndCheck.upsert({ where: { orgId_year_key: id }, create: { ...id, doneBy: actor, doneAt: now }, update: {} });
+    else await tx.yearEndCheck.deleteMany({ where: id });
+  });
 }

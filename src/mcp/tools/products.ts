@@ -23,6 +23,7 @@ import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import { productSchema, TaxRate } from "@/schemas";
 import { partialInputShape } from "@/schemas/partial-input";
 import { ToolError, type McpToolsContext, type Result } from "./context";
+import { MCP_ACTOR } from "../actor";
 
 async function resolveProduct(orgId: string, ref: string) {
   const byId = await dbInternal.product.findFirst({ where: { id: ref, orgId } });
@@ -149,7 +150,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
           netPriceCents: ctx.euroToCents(netPriceEuro),
           ...(taxRate === undefined ? {} : { taxRate, taxCategory: categoryForRate(taxRate, existing?.taxCategory) }),
         };
-        const product = existing ? await updateProduct(org.id, existing.id, payload) : await createProduct(org.id, payload);
+        const product = existing ? await updateProduct(org.id, existing.id, payload, MCP_ACTOR) : await createProduct(org.id, payload, MCP_ACTOR);
         return ctx.ok(`Produkt ${existing ? "aktualisiert" : "gespeichert"}: ${product.name} — ${formatCents(product.netPriceCents)} / ${product.unit}.`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -196,7 +197,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
           payload.taxRate = taxRatePercent;
           payload.taxCategory = categoryForRate(taxRatePercent, existing.taxCategory);
         }
-        const product = await updateProduct(org.id, existing.id, payload);
+        const product = await updateProduct(org.id, existing.id, payload, MCP_ACTOR);
         return ctx.ok(`Produkt aktualisiert: ${product.name} — ${formatCents(product.netPriceCents)} / ${product.unit}.`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -250,7 +251,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
       try {
         const org = await ctx.requireOrg();
         const existing = await resolveProduct(org.id, product);
-        await archiveProduct(org.id, existing.id);
+        await archiveProduct(org.id, existing.id, MCP_ACTOR);
         return ctx.ok(`Produkt archiviert: ${existing.name}.`);
       } catch (e) {
         if (e instanceof ToolError) return ctx.fail(e.message);

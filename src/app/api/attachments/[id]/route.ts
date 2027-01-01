@@ -3,9 +3,9 @@ import { getActiveOrg } from "@/lib/org";
 import { attachmentScope } from "@/lib/auth/entity-areas";
 import { FORBIDDEN_MESSAGE } from "@/lib/auth/messages";
 import { AccessDeniedError, AuthRequiredError, authRequiredResponse, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
-import { pageRights } from "@/lib/auth/viewer-access";
+import { getAccessViewer, pageRights } from "@/lib/auth/viewer-access";
 import { dbInternal } from "@/lib/db";
-import { removeAttachment, type AttachmentDocType } from "@/domain/attachment/manage";
+import { maySeeRemovedAttachments, removeAttachment, type AttachmentDocType } from "@/domain/attachment/manage";
 import { readFile } from "@/lib/attachments/storage";
 import { NotFoundError } from "@/domain/errors";
 import { contentDispositionAttachment } from "@/lib/http/content-disposition";
@@ -13,13 +13,14 @@ import { describeError } from "@/lib/safe-error";
 
 export const runtime = "nodejs";
 
-/** Beleganhang herunterladen — org-geprueft, Content-Disposition: attachment, no-store. */
+/** Beleganhang herunterladen — org-geprueft, Content-Disposition: attachment, no-store. Entfernte nur fuer den Inhaber. */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   try {
     const org = await getActiveOrg();
     const row = await dbInternal.documentAttachment.findFirst({ where: { id, orgId: org.id } });
     if (!row) return NextResponse.json({ error: "Anhang nicht gefunden." }, { status: 404 });
+    if (row.removedAt !== null && !maySeeRemovedAttachments((await getAccessViewer())?.role)) return NextResponse.json({ error: "Anhang nicht gefunden." }, { status: 404 });
     if (!(await pageRights()).read(...attachmentScope(row.docType as AttachmentDocType))) return NextResponse.json({ error: FORBIDDEN_MESSAGE }, { status: 403 });
 
     const buffer = await readFile(row.storagePath);
@@ -42,7 +43,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   }
 }
 
-/** Beleganhang loeschen — kein GoBD-Beleg (loeschbar), Aktion geht ins ChangeLog. */
+/** Beleganhang entfernen: an einem Entwurf geloescht, an einem festgeschriebenen Beleg ausgeblendet und aufbewahrt. */
 export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   try {
@@ -52,8 +53,8 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
     if (!row) return NextResponse.json({ error: "Anhang nicht gefunden." }, { status: 404 });
     await requireEditScope(...attachmentScope(row.docType as AttachmentDocType));
 
-    await removeAttachment(org.id, row.docType as AttachmentDocType, row.docId, id, actor);
-    return NextResponse.json({ ok: true });
+    const { kept } = await removeAttachment(org.id, row.docType as AttachmentDocType, row.docId, id, actor);
+    return NextResponse.json({ ok: true, kept });
   } catch (e) {
     if (e instanceof AccessDeniedError) return NextResponse.json({ error: e.message }, { status: 403 });
     if (e instanceof AuthRequiredError) return authRequiredResponse();

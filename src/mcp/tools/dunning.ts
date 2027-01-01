@@ -198,7 +198,7 @@ export function registerDunningTools(server: McpServer, ctx: McpToolsContext): v
           channel: args.channel ?? existing.channel,
           postFallback: args.postFallback ?? existing.postFallback,
         };
-        const saved = await updateDunningStage(org.id, id, merged);
+        const saved = await updateDunningStage(org.id, id, merged, MCP_ACTOR);
         return ctx.ok(`Mahnstufe "${saved.name}" gespeichert: ${JSON.stringify(saved)}`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);

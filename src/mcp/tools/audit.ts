@@ -6,12 +6,19 @@ import { copyFile } from "node:fs/promises";
 import path from "node:path";
 
 import { AuditExportPendingError, AuditExportTooLargeError, buildAuditExportFile, removeAuditExportFile } from "@/domain/audit/export";
+import { publicControlReports, publicControls } from "@/domain/audit/controls/public";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
+import { procedureDocOverview } from "@/domain/procedure-doc/status";
 import { auditChainVerifyInputSchema, auditExportQuerySchema, auditExportRange } from "@/schemas/audit";
+import { auditControlsInputSchema } from "@/schemas/audit-controls";
 import { z } from "zod";
 import { RateLimitError } from "@/lib/rate-limit";
+import { MCP_ACTOR } from "../actor";
 import { OutputDirError, resolveOutputDir } from "./output-dir";
 import type { McpToolsContext, Result } from "./context";
+import { serializeChangeLog } from "@/api/serializers/change-log";
+import { listChangeLog } from "@/domain/changelog-view/list";
+import { changeLogFilterSchema } from "@/schemas/changelog";
 
 export function registerAuditTools(server: McpServer, ctx: McpToolsContext): void {
   server.registerTool(
@@ -19,7 +26,7 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "Hash-Kette des Änderungsprotokolls prüfen",
       description:
-        "Prüft die GoBD-Hash-Kette des Änderungsprotokolls der Organisation lückenlos, protokolliert die Prüfung und alarmiert bei einem Bruch. Liefert valid, entries, brokenEntryId, lastHash, durationMs, checkedAt.",
+        "Prüft die GoBD-Hash-Kette des Änderungsprotokolls der Organisation lückenlos, protokolliert die Prüfung und alarmiert bei einem Bruch. Vergleicht außerdem mit dem letzten Prüfstand im Belegarchiv: reason DATABASE_OLDER oder ANCHOR_MISMATCH heißt, dass die Datenbank zurückgespielt oder ausgetauscht wurde; das bestätigt nur der Inhaber in der Oberfläche. Liefert valid, entries, brokenEntryId, reason, message, anchor, matchingAnchorAt, anchorFile, lastHash, durationMs, checkedAt.",
       inputSchema: auditChainVerifyInputSchema.shape,
     },
     async (args): Promise<Result> => {
@@ -27,6 +34,62 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
         auditChainVerifyInputSchema.parse(args ?? {});
         const org = await ctx.requireOrg();
         return ctx.ok(JSON.stringify(await verifyOrgChain(org.id, "MCP"), null, 2));
+      } catch (e) {
+        return ctx.failUnknown(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_change_log",
+    {
+      title: "Änderungsprotokoll lesen",
+      description:
+        "Zeigt, wer wann was geändert hat, mit altem und neuem Wert, neueste zuerst. Filter: q (Belegnummer oder Name), area (Bereich), kind (Art der Änderung), entity/entityId, actor, from/to, limit, offset. Nur lesend.",
+      inputSchema: changeLogFilterSchema.shape,
+    },
+    async (args): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        const page = await listChangeLog(org.id, args ?? {});
+        return ctx.ok(JSON.stringify({ total: page.total, limit: page.limit, offset: page.offset, entries: page.rows.map(serializeChangeLog) }, null, 2));
+      } catch (e) {
+        return ctx.failUnknown(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_procedure_documentation",
+    {
+      title: "Stand der Verfahrensdokumentation",
+      description:
+        "Liefert den Stand der Verfahrensdokumentation (GoBD Rz. 151 bis 155): state (none = nicht begonnen, draft = begonnen, approved = gültige Fassung, outdated = seitdem hat sich etwas geändert), Nummer und Datum der letzten Fassung, Zahl offener Angaben, Änderungen seit der letzten Fassung und alle freigegebenen Fassungen mit SHA-256. Beantworten und freigeben kann nur der Inhaber in der Oberfläche.",
+      inputSchema: {},
+    },
+    async (): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        return ctx.ok(JSON.stringify(await procedureDocOverview(org.id), null, 2));
+      } catch (e) {
+        return ctx.failUnknown(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_audit_controls",
+    {
+      title: "Stand der Kontrollen der Buchführung abrufen",
+      description:
+        "Prüft, ob die Bücher ordentlich geführt sind (GoBD): Lücken und Doppelte bei Nummern, rechtzeitige Erfassung, Abstimmung mit Bank und Kasse, fehlende Belege, Änderungsprotokoll, Archiv, Sicherung, Verfahrensdokumentation. Je Kontrolle state OK, HINT (ansehen), ACTION (handeln) oder UNKNOWN (kann das Programm nicht prüfen) mit Ergebnis in einem Satz. Dazu die letzten Kontrollberichte. Nur lesend, kein Testat.",
+      inputSchema: auditControlsInputSchema.shape,
+    },
+    async (args): Promise<Result> => {
+      try {
+        const { reports } = auditControlsInputSchema.parse(args ?? {});
+        const org = await ctx.requireOrg();
+        return ctx.ok(JSON.stringify({ ...(await publicControls(org.id)), reports: await publicControlReports(org.id, reports) }, null, 2));
       } catch (e) {
         return ctx.failUnknown(e);
       }
@@ -53,7 +116,7 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
         const q = auditExportQuerySchema.parse({ from: input.from, to: input.to });
         const org = await ctx.requireOrg();
         const dir = resolveOutputDir(input.outputDir);
-        const built = await buildAuditExportFile(org.id, auditExportRange(q));
+        const built = await buildAuditExportFile(org.id, auditExportRange(q), { actor: MCP_ACTOR, channel: "MCP" });
         try {
           const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
           const target = path.join(dir, `pruefer-export-${q.from}-${q.to}-${stamp}.zip`);

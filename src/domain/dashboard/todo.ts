@@ -23,6 +23,7 @@ export type TodoKey =
   | "PAYMENT_RETURNS"
   | "MISSING_RECEIPTS"
   | "CLARIFY"
+  | "AUDIT"
   | "EXPENSE_MISSING"
   | "EXPENSE_REMINDER"
   | "INVOICES_OVERDUE"
@@ -60,7 +61,7 @@ export const VAT_URGENT_DAYS = 14;
  * Benutzte Kassenbuecher mit negativem Bestand oder ohne Eintrag und Kassensturz seit mehr als einem Tag (gleiche Grenzen
  * wie der Zeitnaehe-Hinweis). Ein Kassensturz genuegt: an Tagen ohne Bargeldbewegung gibt es sonst nichts zu erledigen.
  */
-async function cashBooksToCheck(orgId: string, now: Date): Promise<TodoCashBook[]> {
+export async function cashBooksToCheck(orgId: string, now: Date): Promise<TodoCashBook[]> {
   const books = (await listCashBooks(orgId)).filter((b) => !b.archived);
   const today = Date.parse(berlinDateKey(now));
   const out: TodoCashBook[] = [];

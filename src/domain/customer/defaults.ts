@@ -14,6 +14,7 @@ import { NotFoundError } from "@/domain/errors";
 import { customerDefaultsInputSchema } from "@/schemas";
 import { defaultAddressFor } from "./addresses";
 import { defaultContactFor } from "./contacts";
+import { recordedChange } from "@/domain/audit/record";
 
 async function requireCustomer(orgId: string, customerId: string) {
   const customer = await dbInternal.customer.findFirst({ where: { id: customerId, orgId } });
@@ -22,10 +23,10 @@ async function requireCustomer(orgId: string, customerId: string) {
 }
 
 /** Validiert und speichert die zehn Kundenvorgaben-Felder (voller Ersatz, siehe Modulkommentar). */
-export async function saveCustomerDefaults(orgId: string, customerId: string, rawInput: unknown) {
+export async function saveCustomerDefaults(orgId: string, customerId: string, rawInput: unknown, actor: string = "system") {
   await requireCustomer(orgId, customerId);
   const v = customerDefaultsInputSchema.parse(rawInput);
-  return dbInternal.customer.update({
+  return recordedChange({ orgId, actor }, { table: "CUSTOMER", where: { id: customerId, orgId } }, (tx) => tx.customer.update({
     where: { id: customerId },
     data: {
       defaultCurrency: v.defaultCurrency ?? null,
@@ -41,7 +42,7 @@ export async function saveCustomerDefaults(orgId: string, customerId: string, ra
       // Online-Zahlung: nur bei ausdruecklicher Angabe aendern (bestehende Aufrufer kennen das Feld nicht).
       ...(v.onlinePaymentProvider !== undefined ? { onlinePaymentProvider: v.onlinePaymentProvider } : {}),
     },
-  });
+  }));
 }
 
 export interface CustomerDefaultsView {

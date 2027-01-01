@@ -92,13 +92,15 @@ export async function createDeliveryNoteWithinTx(
   // Phase 16g (R7): Anlage direkt als CREATED (Nummer vergeben) -> Layout und Druckoptionen einfrieren.
   // Entwurf: nichts einfrieren (erst bei DRAFT -> CREATED).
   const printOptionsJson = asDraft ? null : await freezeDocumentLayout(tx, orgId, { docType: "DELIVERY_NOTE", printOptionsJson: null });
-  const note = await tx.deliveryNote.create({
+  // Erst als Entwurf mit Positionen anlegen, dann ausgeben: Positionen eines ausgegebenen Lieferscheins sind in der Datenbank
+  // gesperrt, auch fuer das Anlegen (src/lib/db-guards).
+  const drafted = await tx.deliveryNote.create({
     data: {
       orgId,
       customerId: input.customerId,
       language,
       number,
-      status: asDraft ? "DRAFT" : "CREATED",
+      status: "DRAFT",
       printOptionsJson,
       issueDate: now, // Entwurf: Platzhalter, wird bei DRAFT -> CREATED neu gesetzt
       deliveryDate: input.deliveryDate,
@@ -139,6 +141,9 @@ export async function createDeliveryNoteWithinTx(
     },
     include: { lines: { orderBy: { position: "asc" } } },
   });
+  const note = asDraft
+    ? drafted
+    : await tx.deliveryNote.update({ where: { id: drafted.id }, data: { status: "CREATED" }, include: { lines: { orderBy: { position: "asc" } } } });
 
   await appendChangeLog(tx, {
     orgId,

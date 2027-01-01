@@ -5,6 +5,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { setSession } from "@/lib/auth/server";
 import { instanceOrgId } from "@/domain/auth/instance";
 import { describeError } from "@/lib/safe-error";
+import { recordCreated } from "@/domain/audit/record";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,16 @@ export async function POST(req: Request) {
     const data = { email, passwordHash: hashPassword(password), role: "INHABER", orgId: await instanceOrgId() };
     // Serializable: von zwei gleichzeitigen Einrichtungen legt genau eine das Inhaberkonto an.
     const user = await oneAtATime(() =>
-      dbInternal.$transaction(async (tx) => ((await tx.user.count()) > 0 ? null : tx.user.create({ data, select: { id: true } })), { isolationLevel: "Serializable" }),
+      dbInternal.$transaction(
+        async (tx) => {
+          if ((await tx.user.count()) > 0) return null;
+          const created = await tx.user.create({ data, select: { id: true } });
+          // Ohne Firma gibt es noch kein Protokoll; dann steht das Konto im ersten Eintrag der Firma.
+          if (data.orgId !== null) await recordCreated(tx, { orgId: data.orgId, actor: created.id }, "USER", created.id);
+          return created;
+        },
+        { isolationLevel: "Serializable" },
+      ),
     ).catch(async (e: unknown) => {
       if ((await dbInternal.user.count()) > 0) return null;
       throw e;

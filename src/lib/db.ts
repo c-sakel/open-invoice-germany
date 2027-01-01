@@ -5,11 +5,13 @@
  *                 festgeschriebenen Rechnungen/Positionen (status !== DRAFT).
  * `dbInternal`  — ungeschützter Client. NUR in geprüften Domain-Services
  *                 (finalize, cancel, recordPayment) verwenden, die kontrollierte
- *                 Statuswechsel vornehmen.
+ *                 Statuswechsel vornehmen. Auch hier halten die Trigger in der
+ *                 Datenbank (src/lib/db-guards) festgeschriebene Daten fest.
  */
 import { IncomingExtractionImmutableError } from "@/domain/incoming/errors";
 import { QUOTE_TRANSITIONS, DELIVERY_TRANSITIONS } from "@/domain/document/status-transitions";
 import { JournalImmutableError } from "@/domain/accounting/errors";
+import { assertProtectedWrite, type DataModel } from "./db-nested-guard";
 import path from "node:path";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 
@@ -1417,7 +1419,10 @@ function masterDeleteBlocked(model: string): () => Promise<never> {
   };
 }
 
-export const prisma = base.$extends({
+/** Datenmodell des Clients (Relationen und Fremdschluesselseite) fuer die allgemeine Schicht. */
+const dataModel = (base as unknown as { _runtimeDataModel: { models: DataModel } })._runtimeDataModel.models;
+
+const modelGuarded = base.$extends({
   query: {
     invoice: {
       async create({ args, query }) {
@@ -1434,6 +1439,10 @@ export const prisma = base.$extends({
         return query(args);
       },
       async updateMany({ args, query }) {
+        await guardInvoiceWhere(args.where);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
         await guardInvoiceWhere(args.where);
         return query(args);
       },
@@ -2762,3 +2771,20 @@ export const prisma = base.$extends({
     },
   },
 });
+
+/**
+ * Allgemeine Schicht (src/lib/db-nested-guard.ts): nur anfuegbare Modelle und verschachteltes Schreiben in jeder Tiefe. Die Guards
+ * je Modell oben laufen zuerst und behalten ihre Fehlerarten.
+ *
+ * Typ der Schicht darunter: eine Abfrage-Erweiterung aendert ihn nicht, ein eigener Typ kostet beim Bauen nur Arbeitsspeicher.
+ */
+export const prisma = modelGuarded.$extends({
+  query: {
+    $allModels: {
+      async $allOperations({ model, operation, args, query }) {
+        assertProtectedWrite(dataModel, model, operation, args);
+        return query(args);
+      },
+    },
+  },
+}) as unknown as typeof modelGuarded;

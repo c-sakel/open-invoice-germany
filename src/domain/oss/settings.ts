@@ -20,6 +20,7 @@ import { ACCOUNTING_CHARTS, type AccountingChart, type LedgerKind } from "@/sche
 import { ossDecisionSchema, ossSettingsSchema, type OssDecisionInput, type OssSettingsInput } from "@/schemas/oss";
 import { loadOssConfig } from "./config";
 import { loadOssSources } from "./source";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 
 type Tx = Prisma.TransactionClient;
 
@@ -110,7 +111,9 @@ export async function saveOssSettings(orgId: string, raw: OssSettingsInput, acto
       const [y, m, d] = (input.since ?? "").split("-").map(Number);
       const since = input.since === null ? null : berlinMidnight(y!, m!, d!);
       const data = { ossSince: since, ossDefaultKind: input.defaultKind };
-      await tx.documentSettings.upsert({ where: { orgId }, create: { orgId, ...data }, update: data, select: { orgId: true } });
+      await recordChanges(tx, { orgId, actor, at: now }, { table: "DOCUMENT_SETTINGS", where: { orgId } }, () =>
+        tx.documentSettings.upsert({ where: { orgId }, create: { orgId, ...data }, update: data, select: { orgId: true } }),
+      );
       const chart = since === null ? null : await chartOf(tx, orgId);
       const missingAccounts = chart === null ? [] : await ensureOssAccounts(tx, orgId, chart, actor, now);
       const released = await release(tx, orgId, RELEASE_ON_SAVE);
@@ -126,8 +129,7 @@ export async function saveOssSettings(orgId: string, raw: OssSettingsInput, acto
  */
 export async function decideOssInvoices(orgId: string, raw: OssDecisionInput, actor: string, now: Date = new Date()): Promise<{ decided: number; released: number }> {
   const input = ossDecisionSchema.parse(raw);
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedTx(orgId, async (tx) => {
     const sources = await loadOssSources(tx, orgId, input.invoiceIds);
     const ids = [...new Set([...sources.values()].map((s) => s.sourceId))];
     if (ids.length === 0) throw new NotFoundError("Rechnung nicht gefunden");
@@ -136,6 +138,7 @@ export async function decideOssInvoices(orgId: string, raw: OssDecisionInput, ac
     if (other && (await tx.ossReturn.count({ where: { orgId } })) > 0) {
       throw new InvalidOperationError("Diese Rechnung ist schon bestätigt, und es gibt schon eine abgegebene OSS-Meldung. Storniere die Rechnung, wenn der Satz falsch ist.");
     }
+    await recordChanges(tx, { orgId, actor, at: now }, { table: "OSS_DECISION", where: { orgId, invoiceId: { in: ids } } }, async () => {
     for (const invoiceId of ids) {
       await tx.ossInvoiceDecision.upsert({
         where: { invoiceId },
@@ -144,6 +147,7 @@ export async function decideOssInvoices(orgId: string, raw: OssDecisionInput, ac
         select: { id: true },
       });
     }
+    });
     const released = await release(tx, orgId, ["OSS_RATE_CHECK"]);
     await logActivity(tx, { orgId, entityType: "ACCOUNTING", entityId: orgId, type: "OSS_DECISION_SAVED", actor, at: now, data: { decision: input.decision, invoiceIds: ids.slice(0, 50), count: ids.length } });
     return { decided: ids.length, released };

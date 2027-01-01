@@ -27,7 +27,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 function run(script: string, env: Record<string, string>, args: string[] = []) {
   const base: NodeJS.ProcessEnv = { ...process.env };
-  for (const k of Object.keys(base)) if (k.startsWith("BACKUP_") || k === "DATABASE_URL") delete base[k];
+  for (const k of Object.keys(base)) if (k.startsWith("BACKUP_") || k.startsWith("RESTORE_") || k === "DATABASE_URL") delete base[k];
   return spawnSync("bash", [script, ...args], { env: { ...base, ...env }, encoding: "utf8" });
 }
 function lastLine(out: string): string {
@@ -196,7 +196,7 @@ describe("backup.sh mit PG_DUMP_CONTAINER (pg_dump im DB-Container)", () => {
 });
 
 describe("restore-test.sh mit Stub-docker: robustes Warten, PG_IMAGE", () => {
-  function setup(readySequence: string[]) {
+  function setup(readySequence: string[], restores = false) {
     const root = mkdtempSync(path.join(dir, "rt-"));
     const bin = path.join(root, "bin");
     const payload = path.join(root, "payload");
@@ -227,11 +227,17 @@ case "$1" in
       [ "$line" = "1" ] && { echo 1; exit 0; }
       exit 2
     fi
-    cat >/dev/null; exit 1 ;;
+    ${restores ? `if [[ "$*" == *"count(*)"* ]]; then echo 0; exit 0; fi
+    [[ "$*" == *"-c "* || "$*" == *"-Atc "* ]] || cat >/dev/null
+    exit 0` : "cat >/dev/null; exit 1"} ;;
 esac
 `,
     );
     chmodSync(path.join(bin, "docker"), 0o755);
+    if (restores) {
+      writeFileSync(path.join(bin, "npx"), "#!/bin/sh\nexit 0\n");
+      chmodSync(path.join(bin, "npx"), 0o755);
+    }
     writeFileSync(path.join(bin, "sha256sum"), "#!/bin/sh\nshasum -a 256 \"$@\"\n");
     chmodSync(path.join(bin, "sha256sum"), 0o755);
     return { root, bin, backup, log };
@@ -256,5 +262,20 @@ esac
     const log = readFileSync(st.log, "utf8");
     expect(log).toMatch(/^run .* postgres:16$/m);
     expect(log).toMatch(/^rm -f /m);
+  }, 30_000);
+
+  it("Statusdatei: eine Zeile je Lauf, gescheitert mit Grund und gelungen, alte Zeilen fallen weg", () => {
+    const status = path.join(dir, "restore-status.txt");
+    writeFileSync(status, Array.from({ length: 205 }, (_, i) => `OK 2026-01-01T00:00:${String(i % 60).padStart(2, "0")}Z`).join("\n") + "\n");
+    const bad = setup(["1", "1", "1"]);
+    const env = (bin: string) => ({ PATH: `${bin}:${process.env.PATH ?? ""}`, BACKUP_PASSPHRASE_FILE: pass600, RESTORE_STATUS_FILE: status });
+    expect(run(RESTORE, env(bad.bin), [bad.backup]).status).toBe(1);
+    const good = setup(["1", "1", "1"], true);
+    const r = run(RESTORE, env(good.bin), [good.backup]);
+    expect(lastLine(r.stdout)).toBe(`OK ${good.backup}`);
+    const lines = readFileSync(status, "utf8").trim().split("\n");
+    expect(lines).toHaveLength(200);
+    expect(lines.at(-2)).toMatch(/^FEHLER \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z Einspielen des Dumps fehlgeschlagen$/);
+    expect(lines.at(-1)).toMatch(/^OK \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   }, 30_000);
 });

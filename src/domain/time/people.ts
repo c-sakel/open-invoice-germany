@@ -26,7 +26,7 @@ export async function personNames(ids: readonly string[]): Promise<Map<string, P
 
 const activeUsers = (orgId: string, now: Date) =>
   dbInternal.user.findMany({
-    where: { AND: [{ OR: [{ orgId }, { orgId: null }] }, { OR: [{ accessExpiresAt: null }, { accessExpiresAt: { gt: now } }] }], blockedAt: null, role: { not: "STEUERBUERO" } },
+    where: { AND: [{ OR: [{ orgId }, { orgId: null }] }, { OR: [{ accessExpiresAt: null }, { accessExpiresAt: { gt: now } }] }], blockedAt: null, role: { notIn: ["STEUERBUERO", "PRUEFUNG"] } },
     orderBy: { createdAt: "asc" },
     select: { id: true, email: true },
   });

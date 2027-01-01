@@ -16,6 +16,12 @@ export interface ChangeLogPayload {
   diff: unknown;
 }
 
+/**
+ * Feste Sortierung der Schlüssel: Die Hashes dürfen nicht von der Spracheinstellung des Servers abhängen. Die Reihenfolge ist
+ * dieselbe wie bisher auf Servern ohne eigene Spracheinstellung, gespeicherte Hashes bleiben gültig.
+ */
+const KEY_ORDER = new Intl.Collator("en-US", { usage: "sort", sensitivity: "variant", ignorePunctuation: false, numeric: false, caseFirst: "false" });
+
 /** Stabiles, schlüssel-sortiertes JSON für reproduzierbare Hashes. */
 export function canonicalize(value: unknown): string {
   if (value === null || typeof value !== "object") {
@@ -26,7 +32,7 @@ export function canonicalize(value: unknown): string {
   }
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => KEY_ORDER.compare(a, b))
     .map(([k, v]) => `${JSON.stringify(k)}:${canonicalize(v)}`);
   return `{${entries.join(",")}}`;
 }
@@ -35,6 +41,16 @@ export function computeEntryHash(prevHash: string, payload: ChangeLogPayload): s
   return createHash("sha256")
     .update(`${prevHash}\n${canonicalize(payload)}`)
     .digest("hex");
+}
+
+/**
+ * Hash über den gespeicherten Diff-Text statt über den neu sortierten Inhalt. Für Einträge, die auf einem Server mit anderer
+ * Sortierung entstanden sind: Der gespeicherte Text ist genau der, der damals in den Hash einging.
+ */
+export function computeStoredEntryHash(prevHash: string, entry: Omit<ChangeLogPayload, "diff"> & { diffJson: string }): string {
+  const s = (v: string): string => JSON.stringify(v);
+  const text = `{"action":${s(entry.action)},"actor":${s(entry.actor)},"at":${s(entry.at)},"diff":${entry.diffJson},"entity":${s(entry.entity)},"entityId":${s(entry.entityId)}}`;
+  return createHash("sha256").update(`${prevHash}\n${text}`).digest("hex");
 }
 
 export interface ChainEntry {

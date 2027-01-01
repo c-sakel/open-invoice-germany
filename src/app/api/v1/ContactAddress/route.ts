@@ -29,7 +29,7 @@ export const GET = withApi(async (req, ctx) => {
 
 export const POST = withApi(async (_req, ctx) => {
   const { contactId, ...rest } = createBodySchema.parse(ctx.body);
-  const created = await createAddress(ctx.orgId, contactId, rest);
+  const created = await createAddress(ctx.orgId, contactId, rest, ctx.actor);
   return apiData(serializeContactAddress(created), 201);
 }, { scope: "write" });
 

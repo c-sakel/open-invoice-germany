@@ -202,7 +202,7 @@ interface Persons {
   creditors: Map<string, number>;
 }
 
-async function assignPersons(tx: Tx, orgId: string, entries: readonly Entry[], receivables: number | null, payables: number | null, s: DatevSettingsView, c: CreditorSettings, plan: JournalBatchPlan): Promise<Persons> {
+async function assignPersons(tx: Tx, orgId: string, entries: readonly Entry[], receivables: number | null, payables: number | null, s: DatevSettingsView, c: CreditorSettings, plan: JournalBatchPlan, actor: string): Promise<Persons> {
   const ids = (account: number | null): string[] => [...new Set(entries.flatMap((e) => e.lines.flatMap((l) => (l.accountNumber === account && l.customerId !== null ? [l.customerId] : []))))];
   const missing = async (field: "datevAccount" | "datevCreditorAccount", list: readonly string[]): Promise<number> => {
     let n = 0;
@@ -214,8 +214,8 @@ async function assignPersons(tx: Tx, orgId: string, entries: readonly Entry[], r
   if (s.debtorMode === "PERSONAL") plan.newDebtors = await missing("datevAccount", debtorIds);
   plan.newCreditors = await missing("datevCreditorAccount", creditorIds);
   return {
-    debtors: s.debtorMode === "COLLECTIVE" && s.collectiveDebtorAccount === null ? new Map() : await assignDebtorAccountsWithinTx(tx, orgId, debtorIds, s),
-    creditors: creditorIds.length === 0 ? new Map() : await assignCreditorAccountsWithinTx(tx, orgId, creditorIds, s.accountLength, c.collectiveCreditorAccount),
+    debtors: s.debtorMode === "COLLECTIVE" && s.collectiveDebtorAccount === null ? new Map() : await assignDebtorAccountsWithinTx(tx, orgId, debtorIds, s, actor),
+    creditors: creditorIds.length === 0 ? new Map() : await assignCreditorAccountsWithinTx(tx, orgId, creditorIds, s.accountLength, c.collectiveCreditorAccount, actor),
   };
 }
 
@@ -258,7 +258,7 @@ const LABEL_FIELDS = [
 ] as const;
 
 /** Baut den Stapel (Organisationssperre hält der Aufrufer). Bei Prüfungen mit ERROR entstehen keine Dateien. */
-export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatchRequest, now: Date): Promise<BuiltBatch> {
+export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatchRequest, now: Date, actor: string = "system"): Promise<BuiltBatch> {
   const accounting = await tx.accountingSettings.findUnique({ where: { orgId }, select: { chart: true } });
   const settings = await getDatevSettings(orgId, tx);
   const creditor = await creditorSettings(orgId, tx);
@@ -308,7 +308,7 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
   if (long.length > 0) error("ACCOUNT_TOO_LONG", `Konten länger als die Sachkontenlänge ${settings.accountLength}: ${long.slice(0, 10).join(", ")}.`);
   if (entries.length === 0 || head === null || checks.some((c) => c.level === "ERROR")) return built;
 
-  const persons = await assignPersons(tx, orgId, entries, receivables, payables, settings, creditor, plan);
+  const persons = await assignPersons(tx, orgId, entries, receivables, payables, settings, creditor, plan, actor);
   const personOf = (l: Entry["lines"][number]): number | undefined => {
     if (l.accountNumber !== receivables && l.accountNumber !== payables) return undefined;
     const debtor = l.accountNumber === receivables;

@@ -11,6 +11,7 @@
  * eine eigene Verbindung und ist innerhalb eines interaktiven Callbacks ebenfalls verboten.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { calledFromTest, withBypass } from "./db-guard-bypass";
 
 const txContext = new AsyncLocalStorage<{ depth: number }>();
 
@@ -27,15 +28,36 @@ function assertOutsideTx(what: string): void {
   if (txContext.getStore()) throw new GlobalClientInTransactionError(what);
 }
 
-function wrapDelegate(model: string, delegate: object): object {
+type RawClient = Parameters<typeof withBypass>[0];
+
+/** Ruft auf; ein direkter Schreibzugriff einer Testdatei darf am Manipulationsschutz vorbei (db-guard-bypass.ts). */
+function invoke(raw: RawClient, op: string, run: () => unknown): unknown {
+  return calledFromTest(op) ? withBypass(raw, run) : run();
+}
+
+function wrapDelegate(model: string, delegate: object, raw: RawClient, global = true): object {
   return new Proxy(delegate, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver) as unknown;
       if (typeof value !== "function" || typeof prop !== "string") return value;
       return (...args: unknown[]) => {
-        assertOutsideTx(`${model}.${prop}`);
-        return (value as AnyFn).apply(target, args);
+        if (global) assertOutsideTx(`${model}.${prop}`);
+        return invoke(raw, prop, () => (value as AnyFn).apply(target, args));
       };
+    },
+  });
+}
+
+/** `tx`-Client: erlaubt, aber mit derselben Ausnahme fuer Schreibzugriffe aus Testdateien. */
+function wrapTx(tx: unknown): unknown {
+  if (tx === null || typeof tx !== "object") return tx;
+  return new Proxy(tx, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target) as unknown;
+      if (typeof prop !== "string") return value;
+      if (prop.startsWith("$") && typeof value === "function") return (...args: unknown[]) => invoke(target as RawClient, prop, () => (value as AnyFn).apply(target, args));
+      if (value && typeof value === "object" && !prop.startsWith("_")) return wrapDelegate(prop, value, target as RawClient, false);
+      return value;
     },
   });
 }
@@ -54,7 +76,7 @@ export function guardClient<T extends object>(client: T): T {
           const outer = txContext.getStore();
           return (value as AnyFn).call(
             target,
-            (tx: unknown) => txContext.run({ depth: (outer?.depth ?? 0) + 1 }, () => (arg as AnyFn)(tx)),
+            (tx: unknown) => txContext.run({ depth: (outer?.depth ?? 0) + 1 }, () => (arg as AnyFn)(wrapTx(tx))),
             ...rest,
           );
         };
@@ -64,12 +86,12 @@ export function guardClient<T extends object>(client: T): T {
         if (["$queryRaw", "$queryRawUnsafe", "$executeRaw", "$executeRawUnsafe"].includes(prop)) {
           return (...args: unknown[]) => {
             assertOutsideTx(prop);
-            return (value as AnyFn).apply(target, args);
+            return invoke(target as unknown as RawClient, prop, () => (value as AnyFn).apply(target, args));
           };
         }
         return (value as AnyFn).bind(target);
       }
-      if (value && typeof value === "object") return wrapDelegate(prop, value);
+      if (value && typeof value === "object") return wrapDelegate(prop, value, target as unknown as RawClient);
       return value;
     },
   });

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireActionOrg } from "@/lib/auth/require-session";
+import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { loadDocumentSettings, saveDocumentSettings } from "@/domain/document/settings";
 import { parseKuExternalRows } from "@/lib/ku-external-input";
 import type { ActionResult } from "./result";
@@ -101,7 +101,7 @@ export async function saveDocumentSettingsAction(_prev: ActionResult, fd: FormDa
 
   try {
     const org = await requireActionOrg();
-    await saveDocumentSettings(org.id, raw);
+    await saveDocumentSettings(org.id, raw, await requireSessionActor());
   } catch (e) {
     return actionError(e, "saveDocumentSettingsAction", "Speichern fehlgeschlagen.");
   }

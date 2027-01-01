@@ -12,6 +12,7 @@ import { PluginError, type PluginTransport } from "@/lib/plugin/types";
 import { openSession } from "./run";
 import { findConnection, requireConfig, requireOAuthSource, requireSource, writeTokens } from "./store";
 import { OAUTH_STATE_TTL_MS } from "./limits";
+import { recordedChange } from "@/domain/audit/record";
 
 export const PLUGIN_CALLBACK_PATH = "/api/plugins/oauth/callback";
 
@@ -71,10 +72,10 @@ export async function finishPluginConnect(
     const redirectUri = `${requireOrigin()}${PLUGIN_CALLBACK_PATH}`;
     const tokens = await plugin.oauth.exchangeCode({ config, now, transport: transport ?? createPluginTransport(plugin.allowedHosts) }, input.code, redirectUri);
     // Zugangsdaten waehrend der Anmeldung geaendert: das Token gehoert zu einer anderen Anwendung.
-    const saved = await dbInternal.pluginConnection.updateMany({
+    const saved = await recordedChange({ orgId, actor, at: now }, { table: "PLUGIN", where: { id: row.id } }, (tx) => tx.pluginConnection.updateMany({
       where: { id: row.id, configJson: row.configJson, secretsEnc: row.secretsEnc },
       data: { tokenEnc: writeTokens(tokens), connectedAt: now, lastRunOk: null, lastRunError: null },
-    });
+    }));
     if (saved.count !== 1) throw new PluginError("CONFLICT");
     await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "STATUS_CHANGED", actor, at: now, data: { pluginId: row.pluginId, connected: true } });
     return { pluginId: row.pluginId, error: null };
@@ -100,7 +101,7 @@ export async function registerPlugin(orgId: string, pluginId: string, actor: str
     await dbInternal.pluginConnection.updateMany({ where: { id: row.id, setupPublicKey: null }, data: { setupPublicKey: publicKey } });
   }
   await plugin.register.run({ config, now, transport: transport ?? createPluginTransport(plugin.allowedHosts) }, domain);
-  const saved = await dbInternal.pluginConnection.updateMany({ where: { id: row.id, configJson: row.configJson, secretsEnc: row.secretsEnc }, data: { setupDoneAt: now } });
+  const saved = await recordedChange({ orgId, actor, at: now }, { table: "PLUGIN", where: { id: row.id } }, (tx) => tx.pluginConnection.updateMany({ where: { id: row.id, configJson: row.configJson, secretsEnc: row.secretsEnc }, data: { setupDoneAt: now } }));
   if (saved.count !== 1) throw new PluginError("CONFLICT");
   await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "STATUS_CHANGED", actor, at: now, data: { pluginId, registered: true } });
 }
@@ -113,7 +114,7 @@ export async function testPluginConnection(orgId: string, pluginId: string, acto
   if (!row) throw new PluginError("NOT_CONFIGURED");
   await plugin.list(await openSession(plugin, row, now, transport), now, 1);
   // Zugangsdaten waehrend des Tests geaendert: das Ergebnis gilt nicht fuer den neuen Stand.
-  const saved = await dbInternal.pluginConnection.updateMany({ where: { id: row.id, configJson: row.configJson, secretsEnc: row.secretsEnc }, data: { connectedAt: row.connectedAt ?? now, lastRunOk: null, lastRunError: null } });
+  const saved = await recordedChange({ orgId, actor, at: now }, { table: "PLUGIN", where: { id: row.id } }, (tx) => tx.pluginConnection.updateMany({ where: { id: row.id, configJson: row.configJson, secretsEnc: row.secretsEnc }, data: { connectedAt: row.connectedAt ?? now, lastRunOk: null, lastRunError: null } }));
   if (saved.count !== 1) throw new PluginError("CONFLICT");
   if (row.connectedAt === null) await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "STATUS_CHANGED", actor, at: now, data: { pluginId, connected: true } });
 }

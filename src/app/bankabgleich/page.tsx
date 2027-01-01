@@ -20,6 +20,7 @@ import { bankProposals, openProposals } from "@/domain/accounting/bank/proposal"
 import { getBalanceCheck } from "@/domain/accounting/bank/balance-check";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { dbInternal } from "@/lib/db";
+import { formatIsoDayDe, isIsoDay } from "@/lib/iso-day";
 import { loadBankFetchSettings } from "@/domain/bank-fetch/settings";
 import { loadClientConnections } from "@/components/bank-fetch/bank-fetch-core";
 import { BankFetchSection } from "@/components/bank-fetch/BankFetchSection";
@@ -34,8 +35,9 @@ export const dynamic = "force-dynamic";
 /** Reiter frueherer Fassungen (gespeicherte Lesezeichen). */
 const FORMER_TABS: Record<string, BankTab> = { PARTIAL: "OPEN", RETURN: "OPEN", MATCHED: "DONE", IGNORED: "DONE" };
 
-export default async function BankabgleichPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; dir?: string; q?: string; konto?: string }> }) {
-  const { tab: rawTab, page: rawPage, dir: rawDir, q: rawQ, konto: rawAccount } = await searchParams;
+export default async function BankabgleichPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; dir?: string; q?: string; konto?: string; von?: string; bis?: string }> }) {
+  const { tab: rawTab, page: rawPage, dir: rawDir, q: rawQ, konto: rawAccount, von, bis } = await searchParams;
+  const days = { from: von && isIsoDay(von) ? von : undefined, to: bis && isIsoDay(bis) ? bis : undefined };
   const q = searchParam(rawQ);
   const org = await getActiveOrg();
   const catalog = await loadBankCatalog(org.id);
@@ -44,11 +46,11 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
   const overview = await loadBankOverview(org.id);
   const accountIban = rawAccount === undefined ? undefined : overview.ibanByKey.get(rawAccount);
   const account = accountIban === undefined ? undefined : rawAccount;
-  const review = await openProposals(org.id, bankFilterWhere(direction, q, accountIban));
+  const review = await openProposals(org.id, bankFilterWhere(direction, q, accountIban, days));
   // Ohne Wahl in der Adresse: erst die Vorschlaege, sonst alles Offene.
   const chosen = BANK_TABS.find((t) => t === rawTab) ?? (rawTab !== undefined && Object.hasOwn(FORMER_TABS, rawTab) ? FORMER_TABS[rawTab] : undefined);
   const tab: BankTab = chosen ?? (review.ids.length > 0 ? "REVIEW" : "OPEN");
-  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"), direction, q, review.ids, accountIban);
+  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"), direction, q, review.ids, accountIban, days);
   const proposals = await review.describe(data.rows.map((r) => r.id));
   if (review.truncated) {
     const older = data.rows.filter((r) => (r.status === "OPEN" || r.status === "PARTIAL") && !proposals.has(r.id)).map((r) => r.id);
@@ -89,7 +91,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
   const connectState = await loadConnectState(org.id);
   const feeds = connectState.onlineConnected || connectState.paypalConnected;
   const hrefOf = (key: string | null): string => {
-    const params = new URLSearchParams({ ...(chosen ? { tab: chosen } : {}), ...(direction === "ALL" ? {} : { dir: direction }), ...(q ? { q } : {}), ...(key ? { konto: key } : {}) });
+    const params = new URLSearchParams({ ...(chosen ? { tab: chosen } : {}), ...(direction === "ALL" ? {} : { dir: direction }), ...(q ? { q } : {}), ...(key ? { konto: key } : {}), ...(days.from ? { von: days.from } : {}), ...(days.to ? { bis: days.to } : {}) });
     return params.size > 0 ? `/bankabgleich?${params.toString()}` : "/bankabgleich";
   };
 
@@ -143,10 +145,14 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
                 </AllowedLink>
               </p>
             )}
+            {(days.from || days.to) && (
+              <p className="text-sm text-ink-soft">{`Umsätze ${[days.from && `vom ${formatIsoDayDe(days.from)}`, days.to && `bis ${formatIsoDayDe(days.to)}`].filter(Boolean).join(" ")}.`}</p>
+            )}
             <BankTransactionTable
               q={q}
               account={account}
-              search={<ListSearch basePath="/bankabgleich" q={q} placeholder="Name, Zweck, IBAN oder Betrag" keep={{ tab: chosen, dir: direction === "ALL" ? undefined : direction, konto: account }} />}
+              days={days}
+              search={<ListSearch basePath="/bankabgleich" q={q} placeholder="Name, Zweck, IBAN oder Betrag" keep={{ tab: chosen, dir: direction === "ALL" ? undefined : direction, konto: account, von: days.from, bis: days.to }} />}
               rows={rows}
               tab={tab}
               counts={data.counts}

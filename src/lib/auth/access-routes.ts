@@ -8,6 +8,7 @@
  */
 import { routeScope } from "@/lib/auth/access-areas";
 import type { Scope } from "@/lib/auth/areas";
+import { AUDITOR_PATHS, type AuditorLimit } from "@/lib/auth/auditor";
 import { OWNER_ONLY, allows, type Access, type Grant, type Need, type Role } from "@/lib/auth/roles";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -63,6 +64,7 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   "/shops/neu": "owner",
   "/aufgaben": "work",
   "/jahreswechsel": "read",
+  "/pruefung": "owner",
   "/vorlagen": "work",
   "/emails/[id]": "work",
   "/benachrichtigungen": "work",
@@ -172,6 +174,12 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   "/einstellungen/post": "owner",
   "/einstellungen/postfach": "owner",
   "/einstellungen/pruefung": "owner",
+  "/einstellungen/pruefung/protokoll": "owner",
+  "/einstellungen/pruefung/export": "owner",
+  "/einstellungen/pruefung/verfahrensdokumentation": "owner",
+  "/einstellungen/pruefung/aufbewahrung": "owner",
+  "/einstellungen/pruefung/berichte": "owner",
+  "/einstellungen/pruefung/nummern": "owner",
   "/einstellungen/webhooks": "owner",
   "/einstellungen/zahlungsmethoden": "read",
   "/einstellungen/zahlungsmethoden/[id]": "read",
@@ -374,7 +382,14 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
   "/api/settings/mcp/connect": { POST: "owner" },
   "/api/settings/mcp/connections/[id]": { DELETE: "owner" },
   "/api/settings/audit/chain": { GET: "owner", POST: "owner" },
+  "/api/settings/audit/chain/confirm": { POST: "owner" },
+  "/api/settings/audit/controls/[id]": { GET: "owner" },
   "/api/settings/audit/export": { GET: "owner" },
+  "/api/settings/audit/log": { GET: "owner" },
+  "/api/settings/audit/packages": { GET: "owner" },
+  "/api/settings/audit/packages/[id]/file": { GET: "owner" },
+  "/api/settings/procedure-doc/preview": { GET: "owner" },
+  "/api/settings/procedure-doc/[version]": { GET: "owner" },
   "/api/settings/branding": { GET: "read", PUT: "work" },
   "/api/settings/branding/preview": { GET: "read" },
   "/api/settings/branding/upload": { POST: "work", DELETE: "work" },
@@ -391,6 +406,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
 };
 
 interface Compiled {
+  pattern: string;
   segments: string[];
   methods: Partial<Record<string, Access>>;
   page: boolean;
@@ -399,8 +415,8 @@ interface Compiled {
 const split = (path: string): string[] => path.split("/").filter(Boolean);
 
 const COMPILED: readonly Compiled[] = [
-  ...Object.entries(PAGE_ACCESS).map(([path, access]) => ({ segments: split(path), methods: { GET: access }, page: true })),
-  ...Object.entries(ROUTE_ACCESS).map(([path, methods]) => ({ segments: split(path), methods, page: false })),
+  ...Object.entries(PAGE_ACCESS).map(([path, access]) => ({ pattern: path, segments: split(path), methods: { GET: access }, page: true })),
+  ...Object.entries(ROUTE_ACCESS).map(([path, methods]) => ({ pattern: path, segments: split(path), methods, page: false })),
 ];
 
 /** Wie Next.js: jedes Segment einmal dekodieren, damit `/rechnungen/%6Eeu` als `/rechnungen/neu` zaehlt. */
@@ -451,7 +467,15 @@ export function routeNeed(method: string, pathname: string): Need {
   const access = routeAccess(method, pathname);
   if (access === "public" || access === "self") return { access, scope: [] };
   const scope = routeScope(method.toUpperCase(), requestSegments(pathname));
-  return access === "owner" || scope === null ? OWNER_ONLY : { access, scope };
+  const auditor = auditorLimit(method, pathname) !== null;
+  return access === "owner" || scope === null ? { ...OWNER_ONLY, auditor } : { access, scope, auditor };
+}
+
+/** Lesewege, die der Pruefzugang oeffnen darf, mit ihrer Zeitgrenze; `null` = gesperrt. */
+export function auditorLimit(method: string, pathname: string): AuditorLimit | null {
+  if (!["GET", "HEAD"].includes(method.toUpperCase())) return null;
+  const pattern = find(pathname)?.pattern;
+  return pattern !== undefined && Object.hasOwn(AUDITOR_PATHS, pattern) ? AUDITOR_PATHS[pattern]! : null;
 }
 
 /** Ist der Pfad eine Seite? (Routen ignorieren die Kopfzeile einer Server-Aktion und laufen trotzdem.) */

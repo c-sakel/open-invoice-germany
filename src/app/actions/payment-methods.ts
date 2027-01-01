@@ -62,7 +62,7 @@ export async function deletePaymentMethodAction(_prev: ActionResult, fd: FormDat
 
   try {
     const org = await requireActionOrg();
-    await deletePaymentMethod(org.id, id);
+    await deletePaymentMethod(org.id, id, await requireSessionActor());
   } catch (e) {
     if (e instanceof PaymentMethodNotFoundError) return { ok: false, error: "Zahlungsmethode nicht gefunden." };
     if (e instanceof SystemPaymentMethodProtectedError) return { ok: false, error: e.message };

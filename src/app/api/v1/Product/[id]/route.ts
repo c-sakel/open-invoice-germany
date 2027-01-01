@@ -20,7 +20,7 @@ export const GET = withApi<{ id: string }>(async (_req, ctx) => {
 }, { scope: "read" });
 
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
-  const updated = await updateProduct(ctx.orgId, ctx.params.id, ctx.body);
+  const updated = await updateProduct(ctx.orgId, ctx.params.id, ctx.body, ctx.actor);
   const [data] = await serializeProducts(ctx.orgId, [updated]);
   return apiData(data);
 }, { scope: "write" });

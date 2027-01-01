@@ -67,13 +67,13 @@ export const PATCH = withApi(async (_req, ctx) => {
   const v = patchBodySchema.parse(ctx.body);
   const raw = (ctx.body && typeof ctx.body === "object" ? (ctx.body as Record<string, unknown>) : {}) as Record<string, unknown>;
 
-  if (v.documents) await saveDocumentSettings(ctx.orgId, { ...(await loadDocumentSettings(ctx.orgId)), ...v.documents });
+  if (v.documents) await saveDocumentSettings(ctx.orgId, { ...(await loadDocumentSettings(ctx.orgId)), ...v.documents }, ctx.actor);
   if (v.branding) await saveBrandingSettings(ctx.orgId, { ...(await loadBrandingSettings(ctx.orgId)), ...v.branding });
   if (v.print) await savePrintSettings(ctx.orgId, { ...(await loadPrintSettings(ctx.orgId)), ...v.print });
   // Bewusst OHNE Zusammenfuehren hier — siehe Modulkommentar (R6-Altschreibweg-Erkennung
   // braucht das rohe raw.dunning, saveDunningSettings merged selbst).
   if (v.dunning) {
-    await saveDunningSettings(ctx.orgId, raw.dunning);
+    await saveDunningSettings(ctx.orgId, raw.dunning, ctx.actor);
   }
   return apiData(await loadAll(ctx.orgId));
 }, { scope: "admin" });

@@ -4,6 +4,8 @@
  * Abhaengigkeit — damit die aktive Erkennung unit-testbar ist. Gruppen und Reihenfolge
  * laut Spec Phase 11 (Abschnitt 2, "Navigation").
  */
+import type { Role } from "@/lib/auth/roles";
+
 export type NavIconName =
   | "home" | "quote" | "order" | "delivery" | "invoice" | "credit" | "recurring" | "dunning"
   | "customer" | "product" | "mail" | "bell" | "settings" | "search" | "menu" | "close"
@@ -22,6 +24,8 @@ export interface NavItem {
   keywords?: string;
   /** Erscheint nur, wenn das Lager genutzt wird (`stockInUse`). */
   onlyWithStock?: true;
+  /** Steht nur im Menü dieser Rolle. */
+  onlyRole?: Role;
   /** Steht nicht in der Seitenleiste (dort nur, solange die Seite offen ist), Suche und Bereich kennen sie. */
   hidden?: true;
 }
@@ -92,6 +96,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/", label: "Start", icon: "home", exact: true, keywords: "startseite dashboard übersicht aufgaben zu erledigen" },
       { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
       { href: "/funktionen", label: "Alle Funktionen", icon: "more", keywords: "hilfe anleitung was kann wo finde ich suchen a-z verzeichnis" },
+      { href: "/pruefung", label: "Start", icon: "home", exact: true, onlyRole: "PRUEFUNG" },
     ],
   },
   {
@@ -271,7 +276,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/automatisierung", label: "Automatisierung", key: "automatisierung", keywords: "zeitplan automatik scheduler" },
   { href: "/einstellungen/zahlungsregeln", label: "Nach Zahlungseingang", key: "zahlungsregeln", keywords: "bezahlt dankesmail webhook" },
   { href: "/einstellungen/api", label: "API & Verbindungen", key: "api", keywords: "schnittstelle api schlüssel key token webhooks webhook protokoll dokumentation swagger openapi ki assistent claude chatgpt mcp connector zapier make n8n shop anbinden verknüpfen lexware public api sevdesk api token" },
-  { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung", keywords: "gobd export betriebsprüfung sicherung backup protokoll finanzamt archiv" },
+  { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung", keywords: "änderungsprotokoll änderungshistorie verlauf historie logbuch wer hat geändert gobd export betriebsprüfung sicherung backup protokoll finanzamt archiv z3 z1 gdpdu gdpdu-export idea datenüberlassung datenträgerüberlassung prüferzugang prüfer zugang steuerprüfung prüfungsexport datenexport gobd-export verfahrensdokumentation verfahrensbeschreibung ablauf beschreiben belege scannen papier wegwerfen vernichten steuerprüfung kontrolle kontrollbericht ampel lücke rechnungsnummer aufbewahrung frist rücksicherung" },
   { href: "/einstellungen/datev", label: "DATEV", key: "datev", keywords: "kanzlei konten kontenzuordnung steuerberater" },
   { href: "/einstellungen/buchhaltung", label: "Buchhaltung", key: "buchhaltung", keywords: "skr03 skr04 kontenrahmen geschäftsjahr buchführungsbeginn eür oss" },
   { href: "/einstellungen/buchhaltung/geldkonten", label: "Geldkonten", key: "geldkonten", keywords: "bankkonto kasse paypal konto" },
@@ -355,7 +360,7 @@ export function searchText(s: string): string {
 }
 
 const PAGES: readonly (PageHit & { text: string })[] = [
-  ...NAV_GROUPS.flatMap((g) => g.items.map((i) => ({ i, group: i.href === g.href ? "Seite" : g.label }))),
+  ...NAV_GROUPS.flatMap((g) => g.items.filter((i) => !i.onlyRole).map((i) => ({ i, group: i.href === g.href ? "Seite" : g.label }))),
   ...SETTINGS_ITEMS.map((i) => ({ i, group: "Einstellungen" })),
 ].map(({ i, group }) => ({ href: i.href, label: i.label, group, text: searchText(`${i.label} ${group} ${i.keywords ?? ""}`) }));
 

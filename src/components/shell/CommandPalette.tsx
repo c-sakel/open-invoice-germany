@@ -41,6 +41,8 @@ const QUICK_ACTIONS: Hit[] = [
 export function CommandPalette() {
   const router = useRouter();
   const grant = useGrant();
+  // Der Prüfzugang sucht in den Listen seines Zeitraums, hier findet er nur die Seiten.
+  const searchesData = grant.role !== "PRUEFUNG";
   const { searchOpen, openSearch, closeSearch, unsavedRef } = useShell();
   const [q, setQ] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
@@ -65,7 +67,7 @@ export function CommandPalette() {
     // Funktionen, die in einer Seite stecken; steht die Seite selbst schon oben, reicht sie.
     const shown = new Set(pages.map((p) => p.href));
     const features = findFeatures(q).filter((f) => !shown.has(f.href) && canAccess(grant, f.href)).slice(0, 4).map((f) => ({ id: `feature:${f.label}`, title: f.label, subtitle: f.text, href: f.href }));
-    const missing = findNotIncluded(q).map((n) => ({ id: `missing:${n.label}`, title: n.label, subtitle: n.text, href: "/funktionen" }));
+    const missing = (canAccess(grant, "/funktionen") ? findNotIncluded(q) : []).map((n) => ({ id: `missing:${n.label}`, title: n.label, subtitle: n.text, href: "/funktionen" }));
     return [
       ...(pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }] : []),
       ...(features.length > 0 ? [{ key: "features", label: "Funktionen", hits: features }] : []),
@@ -141,7 +143,7 @@ export function CommandPalette() {
   }, [searchOpen]);
 
   useEffect(() => {
-    if (!searchOpen || q.trim().length < 2) return;
+    if (!searchOpen || !searchesData || q.trim().length < 2) return;
     const t = setTimeout(async () => {
       abortRef.current?.abort();
       const ctrl = new AbortController();
@@ -163,7 +165,7 @@ export function CommandPalette() {
       }
     }, 200);
     return () => clearTimeout(t);
-  }, [q, searchOpen]);
+  }, [q, searchOpen, searchesData]);
 
   // Minor (Fix 1): ein noch laufender Request wird auch beim Unmount abgebrochen (z.B. Navigation weg von der Shell) — sonst haengt ein wirkungsloser Fetch nach.
   useEffect(() => {

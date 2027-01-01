@@ -19,7 +19,7 @@ export const GET = withApi(async (req, ctx) => {
 
 export const POST = withApi(async (_req, ctx) => {
   try {
-    const created = await saveTextTemplate(ctx.orgId, { ...(ctx.body as object), id: undefined });
+    const created = await saveTextTemplate(ctx.orgId, { ...(ctx.body as object), id: undefined }, ctx.actor);
     return apiData(serializeTextTemplate(created), 201);
   } catch (e) {
     if (e instanceof TemplateNameConflictError) throw new InvalidOperationError(e.message);

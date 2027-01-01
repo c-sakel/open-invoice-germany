@@ -292,6 +292,10 @@ export interface IndexTable {
   name: string;
   description: string;
   columns: readonly CsvColumn[];
+  /** Zahl der fuehrenden Spalten, die zusammen der Schluessel sind (fehlt: kein Schluessel). */
+  key?: number;
+  /** Spalten, die auf den Schluessel einer anderen Tabelle zeigen; `to` nennt deren Namen dort, falls sie anders heissen. */
+  refs?: readonly { columns: readonly string[]; file: string; to?: readonly string[] }[];
 }
 
 export interface IndexXmlInput {
@@ -325,13 +329,30 @@ function columnType(c: CsvColumn): string {
   }
 }
 
+/** Verknuepfung zur Zieltabelle; Spalten mit anderem Namen bekommen ein `Alias`. Fehlt die Tabelle im Paket, entfaellt sie. */
+function foreignKey(ref: NonNullable<IndexTable["refs"]>[number], byFile: ReadonlyMap<string, IndexTable>): string | null {
+  const target = byFile.get(ref.file);
+  if (target === undefined) return null;
+  const names = ref.columns.map((c) => `<Name>${xmlEscape(c)}</Name>`).join("");
+  const to = ref.to ?? target.columns.slice(0, target.key ?? 0).map((c) => c.name);
+  const aliases = ref.columns.flatMap((c, i) => (to[i] !== undefined && to[i] !== c ? [`<Alias><From>${xmlEscape(c)}</From><To>${xmlEscape(to[i])}</To></Alias>`] : [])).join("");
+  return `        <ForeignKey>${names}<References>${xmlEscape(target.name)}</References>${aliases}</ForeignKey>`;
+}
+
 export function buildIndexXml(input: IndexXmlInput): string {
+  const byFile = new Map(input.tables.map((t) => [t.file, t]));
   const tables = input.tables
-    .map(
-      (t) => `    <Table>
+    .map((t) => {
+      const column = (c: CsvColumn, i: number): string => {
+        const tag = i < (t.key ?? 0) ? "VariablePrimaryKey" : "VariableColumn";
+        return `        <${tag}><Name>${xmlEscape(c.name)}</Name>${columnType(c)}</${tag}>`;
+      };
+      const rows = [...t.columns.map(column), ...(t.refs ?? []).flatMap((r) => foreignKey(r, byFile) ?? [])];
+      return `    <Table>
       <URL>${xmlEscape(t.file)}</URL>
       <Name>${xmlEscape(t.name)}</Name>
       <Description>${xmlEscape(t.description)}</Description>
+      <UTF8/>
       <DecimalSymbol>,</DecimalSymbol>
       <DigitGroupingSymbol>.</DigitGroupingSymbol>
       <Range><From>2</From></Range>
@@ -339,10 +360,10 @@ export function buildIndexXml(input: IndexXmlInput): string {
         <ColumnDelimiter>;</ColumnDelimiter>
         <RecordDelimiter>&#13;&#10;</RecordDelimiter>
         <TextEncapsulator>&quot;</TextEncapsulator>
-${t.columns.map((c) => `        <VariableColumn><Name>${xmlEscape(c.name)}</Name>${columnType(c)}</VariableColumn>`).join("\n")}
+${rows.join("\n")}
       </VariableLength>
-    </Table>`,
-    )
+    </Table>`;
+    })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE DataSet SYSTEM "${GDPDU_DTD_FILENAME}">

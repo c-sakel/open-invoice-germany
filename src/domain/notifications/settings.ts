@@ -19,6 +19,7 @@ export const NOTIFICATION_TYPES = {
   ARCHIVE_TAMPERED: "Archivierter Beleg fehlt oder wurde verändert",
   ARCHIVE_FAILED: "Archivierung fehlgeschlagen",
   CHAIN_BROKEN: "Änderungsprotokoll: Hash-Kette gebrochen",
+  DB_GUARDS_MISSING: "Schutz der Datenbank vor Änderungen unvollständig",
   FX_FETCH_FAILED: "Wechselkurs-Abruf fehlgeschlagen",
   OSS_THRESHOLD: "OSS-Schwelle (EU-Fernverkäufe)",
   POSTAL_FAILED: "Postversand fehlgeschlagen",
@@ -54,6 +55,8 @@ export const NOTIFICATION_TYPES = {
   CUSTOMER_REMINDER: "Erinnerung aus einer Kundennotiz",
   TASK_DUE: "Eigene Aufgabe ist fällig",
   ADVISOR_REPORT_FAILED: "Auswertungen nicht an die Steuerberatung gesendet",
+  AUDIT_CONTROL: "Prüfung: ein Punkt braucht dich",
+  PERIOD_AUTO_CLOSE: "Vergangener Monat wird von selbst abgeschlossen",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
@@ -66,7 +69,7 @@ export const ALL_NOTIFICATION_TYPES = Object.keys(NOTIFICATION_TYPES) as Notific
  * und sind in der Einstellungs-UI nicht abwaehlbar. Fristhinweise der Meldungen (VAT_RETURN_DUE, ZM_DUE) entstehen nur
  * bei eingeschalteter Buchhaltung (report/vat/due-notify.ts).
  */
-export const MANDATORY_NOTIFICATION_TYPES: readonly NotificationType[] = ["ARCHIVE_TAMPERED", "ARCHIVE_FAILED", "CHAIN_BROKEN", "FX_FETCH_FAILED", "RECURRING_NOT_SENT", "SCHEDULER_FAILED", "SCHEDULER_STALE", "BACKUP_STALE", "DISK_LOW", "BASE_RATE_MISSING", "FISCAL_YEAR_MISSING", "VAT_RETURN_DUE", "ZM_DUE"];
+export const MANDATORY_NOTIFICATION_TYPES: readonly NotificationType[] = ["ARCHIVE_TAMPERED", "ARCHIVE_FAILED", "CHAIN_BROKEN", "DB_GUARDS_MISSING", "FX_FETCH_FAILED", "RECURRING_NOT_SENT", "SCHEDULER_FAILED", "SCHEDULER_STALE", "BACKUP_STALE", "DISK_LOW", "BASE_RATE_MISSING", "FISCAL_YEAR_MISSING", "VAT_RETURN_DUE", "ZM_DUE"];
 
 /**
  * Typen, die (bei aktivem `alarmEmail`) zusaetzlich sofort per E-Mail gemeldet werden: Pflicht-Alarme

@@ -5,6 +5,7 @@ import { dbInternal } from "@/lib/db";
 import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { endSession, openSession, type SessionMethod } from "@/domain/auth/sessions";
 import { accessEnded } from "./access-ended";
+import type { AuditorYears } from "./auditor";
 import { isSecureRequest } from "./cookie-secure";
 import { deviceName } from "./device-name";
 import { parseRole, type Role } from "./roles";
@@ -24,6 +25,8 @@ export interface Viewer {
   role: Role;
   /** 2FA ist Pflicht, aber noch nicht eingerichtet: bis dahin nur das eigene Konto. */
   mustSetupTotp: boolean;
+  /** Nur beim Pruefzugang: die Jahre, die das Konto sehen darf. */
+  auditYears: AuditorYears | null;
   /** Zeile in `UserSession` (Angemeldete Geräte). */
   sessionId: string;
   lastSeenAt: Date;
@@ -50,7 +53,7 @@ export async function viewerFromToken(token: string | undefined | null, now: Dat
       userId: true,
       expiresAt: true,
       lastSeenAt: true,
-      user: { select: { passwordChangedAt: true, orgId: true, role: true, blockedAt: true, accessExpiresAt: true, sessionVersion: true, totpRequired: true, totpEnabledAt: true } },
+      user: { select: { passwordChangedAt: true, orgId: true, role: true, blockedAt: true, accessExpiresAt: true, sessionVersion: true, totpRequired: true, totpEnabledAt: true, auditFromYear: true, auditToYear: true } },
     },
   });
   // Abgemeldet, anderes Konto oder abgelaufen.
@@ -61,11 +64,14 @@ export async function viewerFromToken(token: string | undefined | null, now: Dat
   if (accessEnded(user, now)) return null;
   const role = parseRole(user.role);
   if (!role) return null;
+  const auditYears = role === "PRUEFUNG" && user.auditFromYear !== null && user.auditToYear !== null ? { from: user.auditFromYear, to: user.auditToYear } : null;
+  // Ein Pruefzugang ohne Jahre haette keine Grenze und gilt deshalb gar nicht.
+  if (role === "PRUEFUNG" && auditYears === null) return null;
   if (user.orgId !== null) {
     const org = await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
     if (org?.id !== user.orgId) return null;
   }
-  return { id: session.uid, role, mustSetupTotp: user.totpRequired && user.totpEnabledAt === null, sessionId: session.sid, lastSeenAt: row.lastSeenAt };
+  return { id: session.uid, role, auditYears, mustSetupTotp: user.totpRequired && user.totpEnabledAt === null, sessionId: session.sid, lastSeenAt: row.lastSeenAt };
 }
 
 export async function userIdFromToken(token: string | undefined | null): Promise<string | null> {

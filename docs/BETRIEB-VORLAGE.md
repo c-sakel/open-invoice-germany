@@ -125,7 +125,7 @@ Aufrufe ohne Herkunfts-Header (Skripte, curl) bleiben möglich, benötigen aber 
    für dieses Verzeichnis) oder `s3:bucket/prefix` (`aws` oder `rclone` installiert und konfiguriert).
    **Offen: Ziel und Verwahrung der Passphrase legt der Betreiber fest.** Ohne Ziel bleibt die Sicherung nur lokal.
 4. **Variablen** (siehe `.env.example`): `BACKUP_PASSPHRASE_FILE`, `BACKUP_TARGET`, `BACKUP_KEEP_LOCAL=30`,
-   `BACKUP_KEEP_REMOTE=90`, `BACKUP_STATUS_FILE`. Außerdem `DATABASE_URL`, `ATTACHMENTS_DIR`, `ARCHIVE_DIR`
+   `BACKUP_KEEP_REMOTE=90`, `BACKUP_STATUS_FILE`, `RESTORE_STATUS_FILE`. Außerdem `DATABASE_URL`, `ATTACHMENTS_DIR`, `ARCHIVE_DIR`
    (Pfade des Hosts bzw. der gemounteten Volumes) und optional `BACKUP_DIR`, `ENV_FILE`.
 5. **Werkzeuge auf dem Host**: `pg_dump` (passend zur Serverversion; alternativ `PG_DUMP_CONTAINER=<db-container>`,
    dann läuft `pg_dump` im Datenbank-Container mit dessen Version, die Verbindungsdaten nur per Umgebung), `tar`, `openssl`, `gzip`,
@@ -133,7 +133,7 @@ Aufrufe ohne Herkunfts-Header (Skripte, curl) bleiben möglich, benötigen aber 
 6. **Cron**:
 
        15 2 * * * cd /opt/open-invoice-germany && set -a && . ./.env && set +a && scripts/ops/backup.sh >> /var/log/oig-backup.log 2>&1
-       30 3 1 * * cd /opt/open-invoice-germany && BACKUP_PASSPHRASE_FILE=/etc/oig/backup.pass scripts/ops/restore-test.sh "$(ls -1t backups/oig-backup-*.tar.enc | head -n1)" >> /var/log/oig-restore-test.log 2>&1
+       30 3 1 * * cd /opt/open-invoice-germany && BACKUP_PASSPHRASE_FILE=/etc/oig/backup.pass RESTORE_STATUS_FILE=/var/lib/oig/restore-status.txt scripts/ops/restore-test.sh "$(ls -1t backups/oig-backup-*.tar.enc | head -n1)" >> /var/log/oig-restore-test.log 2>&1
 
    Nach dem ersten Lauf prüfen: letzte Log-Zeile `OK <datei>`, Statusdatei enthält `OK <ISO>`.
    Externe Aufrufer der Cron-Endpunkte (`/api/cron/*`) übergeben `CRON_SECRET` ausschließlich als Header
@@ -149,7 +149,7 @@ Aufrufe ohne Herkunfts-Header (Skripte, curl) bleiben möglich, benötigen aber 
    App stoppen, die Volumes `oig-attachments` und `oig-archive` einmalig auf `1000:1000` umstellen, dann
    starten (läuft der alte root-Container weiter, legt er neue root-eigene Dateien an). Nach einem Restore
    gilt dasselbe: zurückgespielte Archiv- und Anhangdateien müssen UID 1000 gehören, sonst startet der
-   Container nicht. Eine eingebundene `BACKUP_STATUS_FILE` muss für UID 1000 lesbar sein.
+   Container nicht. Eingebundene Statusdateien (`BACKUP_STATUS_FILE`, `RESTORE_STATUS_FILE`) müssen für UID 1000 lesbar sein.
 
 ## Sicherung (`scripts/ops/backup.sh`)
 
@@ -172,6 +172,14 @@ Timeout `RESTORE_READY_TIMEOUT`, Default 60 s), spielt den Dump ein und prüft:
 `prisma migrate status`, Zeilenzahlen gegen das Manifest, Hash-Kette (`scripts/verify-chain.ts`) und fünf
 zufällige Archivdateien per `sha256sum` gegen die Datenbank. Der Container wird in jedem Fall entfernt.
 Monatlich ausführen; eine Sicherung gilt erst nach einem erfolgreichen Restore-Test als belegt.
+
+**Ergebnis in der Anwendung zeigen:** Mit `RESTORE_STATUS_FILE` schreibt das Skript je Lauf eine Zeile
+`OK <ISO>` bzw. `FEHLER <ISO> <grund>` (die letzten 200 bleiben). Setze dieselbe Variable auch für die Anwendung und
+binde die Datei nur lesend in den Container ein. Einstellungen → Prüfung → Übersicht zeigt dann Tag und Ergebnis der
+letzten Probe: grün bis ein halbes Jahr nach einer gelungenen Probe, danach ein Hinweis, rot nach einer gescheiterten.
+Der Grund eines Fehlers steht nur in der Datei. Ohne Statusdatei trägt der Inhaber die Probe dort von Hand ein;
+der Eintrag ist unveränderlich und steht im Änderungsprotokoll.
+
 Hinweis: `verify-chain.ts` nutzt den zur Laufzeit generierten Prisma-Client; der Test läuft daher in einer
 Umgebung, in der der Postgres-Client generiert ist (z. B. im App-Container oder nach
 `npx prisma generate --schema=prisma/schema.postgres.prisma`).

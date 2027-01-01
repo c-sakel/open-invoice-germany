@@ -3,7 +3,6 @@
  * Anlegen/Aendern laufen unter der Organisationssperre (Limit je Organisation, Referenzpruefung).
  */
 import { dbInternal } from "@/lib/db";
-import { lockOrganization } from "@/lib/db-lock";
 import { logActivity } from "@/domain/activity/log";
 import { NotFoundError } from "@/domain/errors";
 import { PaymentRuleError } from "./errors";
@@ -19,6 +18,7 @@ import { z } from "zod";
 import { PAYMENT_CONFIRMATION_DOC_TYPE } from "./mail";
 import { sortMailLast } from "./steps";
 import type { Prisma } from "@/generated/prisma/client";
+import { recordCreated, recordedChange, recordedTx } from "@/domain/audit/record";
 
 export const MAX_RULES_PER_ORG = 20;
 
@@ -146,8 +146,7 @@ async function assertLimit(tx: Prisma.TransactionClient, orgId: string): Promise
 
 export async function createPaymentRule(orgId: string, raw: unknown, actor: string): Promise<PaymentRuleView> {
   const input = paymentRuleInputSchema.parse(raw);
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedTx(orgId, async (tx) => {
     await assertLimit(tx, orgId);
     await assertReferences(tx, orgId, input);
     const row = await tx.paymentRule.create({
@@ -164,6 +163,7 @@ export async function createPaymentRule(orgId: string, raw: unknown, actor: stri
       },
       select: RULE_SELECT,
     });
+    await recordCreated(tx, { orgId, actor }, "PAYMENT_RULE", row.id);
     await logActivity(tx, { orgId, entityType: "PAYMENT_RULE", entityId: row.id, type: "PAYMENT_RULE_SAVED", actor, data: { created: true, name: row.name } });
     return toView(row, await existingTags(tx, orgId, [row]));
   });
@@ -171,8 +171,7 @@ export async function createPaymentRule(orgId: string, raw: unknown, actor: stri
 
 export async function updatePaymentRule(orgId: string, id: string, raw: unknown, actor: string): Promise<PaymentRuleView> {
   const patch = paymentRuleUpdateSchema.parse(raw);
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedChange({ orgId, actor }, { table: "PAYMENT_RULE", where: { id, orgId } }, async (tx) => {
     const current = await tx.paymentRule.findFirst({ where: { id, orgId }, select: RULE_SELECT });
     if (!current) throw new NotFoundError("Zahlungsregel nicht gefunden.");
     if (current.archivedAt !== null) throw new PaymentRuleError("Archivierte Regeln können nicht geändert werden.");
@@ -219,8 +218,7 @@ export async function updatePaymentRule(orgId: string, id: string, raw: unknown,
 }
 
 export async function archivePaymentRule(orgId: string, id: string, actor: string): Promise<PaymentRuleView> {
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedChange({ orgId, actor, action: "ARCHIVE" }, { table: "PAYMENT_RULE", where: { id, orgId } }, async (tx) => {
     const current = await tx.paymentRule.findFirst({ where: { id, orgId }, select: { id: true, archivedAt: true } });
     if (!current) throw new NotFoundError("Zahlungsregel nicht gefunden.");
     if (current.archivedAt !== null) {

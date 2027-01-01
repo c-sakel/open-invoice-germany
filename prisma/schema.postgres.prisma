@@ -157,6 +157,9 @@ model Organization {
   users                   User[]
   userInvitations         UserInvitation[]
   userAccess              UserAccess[]
+  auditPackages           AuditExportPackage[]
+  procedureDocDraft       ProcedureDocDraft?
+  procedureDocVersions    ProcedureDocVersion[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -738,8 +741,107 @@ model ChainVerification {
   lastHash      String
   durationMs    Int
   trigger       String
+  reason        String? // Art der Abweichung: JOURNAL_MISMATCH | DATABASE_OLDER | ANCHOR_MISMATCH; NULL = gueltig oder Bruch in der Kette
 
   @@index([orgId, checkedAt])
+}
+
+/// Lauf der Archivpruefung: alle archivierten Dateien einer Firma gegen ihre Pruefsumme, in Haeppchen (cursor).
+/// Nach dem Ende (finishedAt) unveraenderlich.
+model ArchiveCheckRun {
+  id           String    @id @default(cuid())
+  orgId        String
+  trigger      String // SCHEDULER | UI
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  files        Int       @default(0) // bisher gepruefte Dateien
+  problems     Int       @default(0) // davon fehlend oder veraendert
+  problemsJson String    @default("[]") // hoechstens 200 Befunde: [{source, id, kind, problem}]
+  cursor       String? // Fortsetzung des laufenden Durchgangs: <Quelle>:<letzte Id>
+
+  @@index([orgId, startedAt])
+}
+
+/// Kontrollbericht (internes Kontrollsystem): Ergebnis aller Kontrollen zu einem Zeitpunkt. Nur anlegen, nie aendern; der
+/// Inhalt ist ueber `contentSha256` im Aenderungsprotokoll gesichert. `periodKey` je Firma einmalig (JJJJ-MM beim Monatsbericht).
+model ControlReport {
+  id            String   @id @default(cuid())
+  orgId         String
+  kind          String // MONTHLY | MANUAL
+  periodKey     String // MONTHLY: JJJJ-MM; MANUAL: Zeitpunkt (ISO)
+  createdAt     DateTime
+  actor         String
+  controls      Int // gepruefte Kontrollen
+  actionCount   Int // Kontrollen mit Handlungsbedarf
+  hintCount     Int
+  contentJson   String
+  contentSha256 String
+
+  @@unique([orgId, periodKey])
+  @@index([orgId, createdAt])
+}
+
+/// „Gesehen“ zu einem Kontrollbericht, mit Bemerkung. Nur anlegen.
+model ControlReportAck {
+  id        String   @id @default(cuid())
+  orgId     String
+  reportId  String
+  note      String?
+  actor     String
+  createdAt DateTime
+
+  @@index([orgId, reportId])
+}
+
+/// Erklaerung einer Luecke im Nummernkreis durch den Inhaber. Nur anlegen; eine spaetere Erklaerung ergaenzt die fruehere.
+model NumberGapExplanation {
+  id         String   @id @default(cuid())
+  orgId      String
+  docType    String
+  seriesKey  String // Kreis: Muster samt Jahr bzw. fortlaufend
+  fromSeq    Int
+  toSeq      Int
+  fromNumber String
+  toNumber   String
+  reason     String
+  actor      String
+  createdAt  DateTime
+
+  @@index([orgId, docType, seriesKey])
+}
+
+/// Ablaufhemmung der Aufbewahrung je Jahr (laufende Pruefung, Einspruch). Nur anlegen; die juengste Zeile je Jahr gilt.
+model RetentionHold {
+  id        String   @id @default(cuid())
+  orgId     String
+  year      Int
+  active    Boolean
+  reason    String
+  actor     String
+  createdAt DateTime
+
+  @@index([orgId, year, createdAt])
+}
+
+/// Von Hand eingetragene Probe der Ruecksicherung. Nur anlegen.
+model RestoreTestEntry {
+  id        String   @id @default(cuid())
+  orgId     String
+  testedOn  String // Berliner Tag JJJJ-MM-TT
+  ok        Boolean
+  note      String?
+  actor     String
+  createdAt DateTime
+
+  @@index([orgId, testedOn])
+}
+
+/// Letzter Stand der Kontrollen (Zwischenspeicher, jederzeit neu berechenbar) und die schon gemeldeten Punkte.
+model ControlState {
+  orgId        String   @id
+  checkedAt    DateTime
+  resultJson   String
+  notifiedJson String   @default("[]")
 }
 
 /// Phase 16a: Systemmarken (z. B. archive-epoch = Grenze fuer BACKFILL-Altbelege).
@@ -1291,11 +1393,13 @@ model User {
   // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
   orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
   org             Organization? @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO | ZEITEN | INDIVIDUELL
+  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO | ZEITEN | INDIVIDUELL | PRUEFUNG
   blockedAt       DateTime? // gesperrt: keine Anmeldung, keine Sitzung
   accessExpiresAt DateTime? // Zugang endet zu diesem Zeitpunkt (nie bei INHABER)
   totpRequired    Boolean       @default(false) // ohne 2FA nur die Seite Konto
   sessionVersion  Int           @default(0) // hochgezaehlt = alle Sitzungen enden
+  auditFromYear   Int? // nur PRUEFUNG (Betriebspruefung): erstes und letztes Jahr, das das Konto sehen darf
+  auditToYear     Int?
 
   @@index([orgId, role])
 }
@@ -1351,6 +1455,8 @@ model UserInvitation {
   role            String // wie User.role
   totpRequired    Boolean      @default(false)
   accessExpiresAt DateTime?
+  auditFromYear   Int? // wie User.auditFromYear
+  auditToYear     Int?
   tokenHash       String       @unique
   expiresAt       DateTime
   usedAt          DateTime? // angenommen
@@ -1421,6 +1527,9 @@ model ChangeLog {
   @@index([orgId])
   @@index([entity, entityId])
   @@index([orgId, actor, at])
+  // Seite „Änderungsprotokoll“: nach Bereich bzw. Zeitraum, neueste zuerst.
+  @@index([orgId, entity, id])
+  @@index([orgId, at])
 }
 
 /// Angebotsannahme-Link (Phase 3b). orgId wie EmailLog als reines Feld ohne Relation
@@ -1607,6 +1716,9 @@ model DocumentAttachment {
   storagePath String
   uploadedBy  String
   createdAt   DateTime     @default(now())
+  /// Anhang an einem festgeschriebenen Beleg: „entfernt“ statt geloescht. Die Datei bleibt und ist fuer den Inhaber lesbar.
+  removedAt   DateTime?
+  removedBy   String?
 
   @@unique([orgId, sha256, docType, docId])
   @@index([orgId, docType, docId])
@@ -1907,7 +2019,7 @@ model ApiKey {
   allowedIpsJson String?
   lastUsedIp     String?
   /// Bei einem erneuerten Schluessel: der Vorgaenger, der in der Uebergangszeit weiter gilt (ohne FK).
-  replacesId     String? @unique
+  replacesId     String?   @unique
 
   @@index([orgId])
 }
@@ -3064,6 +3176,9 @@ model AccountingSettings {
   setupBy                   String?
   enabledAt                 DateTime?
   enabledBy                 String?
+  autoCloseMonths           Boolean      @default(false) // vergangene Monate von selbst abschliessen (zum Ende des Folgemonats)
+  autoCloseWarnedMonth      String? // juengster Monat JJJJ-MM, dessen Abschluss angekuendigt ist
+  autoCloseWarnedAt         DateTime?
   createdAt                 DateTime     @default(now())
   updatedAt                 DateTime     @updatedAt
 }
@@ -4060,4 +4175,68 @@ model ShopRun {
   failed       Int            @default(0)
 
   @@index([connectionId, startedAt])
+}
+
+/// Paket fuer die Betriebspruefung (Datenueberlassung): ein Auftrag je Zeile, gebaut im Hintergrund. Die Datei wird nach einer
+/// Frist entfernt, die Zeile mit der Pruefsumme bleibt als Nachweis, was wann uebergeben werden konnte.
+model AuditExportPackage {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id])
+  fromDay     String // JJJJ-MM-TT
+  toDay       String // JJJJ-MM-TT
+  status      String       @default("QUEUED") // QUEUED | RUNNING | READY | FAILED
+  step        String? // woran gerade gearbeitet wird (Anzeigetext)
+  doneCount   Int          @default(0)
+  totalCount  Int          @default(0)
+  invoices    Int?
+  sizeKb      Int?
+  sha256      String?
+  filePath    String? // relativ zu ATTACHMENTS_DIR; NULL = noch nicht fertig oder schon entfernt
+  error       String? // Meldung fuer den Nutzer
+  createdBy   String
+  createdAt   DateTime     @default(now())
+  heartbeatAt DateTime? // letztes Lebenszeichen des Laufs
+  finishedAt  DateTime?
+  expiresAt   DateTime? // ab dann wird die Datei entfernt
+  removedAt   DateTime?
+
+  @@index([orgId, createdAt])
+  @@index([status])
+}
+
+/// Verfahrensdokumentation (GoBD Rz. 151 bis 155): Arbeitsstand des Fragebogens, genau eine Zeile je Firma. Frei aenderbar;
+/// verbindlich wird er erst mit der Freigabe (ProcedureDocVersion).
+model ProcedureDocDraft {
+  id          String       @id @default(cuid())
+  orgId       String       @unique
+  org         Organization @relation(fields: [orgId], references: [id])
+  answersJson String       @default("{}") // Antworten je Frage (src/lib/procedure-doc/questions.ts); null = "weiß ich nicht"
+  updatedBy   String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+/// Freigegebene Fassung der Verfahrensdokumentation: unveraenderlich (nur create). "Gueltig bis" ergibt sich aus der naechsten Fassung.
+model ProcedureDocVersion {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id])
+  version        Int // 1, 2, 3 ... je Firma lueckenlos
+  validFrom      DateTime // Berliner Mitternacht
+  approvedAt     DateTime
+  approvedBy     String // Benutzer-Id
+  approvedByName String
+  reason         String
+  programVersion String
+  factsJson      String // Momentaufnahme der Einstellungen, Grundlage fuer "Seit der letzten Fassung hat sich geaendert"
+  answersJson    String
+  changesJson    String // Aenderungen gegenueber der vorigen Fassung, wie im PDF
+  openAnswers    Int
+  path           String // relativ zum Belegarchiv
+  sha256         String
+  size           Int
+  createdAt      DateTime     @default(now())
+
+  @@unique([orgId, version])
 }

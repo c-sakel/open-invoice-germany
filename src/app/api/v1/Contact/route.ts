@@ -30,7 +30,7 @@ export const GET = withApi(async (req, ctx) => {
 
 export const POST = withApi(async (_req, ctx) => {
   try {
-    const created = await createCustomer(ctx.orgId, ctx.body);
+    const created = await createCustomer(ctx.orgId, ctx.body, ctx.actor);
     return apiData(serializeContact(created), 201);
   } catch (e) {
     // CustomerValidationError (defaultPaymentMethodId gehoert nicht zur Organisation) ist

@@ -18,6 +18,7 @@ import { priceLine, settledLines, spreadDiscounts } from "./build";
 import { classifyShopOrder, draftScheme, type ShopTaxResult } from "./classify";
 import { claimOrder, orderData, SHOP_PAYMENT_PROVIDER, ShopStop, type ShopWork, type Tx } from "./context";
 import { shopBuyer, type ShopBuyer } from "./customer";
+import { recordedTx } from "@/domain/audit/record";
 
 /** Artikel dieses Programms je Artikelnummer; eine doppelt vergebene Nummer ist nicht eindeutig und faellt weg. */
 export async function productsBySku(tx: Tx | typeof dbInternal, orgId: string, skus: readonly (string | null)[]): Promise<Map<string, { id: string; unit: string }>> {
@@ -76,7 +77,7 @@ export async function invoiceForOrder(w: ShopWork, row: ShopOrder, draftOnly = f
       dbInternal.$transaction(
         async (tx) => {
           await lockOrganization(tx, orgId);
-          const { input, grossCents, rates } = await inputOf(tx, w, o, tax, await shopBuyer(tx, orgId, o));
+          const { input, grossCents, rates } = await inputOf(tx, w, o, tax, await shopBuyer(tx, orgId, o, w.actor));
           const inv = await createDraftInvoiceWithinTx(tx, orgId, input, { actor: w.actor, now: w.now, grossTargetCents: grossCents, inheritedTaxRates: rates });
           await claimOrder(tx, row.id, { invoiceId: inv.id, paymentAt: null, processedAt: w.now });
           return inv;
@@ -88,9 +89,8 @@ export async function invoiceForOrder(w: ShopWork, row: ShopOrder, draftOnly = f
   }
 
   // Der Kunde entsteht vorher: Scheitert die Rechnung, bleibt er stehen und wird beim naechsten Versuch wiedergefunden.
-  const prepared = await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
-    const buyer = await shopBuyer(tx, orgId, o);
+  const prepared = await recordedTx(orgId, async (tx) => {
+    const buyer = await shopBuyer(tx, orgId, o, w.actor);
     return { buyer, ...(await inputOf(tx, w, o, tax, buyer)) };
   });
   const payment = await paymentOf(w, o);

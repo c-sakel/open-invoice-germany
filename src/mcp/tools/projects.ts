@@ -242,7 +242,7 @@ export function registerProjectTools(server: McpServer, ctx: McpToolsContext): v
     { title: "Zeit löschen", description: "Löscht eine Zeit (ID), solange sie auf keiner Rechnung steht.", inputSchema: { id: z.string() } },
     async ({ id }): Promise<Result> =>
       attempt(async (orgId) => {
-        await deleteTimeEntry(orgId, id);
+        await deleteTimeEntry(orgId, id, MCP_ACTOR);
         return ctx.ok("Zeit gelöscht.");
       }),
   );

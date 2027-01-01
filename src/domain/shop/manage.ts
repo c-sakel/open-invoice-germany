@@ -9,6 +9,7 @@ import { processRefund } from "./refund";
 import { withShopLock } from "./run";
 import { findShop } from "./store";
 import { SHOP_DRAFT_POSSIBLE, shopReasonText, type ShopReason } from "./texts";
+import { recordedChange, type Watch } from "@/domain/audit/record";
 
 const LOCKED = "Gerade läuft ein Abruf. Versuch es gleich noch einmal.";
 /** Der Beleg steht schon; hier gibt es nur „gesehen“. */
@@ -38,13 +39,21 @@ async function workFor(orgId: string, connectionId: string, actor: string, now: 
   return loadWork(shop, now, actor);
 }
 
+/** Bestellung samt Erstattungen: was der Nutzer entscheidet, steht im Aenderungsprotokoll. */
+const orderWatch = (orgId: string, id: string): Watch[] => [
+  { table: "SHOP_ORDER", where: { id, orgId } },
+  { table: "SHOP_REFUND", where: { orderId: id, orgId } },
+];
+
 /** „Noch einmal versuchen“, fuer eine Bestellung samt ihren Erstattungen. */
 export async function retryOrder(orgId: string, id: string, actor: string, now: Date = new Date()): Promise<void> {
   const row = await findOrder(orgId, id);
   await locked(now, async () => {
     const w = await workFor(orgId, row.connectionId, actor, now);
-    await dbInternal.shopOrder.updateMany({ where: { id, invoiceId: null, OR: [{ state: { in: ["REVIEW", "FAILED"] } }, { state: "IGNORED", reasonCode: { in: ["BY_USER"] } }], NOT: { reasonCode: { in: AFTER } } }, data: { state: "OPEN", reasonCode: null, reasonText: null, attempts: 0 } });
-    await dbInternal.shopRefund.updateMany({ where: { orderId: id, state: { in: ["REVIEW", "FAILED"] }, reasonCode: { not: "REFUND_ORDER_UNKNOWN" } }, data: { state: "OPEN", reasonCode: null, reasonText: null } });
+    await recordedChange({ orgId, actor, at: now, action: "RETRY" }, orderWatch(orgId, id), async (tx) => {
+      await tx.shopOrder.updateMany({ where: { id, invoiceId: null, OR: [{ state: { in: ["REVIEW", "FAILED"] } }, { state: "IGNORED", reasonCode: { in: ["BY_USER"] } }], NOT: { reasonCode: { in: AFTER } } }, data: { state: "OPEN", reasonCode: null, reasonText: null, attempts: 0 } });
+      await tx.shopRefund.updateMany({ where: { orderId: id, state: { in: ["REVIEW", "FAILED"] }, reasonCode: { not: "REFUND_ORDER_UNKNOWN" } }, data: { state: "OPEN", reasonCode: null, reasonText: null } });
+    });
     await processShop(w, id);
   });
 }
@@ -75,17 +84,21 @@ export async function draftOrder(orgId: string, id: string, actor: string, now: 
 }
 
 /** „Ich kümmere mich selbst darum“. Steht schon ein Beleg, ist die Bestellung danach erledigt. */
-export async function dismissOrder(orgId: string, id: string, now: Date = new Date()): Promise<void> {
+export async function dismissOrder(orgId: string, id: string, now: Date = new Date(), actor: string = "system"): Promise<void> {
   const row = await findOrder(orgId, id);
   if (!["REVIEW", "FAILED", "WAITING"].includes(row.state)) throw new ValidationError("Hier ist nichts mehr offen.");
   const booked = row.invoiceId !== null || row.incomeId !== null;
-  await dbInternal.shopOrder.updateMany({ where: { id, state: row.state }, data: booked ? { state: "DONE", reasonCode: null, reasonText: null } : { state: "IGNORED", reasonCode: "BY_USER", reasonText: null, processedAt: now } });
+  await recordedChange({ orgId, actor, at: now, action: "DISMISS" }, { table: "SHOP_ORDER", where: { id, orgId } }, (tx) =>
+    tx.shopOrder.updateMany({ where: { id, state: row.state }, data: booked ? { state: "DONE", reasonCode: null, reasonText: null } : { state: "IGNORED", reasonCode: "BY_USER", reasonText: null, processedAt: now } }),
+  );
 }
 
-export async function dismissRefund(orgId: string, id: string, now: Date = new Date()): Promise<void> {
+export async function dismissRefund(orgId: string, id: string, now: Date = new Date(), actor: string = "system"): Promise<void> {
   const row = await findRefund(orgId, id);
   if (row.state !== "REVIEW" && row.state !== "FAILED") throw new ValidationError("Hier ist nichts mehr offen.");
-  await dbInternal.shopRefund.updateMany({ where: { id, state: row.state }, data: { state: "IGNORED", reasonCode: "BY_USER", reasonText: null, processedAt: now } });
+  await recordedChange({ orgId, actor, at: now, action: "DISMISS" }, { table: "SHOP_REFUND", where: { id, orgId } }, (tx) =>
+    tx.shopRefund.updateMany({ where: { id, state: row.state }, data: { state: "IGNORED", reasonCode: "BY_USER", reasonText: null, processedAt: now } }),
+  );
 }
 
 /** „Gutschrift schreiben“: auf Klick auch dann, wenn Rechnungen sonst Entwurf bleiben. */

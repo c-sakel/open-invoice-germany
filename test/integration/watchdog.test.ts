@@ -4,8 +4,8 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dbInternal } from "@/lib/db";
-import { loadDisks, runWatchdog } from "@/domain/system/watchdog";
-import { directoryUsage } from "@/domain/system/health";
+import { runWatchdog } from "@/domain/system/watchdog";
+import { directoryUsage, loadDisks } from "@/domain/system/storage-status";
 import { GB, type DiskState } from "@/domain/system/disk";
 import { runNotificationsJob } from "@/domain/notifications/job";
 

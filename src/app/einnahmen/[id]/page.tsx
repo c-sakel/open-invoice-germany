@@ -2,6 +2,7 @@ import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { pageRights, withoutInternal } from "@/lib/auth/viewer-access";
 import { PageHeader } from "@/components/PageHeader";
 import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -130,7 +131,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
   const org = await getActiveOrg();
   let income: IncomeDetail;
   try {
-    income = await getIncome(org.id, id);
+    income = withoutInternal(await pageRights(), await getIncome(org.id, id), "note");
   } catch (e) {
     if (e instanceof NotFoundError) notFound();
     throw e;

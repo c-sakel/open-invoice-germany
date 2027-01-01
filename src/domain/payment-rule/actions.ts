@@ -12,6 +12,7 @@ import { serializePayment } from "@/api/serializers/payment";
 import { formatCents } from "@/lib/money";
 import { resumePausedRecurringWithinTx } from "@/domain/recurring/resume";
 import type { PaymentRuleAction } from "@/schemas/payment-rule";
+import { recordChanges } from "@/domain/audit/record";
 
 export interface RunContext {
   amountCents: number;
@@ -184,9 +185,10 @@ export async function performDbAction(input: ActionInput): Promise<ActionOutcome
           notes.push(OTHER_OPEN_INVOICE_NOTE);
           continue;
         }
-        const r = await resumePausedRecurringWithinTx(tx, run.orgId, id, {
-          missedPeriods: action.missedPeriods, now, actor: actorOf(run.ruleId), invoiceId: run.invoiceId,
-        });
+        const actor = actorOf(run.ruleId);
+        const r = await recordChanges(tx, { orgId: run.orgId, actor, at: now, extra: { invoiceId: run.invoiceId } }, { table: "RECURRING", where: { id, orgId: run.orgId } }, () =>
+          resumePausedRecurringWithinTx(tx, run.orgId, id, { missedPeriods: action.missedPeriods, now, actor, invoiceId: run.invoiceId }),
+        );
         notes.push(r.note);
         if (r.resumed) resumedAny = true;
         if (r.ended) endedAny = true;

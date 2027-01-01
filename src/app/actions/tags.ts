@@ -46,7 +46,7 @@ export async function saveTagAction(input: { id: string | null; name: string; co
 export async function deleteTagAction(input: { id: string }): Promise<DeleteTagActionResult> {
   try {
     const org = await requireActionOrg();
-    const { removedAssignments } = await deleteTag(org.id, input.id);
+    const { removedAssignments } = await deleteTag(org.id, input.id, await requireSessionActor());
     revalidatePath("/einstellungen/tags");
     return { ok: true, removedAssignments };
   } catch (e) {

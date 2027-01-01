@@ -12,7 +12,7 @@
  * Namenskollision mit einer fachlich unverwandten Funktion.
  */
 import { revalidatePath } from "next/cache";
-import { requireActionOrg } from "@/lib/auth/require-session";
+import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { saveTemplateFromDocument, deleteTemplate, renameTemplate, TemplateNameConflictError } from "@/domain/template/save";
 import { applyTemplate, TemplateCustomerRequiredError } from "@/domain/template/apply";
 import { NotFoundError } from "@/domain/errors";
@@ -36,7 +36,7 @@ export interface ApplyTemplateActionResult extends TemplateActionResult {
 export async function saveTemplateFromDocumentAction(input: { docType: TagDocType; docId: string; name: string }): Promise<TemplateActionResult> {
   try {
     const org = await requireActionOrg();
-    await saveTemplateFromDocument(org.id, input);
+    await saveTemplateFromDocument(org.id, input, await requireSessionActor());
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: "Beleg nicht gefunden." };
     if (e instanceof TemplateNameConflictError) return { ok: false, error: e.message };
@@ -64,7 +64,7 @@ export async function renameTemplateAction(input: { id: string; name: string }):
 export async function deleteTemplateAction(input: { id: string }): Promise<TemplateActionResult> {
   try {
     const org = await requireActionOrg();
-    await deleteTemplate(org.id, input.id);
+    await deleteTemplate(org.id, input.id, await requireSessionActor());
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     return actionError(e, "deleteTemplateAction", "Löschen fehlgeschlagen.");
@@ -78,7 +78,7 @@ export async function deleteTemplateAction(input: { id: string }): Promise<Templ
 export async function applyTemplateAction(input: { id: string }): Promise<ApplyTemplateActionResult> {
   try {
     const org = await requireActionOrg();
-    const { docType, id } = await applyTemplate(org.id, input.id, {});
+    const { docType, id } = await applyTemplate(org.id, input.id, {}, await requireSessionActor());
     revalidatePath("/vorlagen");
     return { ok: true, editHref: editHrefFor(docType, id) };
   } catch (e) {

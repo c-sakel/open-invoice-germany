@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { runPostingNowAction } from "@/app/actions/accounting";
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { ErrorBanner } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -26,6 +27,7 @@ export interface PostingStatusProps {
 /** Statuskarte der Buchungsaufgaben: Zähler, blockierte mit festem Grund, „Jetzt buchen“. */
 export function PostingStatusCard({ enabled, pending: pendingCount, blocked, blockedTasks }: PostingStatusProps) {
   const router = useRouter();
+  const mayEdit = useMayEdit();
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PostingRunDto | null>(null);
@@ -44,9 +46,11 @@ export function PostingStatusCard({ enabled, pending: pendingCount, blocked, blo
     <Card
       title="Buchungsaufgaben"
       action={
-        <Button variant="primary" size="sm" disabled={busy || !enabled} onClick={run}>
-          {busy ? "Bucht…" : "Jetzt buchen"}
-        </Button>
+        mayEdit && (
+          <Button variant="primary" size="sm" disabled={busy || !enabled} onClick={run}>
+            {busy ? "Bucht…" : "Jetzt buchen"}
+          </Button>
+        )
       }
     >
       <ErrorBanner message={error ?? undefined} />

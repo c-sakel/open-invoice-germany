@@ -14,6 +14,7 @@ import { ValidationError } from "@/domain/errors";
 import { isIpEntryWithin } from "@/lib/net/ip-allow";
 import { createApiKeyInputSchema, type CreateApiKeyInput } from "@/schemas";
 import { toApiKeySummary, type ApiKeySummary } from "./list";
+import { recordCreated, recordedTx } from "@/domain/audit/record";
 
 const TOKEN_PREFIX = "oig_";
 
@@ -76,23 +77,24 @@ export async function createApiKey(orgId: string, input: CreateApiKeyInput, crea
   const parsed = createApiKeyInputSchema.parse(input);
   const allowedIps = allowedIpsWithin(parsed.allowedIps ?? null, issuerIps);
   const { token, prefix, hash } = generateApiToken();
-  const row = await dbInternal.apiKey.create({
-    data: {
-      orgId,
-      name: parsed.name,
-      keyHash: hash,
-      prefix,
-      scopesJson: parsed.scopes.join(","),
-      expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
-      createdBy: createdBy ?? null,
-      rightsJson: parsed.rights ? JSON.stringify(parsed.rights) : null,
-      allowedIpsJson: allowedIps ? JSON.stringify(allowedIps) : null,
-    },
+  const row = await recordedTx(orgId, async (tx) => {
+    const created = await tx.apiKey.create({
+      data: {
+        orgId,
+        name: parsed.name,
+        keyHash: hash,
+        prefix,
+        scopesJson: parsed.scopes.join(","),
+        expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
+        createdBy: createdBy ?? null,
+        rightsJson: parsed.rights ? JSON.stringify(parsed.rights) : null,
+        allowedIpsJson: allowedIps ? JSON.stringify(allowedIps) : null,
+      },
+    });
+    await recordCreated(tx, { orgId, actor: createdBy ?? "system" }, "API_KEY", created.id);
+    return created;
   });
-  // Fix-Welle (Should-fix 6): Anlage eines Credentials, das lesend UND schreibend auf
-  // alle GoBD-relevanten Daten zugreifen kann, muss protokolliert werden — NIE
-  // Token/Hash im Protokoll (analog webhook/endpoints.ts, das schon appendChangeLog
-  // nutzt; hier ActivityLog statt ChangeLog, Ruling: "ActivityLog, nicht ChangeLog").
+  // Zusaetzlich zum Aenderungsprotokoll oben fuer den Verlauf — NIE Token/Hash.
   await logActivity(dbInternal, {
     orgId,
     entityType: "API_KEY",
