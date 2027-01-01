@@ -161,6 +161,7 @@ export const CONTACT_FIELD_LABELS: Record<string, string> = {
 const HISTORY_KEYS: Record<string, string> = {
   supplierContactId: "Zuordnung",
   internalNote: "Notiz",
+  costCenterId: "Kostenstelle",
   manual: "Kopfdaten von Hand",
   docType: "Belegtyp",
   suggestion: "Übernahme aus Auslesung",

@@ -79,6 +79,7 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   "/buchhaltung/uebersicht": "read",
   "/buchhaltung/offene-posten": "read",
   "/buchhaltung/umsaetze": "read",
+  "/buchhaltung/kostenstellen": "read",
   "/buchhaltung/planung": "read",
   "/buchhaltung/belege-fehlen": "read",
   "/buchhaltung/ueberweisungen": "read",
@@ -111,6 +112,7 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   // Einstellungen: Texte, Kurse und Tags gehoeren zur taeglichen Arbeit, alles andere nur dem Inhaber
   "/einstellungen/kurse": "work",
   "/einstellungen/tags": "work",
+  "/einstellungen/kostenstellen": "work",
   "/einstellungen/textvorlagen": "work",
   "/einstellungen/textvorlagen/[id]": "work",
   "/einstellungen/vorlagen": "work",
@@ -291,6 +293,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
   "/api/reports/[file]": R,
   "/buchhaltung/offene-posten/csv": R,
   "/buchhaltung/umsaetze/csv": R,
+  "/buchhaltung/kostenstellen/csv": R,
   "/buchhaltung/planung/csv": R,
   "/api/search": R,
   "/api/text-templates": { GET: "work" },

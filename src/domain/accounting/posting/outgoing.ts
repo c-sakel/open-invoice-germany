@@ -42,6 +42,8 @@ export interface DocInput {
   breakdownUnreadable?: boolean;
   /** Rundungsbetrag BT-114 (Belegwaehrung); fehlt/0 = keiner. */
   roundingCents?: number;
+  /** Kostenstelle fuer das DATEV-Feld KOST1 (nur DATEV-Export; das Journal traegt keine). */
+  kost1?: string | null;
 }
 
 export interface PaymentInput {
@@ -66,6 +68,8 @@ export interface PaymentInput {
   bankIban?: string | null;
   /** Mehrere Bankumsaetze mit verschiedenen IBANs tragen diese Zahlung: Geldkonto nicht eindeutig. */
   bankIbanAmbiguous?: boolean;
+  /** Kostenstelle der Rechnung fuer das DATEV-Feld KOST1 (nur DATEV-Export, nur bei Skonto). */
+  kost1?: string | null;
 }
 
 export interface MappingLookup {

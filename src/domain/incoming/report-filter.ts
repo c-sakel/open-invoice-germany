@@ -1,12 +1,14 @@
 /**
  * Filter der Belegliste (Links aus den Auswertungen und Filterleiste): Belegdatum (`von`, `bis`, auch nur eines davon) und Kategorie der Kontierung (`kategorie`,
- * "ohne" = noch keine). Trifft genau die Belege, die dort als Ausgabe zählen (ohne Abgelehnte und Dubletten).
+ * "ohne" = noch keine), Kostenstelle (`kostenstelle`, "none" = ohne). Trifft genau die Belege, die dort als Ausgabe zählen (ohne Abgelehnte und Dubletten).
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { SYSTEM_CATEGORIES } from "@/domain/accounting/category/system-categories";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { WITHOUT_CATEGORY } from "@/lib/incoming-category";
+import { costCenterLabel } from "@/domain/cost-center/label";
+import { costCenterWhere, WITHOUT_COST_CENTER } from "@/schemas/cost-center";
 import { addIsoDays, addIsoMonths, formatIsoDayDe, isIsoDay } from "@/lib/iso-day";
 
 export { WITHOUT_CATEGORY };
@@ -41,7 +43,7 @@ export interface IncomingReportFilter {
   label: string;
 }
 
-export async function incomingReportFilter(orgId: string, raw: { kategorie?: unknown; von?: unknown; bis?: unknown }): Promise<IncomingReportFilter | null> {
+export async function incomingReportFilter(orgId: string, raw: { kategorie?: unknown; kostenstelle?: unknown; von?: unknown; bis?: unknown }): Promise<IncomingReportFilter | null> {
   const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
   const [key, von, bis] = [text(raw.kategorie).slice(0, 100), text(raw.von), text(raw.bis)];
   const category = key === "" || key === WITHOUT_CATEGORY ? null : ((await dbInternal.bookingCategory.findFirst({ where: { orgId, key }, select: { name: true } })) ?? SYSTEM_CATEGORIES.find((c) => c.key === key) ?? null);
@@ -52,6 +54,13 @@ export async function incomingReportFilter(orgId: string, raw: { kategorie?: unk
     params.kategorie = key;
     labels.push(category === null ? "ohne Kategorie" : `Kategorie ${category.name}`);
     and.push(category === null ? { allocations: { none: {} }, bookedEntryId: null } : { allocations: { some: { categoryKey: key } } });
+  }
+  const center = text(raw.kostenstelle).slice(0, 64);
+  const costCenter = center === "" || center === WITHOUT_COST_CENTER ? null : await dbInternal.costCenter.findFirst({ where: { orgId, id: center }, select: { number: true, name: true } });
+  if (center === WITHOUT_COST_CENTER || costCenter !== null) {
+    params.kostenstelle = center;
+    labels.push(costCenter === null ? "ohne Kostenstelle" : `Kostenstelle ${costCenterLabel(costCenter)}`);
+    and.push(costCenterWhere(center));
   }
   const from = isIsoDay(von) ? von : null;
   const to = isIsoDay(bis) ? bis : null;

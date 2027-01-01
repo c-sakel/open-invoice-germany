@@ -8,6 +8,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { NOTE_HMAC_PURPOSE, purposeHmacHex } from "@/lib/crypto/secrets";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
+import { assertAssignable } from "@/domain/cost-center/manage";
 import { incomingManualSchema, incomingPatchSchema, type IncomingManual } from "@/schemas/incoming";
 import { extractionSuggestionSchema, type ExtractionSuggestion } from "@/schemas/extraction";
 import { asDocType, docTypeFromTypeCode, type DocType } from "./doc-type";
@@ -96,7 +97,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     id.length <= 64
       ? await dbInternal.incomingInvoice.findFirst({
           where: { id, orgId },
-          select: { status: true, kind: true, docType: true, typeCode: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, manualJson: true, bookedEntryId: true, fxRateMicros: true },
+          select: { status: true, kind: true, docType: true, typeCode: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, costCenterId: true, manualJson: true, bookedEntryId: true, fxRateMicros: true },
         })
       : null;
   if (!row) throw new NotFoundError("Eingangsrechnung nicht gefunden.");
@@ -106,7 +107,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     if (row.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
   };
 
-  const data: { docType?: string; supplierContactId?: string | null; internalNote?: string | null; manualJson?: string | null; dueAt?: Date | null; fxCurrency?: null; fxRateMicros?: null; fxRateDate?: null; fxRateSource?: null } = {};
+  const data: { docType?: string; supplierContactId?: string | null; internalNote?: string | null; costCenterId?: string | null; manualJson?: string | null; dueAt?: Date | null; fxCurrency?: null; fxRateMicros?: null; fxRateDate?: null; fxRateSource?: null } = {};
   const diff: Record<string, unknown> = {};
 
   if (input.docType !== undefined && input.docType !== row.docType) {
@@ -137,6 +138,13 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
       data.internalNote = next;
       diff.internalNote = { hmac: next === null ? null : purposeHmacHex(NOTE_HMAC_PURPOSE, next), length: next === null ? 0 : next.length };
     }
+  }
+
+  // Rein intern: auch nach der Buchung und in jedem Status aenderbar; Buchung und Datei bleiben unberuehrt.
+  if (input.costCenterId !== undefined && input.costCenterId !== row.costCenterId) {
+    if (input.costCenterId !== null) await assertAssignable(dbInternal, orgId, input.costCenterId);
+    data.costCenterId = input.costCenterId;
+    diff.costCenterId = { from: row.costCenterId, to: input.costCenterId };
   }
 
   if (input.manual !== undefined) {

@@ -32,6 +32,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     payIncomeFromBankAction: "work",
   },
   "src/app/actions/vat-check.ts": { checkVatIdAction: "work" },
+  "src/app/actions/cost-centers.ts": { saveCostCenterAction: "work", archiveCostCenterAction: "work", deleteCostCenterAction: "work", assignCostCenterAction: "work" },
   "src/app/actions/tags.ts": { saveTagAction: "work", deleteTagAction: "work", tagDocumentAction: "work", untagDocumentAction: "work" },
   "src/app/actions/templates.ts": { saveEmailTemplateAction: "work", deleteEmailTemplateAction: "work", setDefaultEmailTemplateAction: "work" },
   "src/app/actions/text-templates.ts": { saveTextTemplateAction: "work", deleteTextTemplateAction: "work", setDefaultTextTemplateAction: "work" },

@@ -168,7 +168,7 @@ const NOT_DUPLICATABLE_INVOICE_TYPES = new Set(["PARTIAL", "DOWNPAYMENT", "FINAL
 
 async function duplicateInvoice(orgId: string, id: string, actor: string, now: Date) {
   return dbInternal.$transaction(async (tx) => {
-    const src = await tx.invoice.findFirst({ where: { id, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
+    const src = await tx.invoice.findFirst({ where: { id, orgId }, include: { lines: { orderBy: { position: "asc" } }, costCenter: { select: { archivedAt: true } } } });
     if (!src) throw new NotFoundError(`Rechnung ${id} nicht gefunden.`);
     if (NOT_DUPLICATABLE_INVOICE_TYPES.has(src.type)) {
       throw new InvalidOperationError(`Rechnungen vom Typ "${src.type}" (Teil-/Abschlags-/Schlussrechnung) koennen nicht dupliziert werden.`);
@@ -188,6 +188,8 @@ async function duplicateInvoice(orgId: string, id: string, actor: string, now: D
       subject: src.subject ?? undefined,
       orderNumber: src.orderNumber ?? undefined,
       internalReference: src.internalReference ?? undefined,
+      // Eine archivierte Kostenstelle geht nicht auf neue Belege ueber.
+      costCenterId: src.costCenter?.archivedAt === null ? src.costCenterId : null,
       // `null` direkt weitergeben: sonst wuerde die Kundenvorgabe eine bewusst leere Auswahl fuellen.
       contactPersonId: src.contactPersonId,
       billingAddressId: src.billingAddressId,

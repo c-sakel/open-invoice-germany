@@ -4,6 +4,7 @@ import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
+import { costCenterOptions } from "@/domain/cost-center/manage";
 import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { emptyDraft } from "@/lib/editor/draft";
 import { effectiveTaxScheme } from "@/lib/small-business";
@@ -29,12 +30,13 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     return <NeedOrgNotice />;
   }
 
-  const [products, paymentMethods, bootstrap, documentSettings] = await Promise.all([
+  const [products, paymentMethods, bootstrap, documentSettings, costCenters] = await Promise.all([
     loadEditorProducts(orgId),
     listPaymentMethods(orgId),
     // Nur der vorgewaehlte Kunde samt Kontakten/Adressen; archivierte werden ignoriert.
     loadEditorCustomerBootstrap(orgId, customerId, false),
     loadDocumentSettings(orgId),
+    costCenterOptions(orgId),
   ]);
   const { customers, contacts, addresses } = bootstrap;
   // SKONTO ist ein reiner Systemcode fuer die automatische Skontobuchung
@@ -77,6 +79,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
       contacts={contacts}
       addresses={addresses}
       layouts={listLayouts()}
+      costCenters={costCenters}
       offerLastDocument={documentSettings.offerLastDocument}
       backHref="/rechnungen"
       title="Neue Rechnung"

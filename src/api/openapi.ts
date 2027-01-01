@@ -54,6 +54,7 @@ import { webhookSchema } from "./serializers/webhook";
 import { layoutSchema } from "./serializers/layout";
 import { apiRequestLogSchema } from "./serializers/api-request-log";
 import { tagSchema } from "./serializers/tag";
+import { costCenterSchema } from "./serializers/cost-center";
 import { taskSchema } from "./serializers/task";
 import { documentTemplateSchema } from "./serializers/document-template";
 import { baseInterestRateSchema } from "./serializers/base-interest-rate";
@@ -132,6 +133,7 @@ export const RESOURCE_SCHEMAS: Record<string, z.ZodTypeAny> = {
   Layout: layoutSchema,
   ApiRequestLog: apiRequestLogSchema,
   Tag: tagSchema,
+  CostCenter: costCenterSchema,
   Task: taskSchema,
   DocumentTemplate: documentTemplateSchema,
   BaseInterestRate: baseInterestRateSchema,

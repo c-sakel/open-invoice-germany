@@ -565,6 +565,14 @@ API akzeptiert bei `DELETE` grundsätzlich keinen Request-Body): `POST
 — **beide `assign` und `unassign` sind `POST`**, kein `DELETE`; ein erneuter
 Aufruf mit derselben Zuordnung ist kein Fehler.
 
+`CostCenter` — Kostenstellen, nur lesend: `GET /api/v1/CostCenter` (Scope `read`) liefert
+`id`, `number`, `name` und `archived`. Gesetzt wird `costCenterId` am Beleg (`null` nimmt sie
+weg): in `POST`/`PATCH /api/v1/Invoice`, `PATCH /api/v1/IncomingInvoice/{id}` (jeder Status) und
+`POST`/`PUT /api/v1/Income`. Ein `PATCH /api/v1/Invoice/{id}` nur mit `costCenterId` geht auch
+nach dem Festschreiben, weil die Angabe rein intern ist; jede Änderung steht im Protokoll.
+Unbekannt ergibt `404`, archiviert `409`. Filter: `costCenterId` bei `Invoice` und `Income`
+(`none` = ohne Kostenstelle).
+
 `DocumentTemplate` — wiederverwendbare Belegvorlage (Positionen +
 Kopf-Metadaten, ohne Belegnummer/Datum/Snapshots/interne Notizen, §48).
 `GET /api/v1/DocumentTemplate` (Scope `read`, Filter `docType`) und `POST

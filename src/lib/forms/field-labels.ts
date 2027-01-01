@@ -211,6 +211,7 @@ const FIELD_LABELS: Record<string, string> = {
   isSkonto: "Skonto",
   applySkonto: "Skonto abziehen",
   internalReference: "Interne Referenz",
+  costCenterId: "Kostenstelle",
   paymentTerms: "Zahlungsbedingungen",
   deliveryTerms: "Lieferbedingungen",
   consumerRetentionHint: "Aufbewahrungshinweis für Verbraucher",

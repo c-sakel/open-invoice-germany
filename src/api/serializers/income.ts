@@ -58,6 +58,7 @@ export const incomeDetailSchema = z.object({
   description: z.string().nullable(),
   note: z.string().nullable(),
   correctsId: z.string().nullable(),
+  costCenterId: z.string().nullable().describe("Kostenstelle; Ids unter /api/v1/CostCenter"),
   correctionIds: z.array(z.string()),
   file: z.object({ fileName: z.string().nullable(), mime: z.string().nullable(), size: z.number().int().nullable(), sha256: z.string() }).nullable(),
   payments: z.array(
@@ -76,7 +77,7 @@ export function serializeIncome(i: IncomeDetail, conflicts: IncomeConflict[]) {
     id: i.id, objectName: "Income" as const, kind: i.kind, state: i.state, number: i.number, issueDate: toDay(i.issueDate), deliveryDate: toDay(i.deliveryDate), deliveryEnd: toDay(i.deliveryEnd), dueDate: toDay(i.dueDate),
     customerId: i.customerId, buyerName: i.buyerName, buyerVatId: i.buyerVatId, taxScheme: i.taxScheme,
     lines: i.lines.map((l) => ({ taxCategory: l.taxCategory, taxRate: l.taxRate, netCents: l.netCents, taxCents: l.taxCents })),
-    netCents: i.netCents, taxCents: i.taxCents, grossCents: i.grossCents, openCents: i.openCents, description: i.description, note: i.note, correctsId: i.correctsId,
+    netCents: i.netCents, taxCents: i.taxCents, grossCents: i.grossCents, openCents: i.openCents, description: i.description, note: i.note, correctsId: i.correctsId, costCenterId: i.costCenterId,
     correctionIds: i.corrections.filter((c) => c.status === "CONFIRMED").map((c) => c.id),
     file: i.originalSha256 === null ? null : { fileName: i.originalFileName, mime: i.originalMime, size: i.originalSize, sha256: i.originalSha256 },
     payments: i.payments.map((p) => ({

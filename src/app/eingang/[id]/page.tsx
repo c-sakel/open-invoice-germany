@@ -13,6 +13,9 @@ import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/Inco
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
 import { IncomingFacts } from "@/components/incoming/IncomingFacts";
 import { IncomingFold } from "@/components/incoming/IncomingFold";
+import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
+import { costCenterOptions } from "@/domain/cost-center/manage";
+import { suggestCostCenter } from "@/domain/cost-center/suggest";
 import { bookingQueue, incomingNeighbors, nextOpenIncoming, nextUnrecorded, queueNextOpen } from "@/components/incoming/incoming-nav";
 import { IncomingQueueBar } from "@/components/incoming/IncomingQueueBar";
 import { ValidationResult } from "@/components/incoming/ValidationResult";
@@ -92,6 +95,8 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const moneyLinks = await loadMoneyLinks(org.id, id);
   const tasks = await openTasksFor(org.id, { type: "RECEIPT", id });
   const isBooked = accounting?.view.booking != null;
+  const costCenters = await costCenterOptions(org.id, detail.costCenterId);
+  const costCenterHint = costCenters.length > 0 && detail.costCenterId === null ? await suggestCostCenter(org.id, id) : null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
   const [neighbors, anyOpen, queue, unrecorded, bookedNotice] = await Promise.all([
     incomingNeighbors(org.id, position),
@@ -227,6 +232,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
             </p>
           ) : null}
           {needsHeader && !reading ? <IfAllowed>{header}</IfAllowed> : null}
+          <CostCenterPicker kind="RECEIPT" docId={detail.id} current={detail.costCenterId} options={costCenters} suggestion={costCenterHint} />
           {accounting ? (
             <>
               <IncomingBookingPanel key={`${detail.id}|${runs[0]?.id ?? ""}`} id={detail.id} dto={accounting} header={inForm ? { manual, merged: extractions.merged, prefill: plain } : null} taxes={taxLinesInEur(receiptTaxes, accounting.view.fx ?? null)} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} payments={payments} fromBank={fromBank} />

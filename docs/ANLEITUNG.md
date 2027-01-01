@@ -1146,6 +1146,15 @@ Diese Seite braucht **keine eingeschaltete Buchhaltung**. Sie rechnet aus Rechnu
 
 Das ist eine **Schätzung**, keine Anlage EÜR und keine Voranmeldung. Abschreibungen, private Anteile, Bankgebühren, § 13b und Zahlungen ohne Beleg fehlen. „CSV herunterladen“ gibt die Monatstabelle aus.
 
+### Kostenstellen (`Auswertungen → Kostenstellen`)
+Damit siehst du, was ein Bereich bringt und was er kostet, zum Beispiel Werkstatt und Laden.
+
+1. **Anlegen:** unter **Einstellungen → Kostenstellen** mit Name und, wenn du magst, Nummer. Vorher siehst du nirgends ein Feld dafür.
+2. **Zuordnen:** an der Rechnung (im Editor oder auf der Rechnung selbst), am Beleg, an sonstigen Einnahmen und an regelmäßigen Ausgaben. Das geht auch später noch, selbst bei festgeschriebenen Rechnungen. Kunden sehen die Kostenstelle nie. Hatte der letzte Beleg eines Lieferanten eine Kostenstelle, schlägt die Belegseite sie vor. Du übernimmst sie mit einem Klick.
+3. **Auswerten:** je Kostenstelle Einnahmen, Ausgaben und Ergebnis für Monat, Quartal, Jahr oder einen freien Zeitraum, alles netto. Was keine hat, steht unter „Ohne Kostenstelle“. Ein Klick auf die Anzahl zeigt die Belege. Die Liste gibt es auch als CSV.
+
+Brauchst du eine Kostenstelle nicht mehr, archiviere sie. Löschen geht nur, solange sie niemand benutzt. Übergibst du Buchungen an DATEV, steht dort die Nummer (ohne Nummer der Name) im Feld KOST1. Sag deiner Kanzlei, welche Nummern du benutzt.
+
 ## 6l. Anlagen, EÜR, Umsatzsteuer-Werte und ZM (Menü „Steuern“)
 
 Diese Seiten gibt es nur bei eingeschalteter Buchhaltung. **Alles hier ist eine Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung übermittelt nichts an das Finanzamt; sie liefert Werte, die du mit deinem Steuerberater abgleichst. Jede Ansicht trägt den Hinweis; Jahre, in denen die Buchführung nicht am 1. Januar begann, tragen zusätzlich „unvollständig, nicht zur Abgabe“. Keine Steuerberatung.

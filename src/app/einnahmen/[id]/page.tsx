@@ -2,6 +2,7 @@ import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
+import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
 import { StatusBadge } from "@/components/StatusBadge";
 import { IncomeForm } from "@/components/income/IncomeForm";
 import { IncomePayments } from "@/components/income/IncomePayments";
@@ -133,7 +134,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
   }
   const doneId = one(sp.fertig);
   const [base, file, next, done] = await Promise.all([
-    loadIncomeFormBase(org),
+    loadIncomeFormBase(org, income.costCenterId),
     documentOf(org.id, income),
     nextIncomeDraft(org.id, income.id),
     doneId ? getIncome(org.id, doneId).catch(() => null) : null,
@@ -199,13 +200,14 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
               customerId: income.customerId ?? matched?.id ?? null, customerName: income.customer?.name ?? matched?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "",
               // Nicht erkannt: bei der Kleinunternehmerregelung ist der Fall klar, sonst waehlt der Bediener.
               taxScheme: (income.taxScheme as IncomeTaxScheme | null) ?? (base.smallBusiness ? defaultScheme(kind, true) : null),
-              lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId,
+              lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId, costCenterId: income.costCenterId,
             }}
             smallBusiness={base.smallBusiness}
             accounting={base.accounting}
             hasFile={income.originalSha256 !== null}
             remaining={next.remaining}
             corrections={base.corrections.filter((c) => c.id !== income.id)}
+            costCenters={base.costCenters}
             newCustomer={s ? { name: s.buyer.name, addressLine1: s.buyer.street, postalCode: s.buyer.postalCode, city: s.buyer.city, countryCode: s.buyer.countryCode, email: s.buyer.email, vatId: s.buyer.vatId } : undefined}
             conflicts={conflicts}
             today={base.today}
@@ -234,6 +236,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
         ) : null}
         <PostingNote income={income} accounting={base.accounting} />
         <Facts income={income} />
+        <CostCenterPicker kind="INCOME" docId={income.id} current={income.costCenterId} options={base.costCenters} />
         {income.kind !== "CREDIT_NOTE" ? (
           <IncomePayments
             id={income.id}

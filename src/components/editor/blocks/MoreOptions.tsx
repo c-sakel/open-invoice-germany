@@ -21,6 +21,8 @@ import { EditorField } from "../EditorField";
 import { inputCls } from "@/components/forms/fields";
 import { TextTemplatePicker } from "../TextTemplatePicker";
 import { PrintOptionsPanel } from "@/components/PrintOptionsPanel";
+import { CostCenterSelect } from "@/components/cost-center/CostCenterSelect";
+import type { CostCenterOption } from "@/domain/cost-center/manage";
 import { EditorSection, sectionGridCls } from "./EditorSection";
 import { HeadTextBlock } from "./HeadTextBlock";
 import { FootTextBlock } from "./FootTextBlock";
@@ -72,6 +74,7 @@ export function MoreOptions({
   effectivePrintOptions,
   printOverride,
   layouts,
+  costCenters = [],
 }: {
   mode: EditorMode;
   isEdit: boolean;
@@ -80,6 +83,7 @@ export function MoreOptions({
   effectivePrintOptions?: EffectivePrintOptions;
   printOverride?: PrintOptionsOverride;
   layouts: { id: LayoutId; name: string }[];
+  costCenters?: readonly CostCenterOption[];
 }) {
   const printApiKind = mode === "INVOICE" ? "invoices" : "documents";
   const showPrintOptions = mode !== "DELIVERY_NOTE";
@@ -227,6 +231,14 @@ export function MoreOptions({
                 <option value="no">Nie</option>
               </select>
             )}
+          </EditorField>
+        </EditorSection>
+      )}
+
+      {mode === "INVOICE" && costCenters.length > 0 && (
+        <EditorSection id="costCenter" draft={draft}>
+          <EditorField label="Kostenstelle" hint="Nur für dich. Steht nicht auf der Rechnung.">
+            {(id) => <CostCenterSelect id={id} value={draft.costCenterId} onChange={(v) => set(dispatch, "costCenterId", v)} options={costCenters} />}
           </EditorField>
         </EditorSection>
       )}

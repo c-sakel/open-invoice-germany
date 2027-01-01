@@ -4,11 +4,14 @@ import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { IncomeDropzone } from "@/components/income/IncomeDropzone";
 import { checkAllLabel, incomeTitle, STATE_BADGE, TAB_LABEL } from "@/components/income/income-ui";
+import { costCenterField } from "@/components/cost-center/cost-center-ui";
+import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { ListHeadline } from "@/components/list/ListHeadline";
 import { ListSearch } from "@/components/list/ListSearch";
 import { Pagination } from "@/components/list/Pagination";
 import { StatusTabs } from "@/components/list/StatusTabs";
 import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
+import { costCenterFilterOptions } from "@/domain/cost-center/manage";
 import { incomeListQuerySchema, incomeSummary, listIncomes, nextIncomeDraft, type IncomeListItem } from "@/domain/income/read";
 import { formatCents } from "@/lib/money";
 import { getActiveOrg } from "@/lib/org";
@@ -26,12 +29,15 @@ export default async function EinnahmenPage({ searchParams }: { searchParams: Pr
   const org = await getActiveOrg();
   const now = new Date();
   // Eine von Hand veraenderte Adresse faellt auf die Vorgaben zurueck statt auf eine Fehlerseite.
-  const parsed = incomeListQuerySchema.safeParse({ status: first(sp.status) || undefined, q: first(sp.q)?.slice(0, 100), customerId: first(sp.customerId) || undefined, offset: first(sp.offset) || undefined });
+  const parsed = incomeListQuerySchema.safeParse({ status: first(sp.status) || undefined, q: first(sp.q)?.slice(0, 100), customerId: first(sp.customerId) || undefined, costCenterId: first(sp.costCenterId) || undefined, from: first(sp.from) || undefined, to: first(sp.to) || undefined, offset: first(sp.offset) || undefined });
   const query = parsed.success ? parsed.data : incomeListQuerySchema.parse({});
-  const [list, summary, next] = await Promise.all([listIncomes(org.id, query, now), incomeSummary(org.id, now), nextIncomeDraft(org.id, null)]);
-  const params = { q: query.q || undefined, status: query.status === "all" ? undefined : query.status, customerId: query.customerId };
+  const [list, summary, next, costCenters] = await Promise.all([listIncomes(org.id, query, now), incomeSummary(org.id, now), nextIncomeDraft(org.id, null), costCenterFilterOptions(org.id)]);
+  const params = { q: query.q || undefined, status: query.status === "all" ? undefined : query.status, customerId: query.customerId, costCenterId: query.costCenterId, from: query.from, to: query.to };
   const counts: Partial<Record<string, number>> = { draft: summary.drafts, open: summary.open.count, overdue: summary.overdue.count };
-  const filtered = query.q !== "" || query.status !== "all" || query.customerId !== undefined;
+  const filtered = query.q !== "" || query.status !== "all" || query.customerId !== undefined || query.costCenterId !== undefined || query.from !== undefined || query.to !== undefined;
+  // Die Leiste kommt mit der ersten Kostenstelle; ein Zeitraum aus der Auswertung bleibt immer sichtbar.
+  const dates: FilterField[] = [{ type: "date", name: "from", label: "Von" }, { type: "date", name: "to", label: "Bis" }];
+  const fields: FilterField[] = costCenters.length > 0 || query.from !== undefined || query.to !== undefined ? [...costCenterField("costCenterId", costCenters), ...dates] : [];
 
   const columns: DataColumn<IncomeListItem>[] = [
     {
@@ -95,7 +101,8 @@ export default async function EinnahmenPage({ searchParams }: { searchParams: Pr
         />
       ) : null}
       <StatusTabs basePath="/einnahmen" searchParams={params} tabs={INCOME_LIST_FILTERS.map((value) => ({ value, label: TAB_LABEL[value], count: counts[value] ?? null }))} active={query.status} />
-      <ListSearch basePath="/einnahmen" q={query.q} placeholder="Nummer, Name oder Betrag" keep={{ status: params.status, customerId: params.customerId }} />
+      <ListSearch basePath="/einnahmen" q={query.q} placeholder="Nummer, Name oder Betrag" keep={{ ...params, q: undefined }} />
+      {fields.length > 0 ? <FilterBar basePath="/einnahmen" fields={fields} values={params} /> : null}
       <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Einnahmen"

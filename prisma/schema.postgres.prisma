@@ -126,6 +126,7 @@ model Organization {
   bankStatementBalances   BankStatementBalance[]
   bankAssignments         BankAssignment[]
   externalIncomes         ExternalIncome[]
+  costCenters             CostCenter[]
   externalIncomeLines     ExternalIncomeLine[]
   externalIncomePayments  ExternalIncomePayment[]
   bankRules               BankRule[]
@@ -460,7 +461,9 @@ model Invoice {
   buyerReference            String? // BT-10 / Leitweg-ID (B2G)
   subject                   String? // Betreffzeile (Phase 4b, analog Quote.subject)
   orderNumber               String? // Bestellnummer des Kunden, zusaetzlich zu buyerReference
-  internalReference         String? // interne Referenz/Kostenstelle, nur intern
+  internalReference         String? // interne Referenz, nur intern
+  costCenterId              String? // Kostenstelle: rein intern, auch nach der Festschreibung aenderbar (src/domain/cost-center/assign.ts)
+  costCenter                CostCenter?       @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   contactPersonId           String?
   contactPerson             ContactPerson?    @relation(fields: [contactPersonId], references: [id], onDelete: SetNull)
   billingAddressId          String?
@@ -576,6 +579,7 @@ model Invoice {
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
   @@index([orgId, finalizedAt])
   @@index([orgId, issueDate]) // Rechnungsliste sortiert nach Datum
+  @@index([costCenterId])
   @@index([customerId])
   @@index([recurringInvoiceId])
   @@index([paymentMethodId])
@@ -2498,6 +2502,8 @@ model IncomingInvoice {
   status            String                      @default("NEW")
   supplierContactId String? // zugeordneter Kontakt (Customer.id derselben Org; ohne FK, Kontakte werden nie geloescht)
   internalNote      String? // intern; nie in Export, Uebergabe, Pruefer-Export oder Druck
+  costCenterId      String? // Kostenstelle, auch nach der Buchung aenderbar
+  costCenter        CostCenter?                 @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   manualJson        String? // von Hand erfasste Kopfdaten (nur ohne Kopfdaten aus der Datei)
   dueAt             DateTime? // wirksame Faelligkeit (BT-9 aus der Datei, sonst von Hand)
   checkedAt         DateTime?
@@ -2545,6 +2551,7 @@ model IncomingInvoice {
   @@index([orgId, status, dueAt])
   @@index([orgId, supplierContactId])
   @@index([duplicateOfId])
+  @@index([costCenterId])
 }
 
 /// Pruefergebnis (append-only); erneute Pruefung legt eine neue Zeile an.
@@ -3142,6 +3149,26 @@ model BankAssignment {
   @@index([counterpartTransactionId])
 }
 
+/// Kostenstelle: Ordnungsmerkmal fuer Einnahmen und Ausgaben. Loeschen nur unbenutzt, sonst archivieren.
+model CostCenter {
+  id                String             @id @default(cuid())
+  orgId             String
+  org               Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  number            String? // wird in DATEV KOST1 geschrieben (leer: Name)
+  name              String
+  archivedAt        DateTime?
+  createdBy         String
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  invoices          Invoice[]
+  incomingInvoices  IncomingInvoice[]
+  externalIncomes   ExternalIncome[]
+  recurringExpenses RecurringExpense[]
+
+  @@unique([orgId, name])
+  @@unique([orgId, number])
+}
+
 /// Einnahme, deren Rechnung nicht in diesem Programm entstanden ist (fremde Rechnung, Marktplatz-Verkauf, Zinsen,
 /// Zuschuss, Erstattung). Berührt den eigenen Nummernkreis nie. Nie löschen, nur verwerfen (DISCARDED).
 model ExternalIncome {
@@ -3166,6 +3193,8 @@ model ExternalIncome {
   grossCents       Int                     @default(0)
   description      String?
   note             String?
+  costCenterId     String? // Kostenstelle, auch nach dem Buchen aenderbar
+  costCenter       CostCenter?             @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   correctsId       String?
   corrects         ExternalIncome?         @relation("ExternalIncomeCorrection", fields: [correctsId], references: [id], onDelete: Restrict)
   corrections      ExternalIncome[]        @relation("ExternalIncomeCorrection")
@@ -3190,6 +3219,7 @@ model ExternalIncome {
   @@index([orgId, numberKey])
   @@index([customerId])
   @@index([correctsId])
+  @@index([costCenterId])
 }
 
 /// Beträge einer Einnahme je Steuersatz (EUR-Cent, immer positiv; das Vorzeichen folgt aus der Art).
@@ -3523,6 +3553,8 @@ model RecurringExpense {
   supplierVatId     String? // normalisiert
   supplierIbanHash  String? // HMAC
   supplierName      String? // normalisiert
+  costCenterId      String? // Vorgabe fuer neu zugeordnete Belege
+  costCenter        CostCenter?                  @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   cancelNote        String? // Kuendigungsfrist als freie Notiz
   remindOn          DateTime? // Kalendertag der Erinnerung
   reminderDoneAt    DateTime?
@@ -3533,6 +3565,7 @@ model RecurringExpense {
   occurrences       RecurringExpenseOccurrence[]
 
   @@index([orgId, status])
+  @@index([costCenterId])
 }
 
 /// Termin einer regelmaessigen Ausgabe: gefundener Beleg, gefundene Zahlung oder "faellt aus". Nur Verweise, nie Buchung.

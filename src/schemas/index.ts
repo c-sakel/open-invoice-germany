@@ -21,6 +21,7 @@ import { OssCategorySchema } from "./oss";
 import { taxRateSchema } from "./tax-rate";
 import { EAS_CODES, validateEndpoint } from "@/lib/einvoice/eas";
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents } from "@/lib/money";
+import { costCenterFilterSchema, costCenterIdSchema } from "./cost-center";
 
 /** Belegsprache (Phase 16b): de | en. */
 export const DocLanguageSchema = z.enum(DOC_LANGUAGES);
@@ -640,6 +641,8 @@ export const invoiceHeaderFields = {
   subject: z.string().max(200).optional(),
   orderNumber: z.string().max(100).optional(),
   internalReference: z.string().max(100).optional(),
+  // Rein intern, nie auf dem Beleg; die einzige Angabe, die auch nach dem Festschreiben aenderbar bleibt.
+  costCenterId: costCenterIdSchema.optional(),
   // Fix-Welle (K2): explizit als null sendbar — der Client sendet null, wenn das Feld
   // im Editor geleert wurde, damit der Server die Referenz aktiv entfernt statt sie
   // unveraendert zu lassen (Zod-Boundary, Domain siehe invoice/update.ts).
@@ -1018,6 +1021,7 @@ export const invoiceListFilterSchema = z.object({
   customerId: z.string().min(1).optional(),
   // Rechnungen mit mindestens einer Position dieses Artikels.
   productId: z.string().min(1).optional(),
+  costCenterId: costCenterFilterSchema.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   minCents: z.coerce.number().int().optional(),

@@ -98,6 +98,8 @@ export interface DraftState {
   orderNumber: string;
   customerReference: string;
   internalReference: string;
+  /** Kostenstelle, nur INVOICE und rein intern; leer = ohne. */
+  costCenterId: string;
   buyerReference: string;
   contactPersonId: string;
   billingAddressId: string;
@@ -280,6 +282,7 @@ export function emptyDraft(mode: EditorMode, defaults?: Partial<DraftState>): Dr
     orderNumber: "",
     customerReference: "",
     internalReference: "",
+    costCenterId: "",
     buyerReference: "",
     contactPersonId: "",
     billingAddressId: "",
@@ -592,6 +595,7 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
     subject: clearable(d.subject),
     orderNumber: clearable(d.orderNumber),
     internalReference: clearable(d.internalReference),
+    costCenterId: optionalSelectValue(d.costCenterId, isEdit),
     buyerReference: clearable(d.buyerReference),
     contactPersonId: optionalSelectValue(d.contactPersonId, isEdit),
     billingAddressId: optionalSelectValue(d.billingAddressId, isEdit),
@@ -842,6 +846,7 @@ export interface InvoiceInitialLike {
   subject: string;
   orderNumber: string;
   internalReference: string;
+  costCenterId?: string;
   buyerReference: string;
   contactPersonId: string;
   billingAddressId: string;
@@ -969,6 +974,7 @@ export function draftFromInvoice(initial: InvoiceInitialLike, taxRates: readonly
     subject: initial.subject ?? "",
     orderNumber: initial.orderNumber ?? "",
     internalReference: initial.internalReference ?? "",
+    costCenterId: initial.costCenterId ?? "",
     buyerReference: initial.buyerReference ?? "",
     contactPersonId: initial.contactPersonId ?? "",
     billingAddressId: initial.billingAddressId ?? "",

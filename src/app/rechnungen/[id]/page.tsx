@@ -30,6 +30,8 @@ import { CollapsibleSection } from "@/components/detail/CollapsibleSection";
 import { InternalNotesBox } from "@/components/detail/InternalNotesBox";
 import { loadNeighbors } from "@/domain/document/neighbors";
 import { listTags } from "@/domain/tag/manage";
+import { costCenterOptions } from "@/domain/cost-center/manage";
+import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
 import { tagsForDocuments } from "@/domain/tag/list";
 import { refundablePaidCents } from "@/domain/invoice/amounts";
 import { buildInvoiceViewModel, primaryAction, TYPE_TITLE } from "./_parts/invoice-view-model";
@@ -336,6 +338,7 @@ export default async function InvoiceDetail({
             paymentRuleRuns={paymentRuleRuns}
             autoSend={autoSendView ? { status: autoSendView.status, text: autoSendLabel(autoSendView), canRetry: canRetryAutoSend(autoSendView.status) } : null}
           />
+          <CostCenterPicker kind="INVOICE" docId={invoice.id} current={invoice.costCenterId} options={await costCenterOptions(org.id, invoice.costCenterId)} hint="Nur für dich. Steht nicht auf der Rechnung." />
           <AttachmentPanel
             docType="INVOICE"
             docId={invoice.id}

@@ -21,6 +21,7 @@ import { loadDocumentSettings } from "@/domain/document/settings";
 import { pickTextTemplate } from "@/domain/text-template/pick";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
+import { assertAssignable } from "@/domain/cost-center/manage";
 import { NotFoundError } from "@/domain/errors";
 import { normalizeCardFields } from "./direct-debit";
 import { draftPayableCents, roundingAllowedFor } from "./amounts";
@@ -213,6 +214,8 @@ export async function prepareDraftInvoice(
   const documentDiscountPermille = hasExplicitDiscount ? (input.documentDiscountPermille ?? 0) : (customer.defaultDiscountPermille ?? 0);
   const documentDiscountCents = hasExplicitDiscount ? (input.documentDiscountCents ?? 0) : 0;
 
+  if (input.costCenterId) await assertAssignable(tx, orgId, input.costCenterId);
+
   // Bestellreferenz (§28): Eingabe > Customer.orderReference (BT-13).
   const orderNumber = input.orderNumber ?? customer.orderReference ?? undefined;
 
@@ -259,6 +262,7 @@ export async function prepareDraftInvoice(
     subject: input.subject,
     orderNumber,
     internalReference: input.internalReference,
+    costCenterId: input.costCenterId ?? null,
     contactPersonId,
     billingAddressId,
     shippingAddressId,

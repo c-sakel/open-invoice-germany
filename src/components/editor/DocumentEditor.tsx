@@ -18,6 +18,7 @@ import type { EffectivePrintOptions } from "@/lib/pdf/theme";
 import type { PrintOptionsOverride } from "@/schemas";
 import type { EditorCustomerContext } from "@/schemas/lookup";
 import type { LayoutId } from "@/lib/pdf/layouts/ids";
+import type { CostCenterOption } from "@/domain/cost-center/manage";
 import type { ProductOption } from "./ProductPicker";
 import type { AttachmentItem } from "@/components/AttachmentPanel";
 import { currencySymbol } from "@/lib/currencies";
@@ -80,6 +81,8 @@ interface DocumentEditorProps {
   contacts?: ContactOption[];
   addresses?: AddressOption[];
   layouts: { id: LayoutId; name: string }[];
+  /** Nur Rechnung; leer = kein Feld. */
+  costCenters?: readonly CostCenterOption[];
   /** nur Bearbeiten */
   effectivePrintOptions?: EffectivePrintOptions;
   /** nur Bearbeiten */
@@ -92,6 +95,7 @@ interface DocumentEditorProps {
 }
 
 const NO_PROBLEMS: readonly DraftProblem[] = [];
+const NO_COST_CENTERS: readonly CostCenterOption[] = [];
 
 const DETAIL_BASE_PATH: Record<EditorMode, string> = {
   INVOICE: "/rechnungen",
@@ -120,6 +124,7 @@ export function DocumentEditor({
   contacts: initialContacts = [],
   addresses: initialAddresses = [],
   layouts,
+  costCenters = NO_COST_CENTERS,
   effectivePrintOptions,
   printOverride,
   attachments,
@@ -200,9 +205,10 @@ export function DocumentEditor({
       shippingLabel: address(draft.shippingAddressId),
       templateTexts,
       attachmentCount,
+      costCenterLabel: costCenters.find((c) => c.id === draft.costCenterId)?.label ?? null,
     };
     return { context, problems, attempt };
-  }, [customers, contacts, addresses, paymentMethods, draft.customerId, draft.paymentMethodId, draft.contactPersonId, draft.billingAddressId, draft.shippingAddressId, displayCurrency, defaultCurrency, defaultTaxScheme, templateTexts, attachmentCount, problems, attempt]);
+  }, [customers, contacts, addresses, paymentMethods, draft.customerId, draft.paymentMethodId, draft.contactPersonId, draft.billingAddressId, draft.shippingAddressId, displayCurrency, defaultCurrency, defaultTaxScheme, templateTexts, attachmentCount, costCenters, draft.costCenterId, problems, attempt]);
 
   // Unsaved-Guard (Verhalten laut Brief): natives `beforeunload` bei ungespeicherten
   // Aenderungen (Browser-Standarddialog) — fuer den Zurueck-LINK uebernimmt
@@ -477,7 +483,7 @@ export function DocumentEditor({
 
             <section aria-label="Weitere Angaben" className={card}>
               <MetaBlock {...meta} part="payment" />
-              <MoreOptions mode={mode} isEdit={isEdit} draft={draft} dispatch={dispatch} effectivePrintOptions={effectivePrintOptions} printOverride={printOverride} layouts={layouts} />
+              <MoreOptions mode={mode} isEdit={isEdit} draft={draft} dispatch={dispatch} effectivePrintOptions={effectivePrintOptions} printOverride={printOverride} layouts={layouts} costCenters={costCenters} />
               <MetaBlock {...meta} part="tax" />
               <AttachmentsBlock mode={mode} draft={draft} docId={draft.id} attachments={attachments} onEnsureDocId={() => save({ navigate: false })} onCountChange={setAttachmentCount} />
             </section>
