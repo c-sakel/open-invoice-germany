@@ -104,6 +104,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/mahnwesen", label: "Mahnungen", icon: "dunning", keywords: "mahnwesen zahlungserinnerung überfällig" },
       { href: "/rechnungen?type=CREDIT_NOTE", label: "Gutschriften", icon: "credit", keywords: "storno korrektur" },
       { href: "/einnahmen", label: "Andere Einnahmen", icon: "cash", keywords: "rechnung hochladen fremde rechnung marktplatz zinsen zuschuss erstattung" },
+      { href: "/shops", label: "Onlineshops", icon: "delivery", keywords: "onlineshop online-shop shop verbinden webshop bestellungen woocommerce wordpress shopify shopware amazon marktplatz e-commerce ecommerce verkäufe importieren tagessumme" },
     ],
   },
   {

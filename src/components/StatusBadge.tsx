@@ -45,7 +45,8 @@ export function statusTone(status: string): StatusTone {
   return TONE[status] ?? "neutral";
 }
 
-function Pill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
+/** Abzeichen mit eigenem Text, fuer Zustaende ohne Eintrag in `status-label`. */
+export function TonePill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
   const t = TONE_CLASS[tone];
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold ${t.badge}`}>
@@ -64,7 +65,7 @@ function Pill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
 export function StatusBadge({ status, partiallyPaid }: { status: string; partiallyPaid?: boolean }) {
   const s = { label: statusLabel(status), tone: statusTone(status) };
   const label = partiallyPaid && status !== "PARTIALLY_PAID" ? `${s.label} · teilbezahlt` : s.label;
-  return <Pill tone={s.tone}>{label}</Pill>;
+  return <TonePill tone={s.tone}>{label}</TonePill>;
 }
 
 const BILLING_STATE_MAP: Record<string, { label: string; tone: StatusTone }> = {
@@ -80,9 +81,9 @@ export function BillingStateBadge({ state, billedPermille }: { state: string; bi
   const s = BILLING_STATE_MAP[state] ?? { label: state, tone: "neutral" as const };
   const percentSuffix = billedPermille != null && state !== "NONE" ? ` (${(billedPermille / 10).toString().replace(".", ",")} %)` : "";
   return (
-    <Pill tone={s.tone}>
+    <TonePill tone={s.tone}>
       {s.label}
       {percentSuffix}
-    </Pill>
+    </TonePill>
   );
 }
