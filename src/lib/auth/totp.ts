@@ -41,7 +41,7 @@ export function base32Decode(s: string): Buffer {
   let value = 0;
   for (const ch of clean) {
     const idx = B32.indexOf(ch);
-    if (idx < 0) throw new Error("Ungueltiges Base32-Zeichen");
+    if (idx < 0) throw new Error("Ungültiges Base32-Zeichen");
     value = (value << 5) | idx;
     bits += 5;
     if (bits >= 8) {

@@ -36,7 +36,7 @@ beforeAll(async () => {
   other = await org();
 }, 120_000);
 
-describe("Regelmaessige Ausgaben", () => {
+describe("Regelmäßige Ausgaben", () => {
   it("schlaegt nach drei aehnlichen Belegen vor; angelegt oder abgelehnt nicht mehr", async () => {
     const o = await org();
     for (const [day, cents] of [["2473-01-05", 4900], ["2473-02-05", 4900], ["2473-03-05", 5100]] as const) await receipt(o, day, cents);

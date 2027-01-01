@@ -15,6 +15,7 @@ import type { TravelListRow } from "@/domain/travel/entries";
 import { formatCents } from "@/lib/money";
 import { fieldCls, Labeled } from "./fields";
 import { centsInput, TravelForm, type TravelDraft } from "./TravelForm";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 const monthName = (key: string): string => new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${key}-15T00:00:00.000Z`));
 
@@ -87,7 +88,7 @@ export function TravelBoard({ rows, last, hints, today, home }: { rows: TravelLi
         <ActionNote note={note} />
       </div>
 
-      {months.length === 0 && <p className="rounded-[var(--radius-card)] bg-well px-4 py-8 text-center text-sm text-ink-soft">Noch nichts eingetragen.</p>}
+      {months.length === 0 && <EmptyState text="Noch nichts eingetragen." />}
 
       {months.map((month) => {
         const list = rows.filter((r) => r.endDay.startsWith(month));

@@ -38,7 +38,7 @@ export class DunningStageNotFoundError extends DunningStageError {
 // `enabled: false` setzen, damit dunningScheduleFor sie uebergeht.
 export class DunningStageInUseError extends DunningStageError {
   constructor() {
-    super("Mahnstufe ist mit bestehenden Mahnungen verknuepft und kann nicht geloescht werden. Stattdessen deaktivieren (enabled=false).", 409);
+    super("Mahnstufe ist mit bestehenden Mahnungen verknüpft und kann nicht gelöscht werden. Stattdessen deaktivieren (enabled=false).", 409);
     this.name = "DunningStageInUseError";
   }
 }
@@ -110,7 +110,7 @@ export async function reorderDunningStages(orgId: string, rawInput: unknown): Pr
     const feeCents = feeById.get(id) ?? 0;
     if (feeCents > 0 && index < 2) {
       throw new DunningStageError(
-        `Reorder abgelehnt: Eine Stufe mit Mahnkosten (${(feeCents / 100).toFixed(2)} €) kaeme auf Position ${index} — Mahnkosten sind erst ab der 2. Mahnstufe zulässig (order ≥ 2, COMPLIANCE §12). Zuerst die Mahnkosten auf 0 setzen oder die Stufe weiter hinten einsortieren.`,
+        `Reorder abgelehnt: Eine Stufe mit Mahnkosten (${(feeCents / 100).toFixed(2)} €) käme auf Position ${index} — Mahnkosten sind erst ab der 2. Mahnstufe zulässig (order ≥ 2, COMPLIANCE §12). Zuerst die Mahnkosten auf 0 setzen oder die Stufe weiter hinten einsortieren.`,
         409,
       );
     }

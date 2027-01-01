@@ -129,7 +129,7 @@ describe("Aktionen", () => {
     await process(o.orgId);
     const [run] = await runsOf(o.orgId);
     expect(run!.status).toBe("DONE");
-    expect(steps(run!.stepsJson)[0]).toMatchObject({ status: "SKIPPED", note: "Tag geloescht" });
+    expect(steps(run!.stepsJson)[0]).toMatchObject({ status: "SKIPPED", note: "Tag gelöscht" });
   });
 
   it("Benachrichtigungstyp abgeschaltet -> Schritt SKIPPED", async () => {
@@ -249,7 +249,7 @@ describe("Vorpruefung", () => {
     await reversePayment(p1.recorded.id, { reason: "Fehlbuchung" }, { actor: "t", orgId: o.orgId, now: NOW });
     await process(o.orgId);
     const [run] = await runsOf(o.orgId);
-    expect(run).toMatchObject({ status: "SKIPPED", skipReason: "nicht mehr vollstaendig bezahlt" });
+    expect(run).toMatchObject({ status: "SKIPPED", skipReason: "nicht mehr vollständig bezahlt" });
     expect(await dbInternal.notification.count({ where: { orgId: o.orgId, type: "PAYMENT_RULE" } })).toBe(0);
   });
 

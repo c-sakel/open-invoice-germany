@@ -5,6 +5,7 @@ import { PdfViewToolbar, previewLinkCls } from "@/components/detail/PdfViewToolb
 import { sizeLabel } from "./incoming-ui";
 import { PdfLoading, PdfPages } from "./PdfPages";
 import { ZoomImage } from "./ZoomImage";
+import { buttonClass } from "@/components/ui/Button";
 
 interface Props {
   id: string;
@@ -56,7 +57,7 @@ function Notice({ children, href, download, action }: { children: ReactNode; hre
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-rule-strong bg-sheet p-6 text-center text-sm text-ink-soft">
       <p>{children}</p>
-      <a href={href} {...(download ? { download: true } : { target: "_blank", rel: "noreferrer" })} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 font-medium text-ink hover:bg-paper">
+      <a href={href} {...(download ? { download: true } : { target: "_blank", rel: "noreferrer" })} className={buttonClass("secondary")}>
         {action}
       </a>
     </div>
@@ -122,7 +123,7 @@ export function IncomingDocument({ id, fileName, mime, size, base: baseHref, rea
           aria-expanded={open}
           aria-controls="beleg-anzeige"
           onClick={() => setOpen((v) => !v)}
-          className="shrink-0 rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper lg:hidden"
+          className={`${buttonClass("secondary", "sm")} shrink-0 lg:hidden`}
         >
           {open ? "Beleg ausblenden" : "Beleg anzeigen"}
         </button>

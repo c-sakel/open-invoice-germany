@@ -50,7 +50,7 @@ function formatAmount(cents: number): string {
 export function buildEpcPayload(input: EpcPayloadInput): string {
   // Steuerzeichen (CR/LF u. a.) wuerden Zeilen der Payload verschieben.
   for (const [label, value] of [["Name", input.name], ["IBAN", input.iban], ["BIC", input.bic ?? ""], ["Verwendungszweck", input.remittance]] as const) {
-    if (CONTROL_CHARS.test(value)) throw new EpcError(`${label} enthaelt Steuerzeichen.`);
+    if (CONTROL_CHARS.test(value)) throw new EpcError(`${label} enthält Steuerzeichen.`);
   }
   const name = input.name.trim();
   if (name.length === 0 || name.length > MAX_NAME_LENGTH) {

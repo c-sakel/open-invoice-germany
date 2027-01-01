@@ -25,7 +25,7 @@ const ALLOWED_FILES: Record<string, string> = {
 
 export async function GET(req: Request, ctx: { params: Promise<{ file: string[] }> }): Promise<NextResponse> {
   if (!(await requireSessionOrApiKey(req))) {
-    return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Session oder API-Schluessel erforderlich." } }, { status: 401 });
+    return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Session oder API-Schlüssel erforderlich." } }, { status: 401 });
   }
   const { file } = await ctx.params;
   const name = file.join("/");

@@ -225,7 +225,7 @@ describe("bookDocument", () => {
     expect(r.lines).toHaveLength(2);
     expect(sumDelta(r.lines)).toBe(netTotal + taxTotal);
     expect(r.amountCents).toBe(netTotal + taxTotal);
-    expect(cell(r.lines[0], 48)).toBe("Fremdwaehrung");
+    expect(cell(r.lines[0], 48)).toBe("Fremdwährung");
     expect(cell(r.lines[0], 49)).toBe("USD 1.190,01; Kurs 1,083400; EZB 2096-04-30");
   });
 
@@ -237,7 +237,7 @@ describe("bookDocument", () => {
   });
 
   it("Fremdwaehrung ohne EUR-Werte -> MANUAL", () => {
-    expect(bookDocument(doc({ currency: "USD" }), ctx())).toMatchObject({ status: "MANUAL", reason: "Fremdwaehrungsbeleg ohne EUR-Werte" });
+    expect(bookDocument(doc({ currency: "USD" }), ctx())).toMatchObject({ status: "MANUAL", reason: "Fremdwährungsbeleg ohne EUR-Werte" });
   });
 
   it("Fremdwaehrung mit Abzuegen -> MANUAL", () => {
@@ -347,7 +347,7 @@ describe("bookPayments", () => {
         pay({ id: "b", provider: "MOLLIE", providerPaymentId: "tr_1" }),
         pay({ id: "c", provider: "STRIPE", providerPaymentId: "pi_1" }),
         pay({ id: "d", method: "CASH" }),
-        pay({ id: "e", method: "TRANSFER", reference: "Ueberweisung" }),
+        pay({ id: "e", method: "TRANSFER", reference: "Überweisung" }),
       ],
       ctx(),
     ).map(exported);
@@ -425,7 +425,7 @@ describe("bookPayments", () => {
   it("Verrechnung mit Gutschrift -> kein Item; USD-Zahlung -> MANUAL", () => {
     expect(bookPayments([pay({ method: "CREDIT_NOTE" })], ctx())).toEqual([]);
     const r = bookPayments([pay({ invoiceCurrency: "USD" })], ctx());
-    expect(r[0]).toMatchObject({ status: "MANUAL", reason: "Zahlung in Fremdwaehrung: EUR-Betrag der Bank von Hand buchen" });
+    expect(r[0]).toMatchObject({ status: "MANUAL", reason: "Zahlung in Fremdwährung: EUR-Betrag der Bank von Hand buchen" });
   });
 
   it("negative Zahlung (Erstattung) -> MANUAL, nie als Haben-Zahlung", () => {

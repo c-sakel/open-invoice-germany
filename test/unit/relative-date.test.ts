@@ -13,7 +13,7 @@ function d(y: number, m: number, day: number): Date {
 }
 
 describe("relativeDueLabel (Phase 13a, Task 2)", () => {
-  it("heute faellig", () => {
+  it("heute fällig", () => {
     expect(relativeDueLabel(d(2064, 2, 15), NOW)).toEqual({ text: "heute fällig", overdue: false, days: 0 });
   });
 

@@ -184,7 +184,7 @@ export const incomingListQuerySchema = z.object({
   receivedFrom: day.optional().describe("Eingang ab (Berliner Kalendertag, YYYY-MM-DD)"),
   receivedTo: day.optional().describe("Eingang bis einschliesslich (Berliner Kalendertag, YYYY-MM-DD)"),
   supplier: z.string().trim().min(1).max(100).optional().describe("Teiltext aus Lieferantenname oder USt-IdNr."),
-  due: z.enum(INCOMING_DUE_FILTERS).optional().describe("DUE_SOON = offen und faellig bis heute + 7 Tage (inkl. ueberfaellig), OVERDUE = offen und ueberfaellig"),
+  due: z.enum(INCOMING_DUE_FILTERS).optional().describe("DUE_SOON = offen und fällig bis heute + 7 Tage (inkl. überfällig), OVERDUE = offen und überfällig"),
   supplierContactId: z.string().min(1).max(64).optional().describe("Zugeordneter Kontakt"),
   ...syncFilterShape,
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -199,13 +199,13 @@ export type IncomingViewHint = z.infer<typeof hintSchema>;
 const viewPartySchema = incomingPartySchema;
 
 export const incomingViewSchema = z.object({
-  designation: z.enum(["EINVOICE", "INCOMPLETE", "OTHER"]).describe("EINVOICE = EN-16931-Format, INCOMPLETE = Profil ohne vollstaendige EN 16931, OTHER = sonstige Rechnung"),
+  designation: z.enum(["EINVOICE", "INCOMPLETE", "OTHER"]).describe("EINVOICE = EN-16931-Format, INCOMPLETE = Profil ohne vollständige EN 16931, OTHER = sonstige Rechnung"),
   designationText: z.string(),
   docType: incomingDocTypeSchema.describe("Belegtyp"),
   docTypeLabel: z.string(),
   typeCode: z.string().nullable(),
   typeText: z.string().nullable(),
-  selfBilled: z.boolean().describe("Typ 389: vom Kunden ueber Ihre Leistung ausgestellt"),
+  selfBilled: z.boolean().describe("Typ 389: vom Kunden über Ihre Leistung ausgestellt"),
   syntax: z.string().nullable(),
   profile: z.string().nullable(),
   xrechnung: z.boolean(),
@@ -266,7 +266,7 @@ export const INCOMING_ACTIONS = ["CHECK", "APPROVE", "MARK_PAID", "REJECT", "REV
 export const incomingStatusInputSchema = z
   .object({
     action: z.enum(INCOMING_ACTIONS),
-    reason: z.string().max(500).nullable().optional().describe("Grund (Ablehnen, Zuruecksetzen), 3 bis 500 Zeichen"),
+    reason: z.string().max(500).nullable().optional().describe("Grund (Ablehnen, Zurücksetzen), 3 bis 500 Zeichen"),
     paidOn: day.nullable().optional().describe("Zahltag (Berliner Kalendertag), Standard heute; nur ein Merker, keine Buchung"),
     paidNote: z.string().max(500).nullable().optional().describe("Vermerk zur Zahlung"),
   })
@@ -284,7 +284,7 @@ export const incomingManualSchema = z
     grossCents: manualCents,
     currency: z
       .string()
-      .refine((v) => /^[A-Z]{3}$/.test(v), "Waehrungscode mit 3 Grossbuchstaben.")
+      .refine((v) => /^[A-Z]{3}$/.test(v), "Währungscode mit 3 Großbuchstaben.")
       .default("EUR"),
     dueDate: day.optional(),
     supplierVatId: z.string().trim().min(1).max(20).optional(),
@@ -299,7 +299,7 @@ export const incomingManualSchema = z
       .max(60) // Rohwert mit Leerzeichen/Gruppierung; die IBAN selbst hat nach der Normalisierung hoechstens 34 Zeichen
       .transform(normalizeIban)
       .pipe(z.string().max(34))
-      .refine(isValidIban, "IBAN mit gueltiger Pruefziffer.")
+      .refine(isValidIban, "IBAN mit gültiger Prüfziffer.")
       .optional(),
     ibanConfirmed: z.boolean().default(false),
   })
@@ -314,7 +314,7 @@ export const incomingPatchFieldsSchema = z
     costCenterId: costCenterIdSchema.optional(),
     manual: incomingManualSchema.nullable().optional(),
     docType: incomingDocTypeSchema.optional(),
-    extractionId: z.string().min(1).max(64).optional().describe("Ausleseergebnis, aus dem die Felder uebernommen wurden"),
+    extractionId: z.string().min(1).max(64).optional().describe("Ausleseergebnis, aus dem die Felder übernommen wurden"),
   })
   .strict();
 
@@ -329,7 +329,7 @@ export const incomingContactInputSchema = z
     city: z.string().trim().min(1).max(80).optional(),
     countryCode: z
       .string()
-      .refine((v) => /^[A-Z]{2}$/.test(v), "Laendercode mit 2 Grossbuchstaben.")
+      .refine((v) => /^[A-Z]{2}$/.test(v), "Ländercode mit 2 Großbuchstaben.")
       .optional(),
     email: z.string().trim().max(200).optional(),
     vatId: z.string().trim().max(30).optional(),

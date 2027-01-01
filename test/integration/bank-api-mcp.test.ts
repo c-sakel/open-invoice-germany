@@ -317,7 +317,7 @@ describe("MCP", () => {
     const huge = Buffer.alloc(2 * 1024 * 1024 + 16, 65).toString("base64");
     const tooBig = await call("import_bank_statement", { contentBase64: huge });
     expect(tooBig.isError).toBe(true);
-    expect(tooBig.content[0]!.text).toMatch(/zu gross/);
+    expect(tooBig.content[0]!.text).toMatch(/zu groß/);
   });
 
   it("Listen, Detail, Vorschlaege, Buchen, Ignorieren, Zuruecknehmen, Sammelbestaetigung", async () => {

@@ -1,5 +1,5 @@
 /**
- * Phase 8a, Task 2 — "Letztes Dokument uebernehmen" (§32): findLastDocumentForCustomer,
+ * Phase 8a, Task 2 — "Letztes Dokument übernehmen" (§32): findLastDocumentForCustomer,
  * buildTakeOverPrefill. Rein lesend — keine Relation, kein ChangeLog, kein Schreibzugriff.
  *
  * Testjahr laut Plan-Header: 2060 (consumption/take-over).
@@ -134,7 +134,7 @@ describe("buildTakeOverPrefill", () => {
     expect(prefill.headerText).toBe("KOPFTEXT");
   });
 
-  it("internalNotes wird nie uebernommen (§48)", async () => {
+  it("internalNotes wird nie übernommen (§48)", async () => {
     const draft = await createDraftInvoice(orgId, invoiceInput({ internalNotes: "GEHEIME NOTIZ" }));
     const finalized = await finalizeInvoice(draft.id, { now: ISSUE });
     const prefill = await buildTakeOverPrefill(orgId, finalized.id, { lines: true, texts: true, terms: true, prices: true });

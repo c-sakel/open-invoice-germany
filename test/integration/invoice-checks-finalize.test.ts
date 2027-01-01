@@ -40,7 +40,7 @@ async function mk(scheme: "REGULAR" | "KLEINUNTERNEHMER" = "REGULAR"): Promise<C
   const tag = `PF${seq}`;
   const org = await dbInternal.organization.create({
     data: {
-      legalName: `Pruefungen ${tag} GmbH`, addressLine1: "Teststr. 1", postalCode: "10115", city: "Berlin",
+      legalName: `Prüfungen ${tag} GmbH`, addressLine1: "Teststr. 1", postalCode: "10115", city: "Berlin",
       vatId: `DE2230${String(seq).padStart(5, "0")}`, taxNumber: `22/230/0000${seq}`, defaultTaxScheme: scheme,
     },
   });

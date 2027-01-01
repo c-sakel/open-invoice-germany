@@ -115,7 +115,7 @@ export async function onCollectiveFallback(orgId: string, input: { recurringId: 
     createNotification({
       orgId,
       type: "RECURRING_FAILED",
-      title: "Sammelrechnung nicht moeglich – Abos einzeln abgerechnet",
+      title: "Sammelrechnung nicht möglich – Abos einzeln abgerechnet",
       body: `${input.memberCount} Abos wurden einzeln abgerechnet. Grund: ${input.message}`,
       entityType: "RECURRING",
       entityId: input.recurringId,
@@ -131,7 +131,7 @@ export async function onEInvoiceInvalid(orgId: string, input: { invoiceId: strin
     createNotification({
       orgId,
       type: "EINVOICE_INVALID",
-      title: "E-Rechnung ungueltig",
+      title: "E-Rechnung ungültig",
       body: input.errors.slice(0, 5).join("; "),
       entityType: "INVOICE",
       entityId: input.invoiceId,
@@ -151,8 +151,8 @@ export async function onArchiveTampered(orgId: string, input: { invoiceId: strin
     createNotification({
       orgId,
       type: "ARCHIVE_TAMPERED",
-      title: "Archivierter Beleg fehlt oder wurde veraendert",
-      body: `Die archivierte ${input.kind}-Datei der Rechnung ist nicht mehr unveraendert vorhanden. Der Beleg wird nicht neu erzeugt; bitte aus der Sicherung wiederherstellen.`,
+      title: "Archivierter Beleg fehlt oder wurde verändert",
+      body: `Die archivierte ${input.kind}-Datei der Rechnung ist nicht mehr unverändert vorhanden. Der Beleg wird nicht neu erzeugt; bitte aus der Sicherung wiederherstellen.`,
       entityType: "INVOICE",
       entityId: input.invoiceId,
       dedupeKey: `ARCHIVE_TAMPERED:${input.invoiceId}:${input.kind}:${at.toISOString().slice(0, 10)}`,
@@ -174,8 +174,8 @@ export async function onIncomingArchiveTampered(
     createNotification({
       orgId,
       type: "ARCHIVE_TAMPERED",
-      title: "Archivierte Eingangsrechnung fehlt oder wurde veraendert",
-      body: `Die archivierte Datei (${input.kind}) einer Eingangsrechnung ist nicht mehr unveraendert vorhanden. Sie wird nicht ausgegeben; bitte aus der Sicherung wiederherstellen.`,
+      title: "Archivierte Eingangsrechnung fehlt oder wurde verändert",
+      body: `Die archivierte Datei (${input.kind}) einer Eingangsrechnung ist nicht mehr unverändert vorhanden. Sie wird nicht ausgegeben; bitte aus der Sicherung wiederherstellen.`,
       link: `/eingang/${input.incomingInvoiceId}`,
       entityType: "INCOMING_INVOICE",
       entityId: input.incomingInvoiceId,
@@ -192,8 +192,8 @@ export async function onIncomeArchiveTampered(orgId: string, input: { incomeId: 
     createNotification({
       orgId,
       type: "ARCHIVE_TAMPERED",
-      title: "Archivierte Rechnung einer Einnahme fehlt oder wurde veraendert",
-      body: "Die abgelegte Datei einer Einnahme ist nicht mehr unveraendert vorhanden. Sie wird nicht ausgegeben; bitte aus der Sicherung wiederherstellen.",
+      title: "Archivierte Rechnung einer Einnahme fehlt oder wurde verändert",
+      body: "Die abgelegte Datei einer Einnahme ist nicht mehr unverändert vorhanden. Sie wird nicht ausgegeben; bitte aus der Sicherung wiederherstellen.",
       link: `/einnahmen/${input.incomeId}`,
       entityType: "EXTERNAL_INCOME",
       entityId: input.incomeId,
@@ -230,8 +230,8 @@ export async function onChainBroken(
     createNotification({
       orgId,
       type: "CHAIN_BROKEN",
-      title: journal ? "Journal: Buchung passt nicht zur Pruefung" : "Aenderungsprotokoll: Hash-Kette gebrochen",
-      body: journal ? `Journalbuchung ${journal} passt nicht zum Aenderungsprotokoll.` : `Eintrag ${input.brokenEntryId} passt nicht zur Hash-Kette.`,
+      title: journal ? "Journal: Buchung passt nicht zur Prüfung" : "Änderungsprotokoll: Hash-Kette gebrochen",
+      body: journal ? `Journalbuchung ${journal} passt nicht zum Änderungsprotokoll.` : `Eintrag ${input.brokenEntryId} passt nicht zur Hash-Kette.`,
       entityType: journal ? "JOURNAL_ENTRY" : "CHANGELOG",
       entityId: key.replace(/^J:/, ""),
       dedupeKey: `CHAIN_BROKEN:${key}`,
@@ -252,7 +252,7 @@ export async function onInvoiceFinalizedOss(orgId: string, invoiceId: string, no
     const parsed = buyerSnapshotSchema.safeParse(JSON.parse(inv.buyerSnapshotJson));
     if (!parsed.success || !isOssBuyer({ countryCode: parsed.data.countryCode, vatId: parsed.data.vatId })) return;
   } catch (e) {
-    console.error("notifications hook: OSS-Pruefung fehlgeschlagen", e);
+    console.error("notifications hook: OSS-Prüfung fehlgeschlagen", e);
     return;
   }
   await safeNotify(orgId, "OSS_THRESHOLD", () => checkOssNotifications(orgId, now));

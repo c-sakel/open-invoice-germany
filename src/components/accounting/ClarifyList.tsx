@@ -24,6 +24,7 @@ import type { IstCreditPreviewResult } from "./accounting-actions-core";
 import { OssDecideButtons } from "@/components/oss/OssDecide";
 import { ManualLinesEditor, EMPTY_LINE } from "./ManualLinesEditor";
 import { ACCOUNTING_DISCLAIMER, LEDGER_KIND_LABEL, buildResolveLines, dayLabel, originLabel, systemGapsForReason, type ClarifyRowDto, type ManualLineRow } from "./accounting-ui";
+import { chipClass } from "@/components/ui/chip";
 
 interface Props {
   rows: readonly ClarifyRowDto[];
@@ -75,11 +76,11 @@ export function ClarifyList({ rows, counts, reason, accounts, systemGaps = [], e
       {!enabled && <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Die Buchhaltung ist nicht eingeschaltet. Aktionen sind erst nach Einrichtung und Einschalten möglich.</p>}
 
       <nav aria-label="Filter nach Grund" className="flex flex-wrap gap-2 text-sm">
-        <Link href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={`rounded-full px-3 py-1 ring-1 ring-inset ring-rule-strong ${reason === null ? "bg-pen-wash font-medium text-pen" : "hover:bg-well"}`}>
+        <Link href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={chipClass(reason === null)}>
           {`Alle (${counts.total})`}
         </Link>
         {Object.entries(counts.byReason).map(([code, n]) => (
-          <Link key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={`rounded-full px-3 py-1 ring-1 ring-inset ring-rule-strong ${reason === code ? "bg-pen-wash font-medium text-pen" : "hover:bg-well"}`}>
+          <Link key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={chipClass(reason === code)}>
             {`${clarifyGuide(code).text} (${n})`}
           </Link>
         ))}

@@ -94,7 +94,7 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
           <TextField label="BIC" name="bic" defaultValue={org?.bic} />
           <TextField label="Bankname" name="bankName" defaultValue={org?.bankName} />
           <TextField label="Gläubiger-ID (SEPA)" name="sepaCreditorId" defaultValue={org?.sepaCreditorId} placeholder="DE98ZZZ09999999999" hint="Nur für Lastschriften nötig." />
-          <TextField label="E-Rechnung-Adresse (Peppol)" name="electronicAddress" defaultValue={org?.electronicAddress} hint="Optional — Endpoint für E-Rechnung-Versand." />
+          <TextField label="E-Rechnung-Adresse (Peppol)" name="electronicAddress" defaultValue={org?.electronicAddress} hint="Optional, für den Versand von E-Rechnungen." />
           <EasSchemeField label="Schema der E-Rechnung-Adresse" name="electronicAddressScheme" defaultValue={org?.electronicAddressScheme} />
         </div>
       </section>

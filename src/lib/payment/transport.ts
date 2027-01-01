@@ -23,7 +23,7 @@ export function assertAllowedPaymentUrl(url: string, hosts: ReadonlySet<string> 
   try {
     u = new URL(url);
   } catch {
-    throw new PaymentProviderError("invalid", "Ungueltige Anbieteradresse.");
+    throw new PaymentProviderError("invalid", "Ungültige Anbieteradresse.");
   }
   if (u.protocol !== "https:" || u.username || u.password || u.port || !hosts.has(u.hostname)) {
     throw new PaymentProviderError("invalid", "Anbieteradresse nicht erlaubt.");

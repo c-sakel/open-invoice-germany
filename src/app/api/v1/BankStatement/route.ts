@@ -40,7 +40,7 @@ export const spec = {
   list: {
     path: "/api/v1/BankStatement",
     method: "GET",
-    summary: "Importierte Kontoauszuege auflisten (neueste zuerst, Cursor)",
+    summary: "Importierte Kontoauszüge auflisten (neueste zuerst, Cursor)",
     scope: "read",
     request: { query: bankStatementListQuerySchema },
     response: apiListResponseSchema(bankStatementSchema, { sync: true }),

@@ -98,7 +98,7 @@ export async function loadCategorySuggestions(orgId: string, rows: readonly List
   const wanted = rows.filter((r) => r.accounting && !r.booked && !r.duplicate && r.docType !== "OTHER" && r.status !== "REJECTED" && extras.rows[r.id]?.category === null);
   const out: CategorySuggestions = {};
   if (wanted.length === 0) return out;
-  const failed = (e: unknown): void => console.error("Belegliste: Kategorievorschlag nicht verfuegbar", describeError(e));
+  const failed = (e: unknown): void => console.error("Belegliste: Kategorievorschlag nicht verfügbar", describeError(e));
   try {
     const nameOf = new Map((await dbInternal.bookingCategory.findMany({ where: { orgId }, select: { key: true, name: true } })).map((c) => [c.key, c.name]));
     for (let i = 0; i < wanted.length; i += PARALLEL) {

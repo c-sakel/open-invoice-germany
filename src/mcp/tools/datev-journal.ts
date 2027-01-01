@@ -19,7 +19,7 @@ import type { McpToolsContext, Result } from "./context";
 import { datevFail, resolveOutputDir } from "./datev";
 
 const exportInput = journalBatchRequestSchema.extend({
-  receipts: z.boolean().optional().describe("true: zusaetzlich das Belegpaket (ZIP mit den Belegdateien) schreiben."),
+  receipts: z.boolean().optional().describe("true: zusätzlich das Belegpaket (ZIP mit den Belegdateien) schreiben."),
   outputDir: z.string().optional().describe("Zielverzeichnis (Default: <Projekt>/exports)"),
 });
 
@@ -27,9 +27,9 @@ export function registerDatevJournalTools(server: McpServer, ctx: McpToolsContex
   server.registerTool(
     "export_datev_journal",
     {
-      title: "Monat aus dem Journal als DATEV-Stapel uebergeben",
+      title: "Monat aus dem Journal als DATEV-Stapel übergeben",
       description:
-        "Nur mit eingeschalteter Buchhaltung; ersetzt dann export_datev. Uebergibt einen geschlossenen Berliner Monat (JJJJ-MM) mit allen Buchungen des Journals samt Nachtraegen frueher uebergebener Monate als ZIP (Buchungsstapel, Debitoren, Kreditoren, Kontenbeschriftungen, Kontensummen, Protokoll; Datei, kein Netzaufruf) und schreibt sie nach outputDir. Jede Buchung wird nur einmal uebergeben, der Monat gilt danach als uebergeben. Erst mit dryRun=true pruefen: die Vorschau nennt alle Pruefungen und schreibt nichts. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.",
+        "Nur mit eingeschalteter Buchhaltung; ersetzt dann export_datev. Übergibt einen geschlossenen Berliner Monat (JJJJ-MM) mit allen Buchungen des Journals samt Nachträgen früher übergebener Monate als ZIP (Buchungsstapel, Debitoren, Kreditoren, Kontenbeschriftungen, Kontensummen, Protokoll; Datei, kein Netzaufruf) und schreibt sie nach outputDir. Jede Buchung wird nur einmal übergeben, der Monat gilt danach als übergeben. Erst mit dryRun=true prüfen: die Vorschau nennt alle Prüfungen und schreibt nichts. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.",
       inputSchema: exportInput,
     },
     async (args): Promise<Result> => {
@@ -60,7 +60,7 @@ export function registerDatevJournalTools(server: McpServer, ctx: McpToolsContex
         } catch (writeError) {
           const reason = writeError instanceof Error ? writeError.message : "unbekannt";
           return ctx.fail(
-            `Der Monat ist uebergeben und im Protokoll gespeichert (Id ${view.id}), eine Datei konnte aber nicht geschrieben werden: ${reason}. Bitte per GET /api/v1/DatevExport/${view.id}/file bzw. GET /api/v1/Accounting/DatevBatch/${view.id}/receipts herunterladen; nicht erneut uebergeben.`,
+            `Der Monat ist übergeben und im Protokoll gespeichert (Id ${view.id}), eine Datei konnte aber nicht geschrieben werden: ${reason}. Bitte per GET /api/v1/DatevExport/${view.id}/file bzw. GET /api/v1/Accounting/DatevBatch/${view.id}/receipts herunterladen; nicht erneut übergeben.`,
           );
         }
         return ctx.ok(`DATEV-Stapel geschrieben: ${written.join(", ")}${note}\n${JSON.stringify(serializeDatevExport(view), null, 2)}`);
@@ -73,8 +73,8 @@ export function registerDatevJournalTools(server: McpServer, ctx: McpToolsContex
   server.registerTool(
     "get_datev_journal_status",
     {
-      title: "Uebergabestand an die Kanzlei lesen",
-      description: "Liefert je Monat eines Jahres, ob er geschlossen oder an die Kanzlei uebergeben ist und wie viele Buchungen noch in keinem Export stehen, dazu die Kreditoren-Einstellungen. Nur lesend.",
+      title: "Übergabestand an die Kanzlei lesen",
+      description: "Liefert je Monat eines Jahres, ob er geschlossen oder an die Kanzlei übergeben ist und wie viele Buchungen noch in keinem Export stehen, dazu die Kreditoren-Einstellungen. Nur lesend.",
       inputSchema: journalBatchStatusQuerySchema,
     },
     async (args): Promise<Result> => {
@@ -93,7 +93,7 @@ export function registerDatevJournalTools(server: McpServer, ctx: McpToolsContex
     "update_datev_journal_settings",
     {
       title: "Kreditoren im DATEV-Stapel einstellen",
-      description: "Teil-Update: creditorMode (COLLECTIVE Sammelkreditor, PERSONAL eine Nummer je Lieferant) und collectiveCreditorAccount. Die Nummern sind mit der Kanzlei abzustimmen; uebrige Angaben aendert update_datev_settings.",
+      description: "Teil-Update: creditorMode (COLLECTIVE Sammelkreditor, PERSONAL eine Nummer je Lieferant) und collectiveCreditorAccount. Die Nummern sind mit der Kanzlei abzustimmen; übrige Angaben ändert update_datev_settings.",
       inputSchema: journalBatchSettingsSchema,
     },
     async (args): Promise<Result> => {
@@ -111,7 +111,7 @@ export function registerDatevJournalTools(server: McpServer, ctx: McpToolsContex
     "set_datev_creditor_account",
     {
       title: "Kreditorennummer eines Lieferanten setzen",
-      description: "Setzt oder loescht (account null) die Kreditorennummer eines Kontakts. Gesperrt, sobald eine Buchung des Lieferanten uebergeben ist; fehlende Nummern vergibt der Stapel im Modus PERSONAL selbst.",
+      description: "Setzt oder löscht (account null) die Kreditorennummer eines Kontakts. Gesperrt, sobald eine Buchung des Lieferanten übergeben ist; fehlende Nummern vergibt der Stapel im Modus PERSONAL selbst.",
       inputSchema: creditorAccountSchema,
     },
     async (args): Promise<Result> => {

@@ -93,7 +93,7 @@ export const postalSendInputSchema = z
           .object({
             ...postalItemBase,
             expectedPriceCents: z.number().int().min(0).nullable(),
-            pdfSha256: z.string().regex(/^[0-9a-f]{64}$/, "Ungueltige Pruefsumme."),
+            pdfSha256: z.string().regex(/^[0-9a-f]{64}$/, "Ungültige Prüfsumme."),
             repeat: z.boolean().optional(),
           })
           .strict(),
@@ -119,14 +119,14 @@ export const postalJobListFilterSchema = z
 export type PostalJobListFilter = z.infer<typeof postalJobListFilterSchema>;
 
 /** Storno eines Postauftrags: ohne ausdrueckliche Bestaetigung (`confirm: true`) kein Storno. */
-export const postalCancelConfirmSchema = z.object({ confirm: z.literal(true, { error: "Das Storno muss bestaetigt werden." }) }).strict();
+export const postalCancelConfirmSchema = z.object({ confirm: z.literal(true, { error: "Das Storno muss bestätigt werden." }) }).strict();
 /** REST: DELETE hat keinen Body, die Bestaetigung kommt als Query `?confirm=true`. */
-export const postalCancelQuerySchema = z.object({ confirm: z.enum(["true", "1"], { error: "Das Storno muss bestaetigt werden (?confirm=true)." }) });
+export const postalCancelQuerySchema = z.object({ confirm: z.enum(["true", "1"], { error: "Das Storno muss bestätigt werden (?confirm=true)." }) });
 
 /** Manueller Abschluss eines Auftrags mit unklarem Ausgang. */
 export const postalResolveInputSchema = z
   .object({
     outcome: z.enum(["SENT", "NOT_SENT"]),
-    note: z.string().trim().min(3, "Bitte eine Begruendung angeben.").max(500),
+    note: z.string().trim().min(3, "Bitte eine Begründung angeben.").max(500),
   })
   .strict();

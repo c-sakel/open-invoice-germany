@@ -160,7 +160,7 @@ describe("Sammelrechnung im Lauf", () => {
     const plain = await abo(c2, "Solo", 1234, { showPeriodText: true, collectiveBilling: false, invoiceHeading: undefined });
     const o1 = (await emitRecurringNow(solo.id, { now: solo.nextRunDate }));
     const o2 = (await emitRecurringNow(plain.id, { now: plain.nextRunDate }));
-    if (isSkipped(o1) || isSkipped(o2)) throw new Error("uebersprungen");
+    if (isSkipped(o1) || isSkipped(o2)) throw new Error("übersprungen");
     const sel = { headerText: true, netTotalCents: true, deliveryStart: true, deliveryEnd: true, recurringInvoiceId: true } as const;
     const i1 = await dbInternal.invoice.findUniqueOrThrow({ where: { id: o1.invoiceId }, select: sel });
     const i2 = await dbInternal.invoice.findUniqueOrThrow({ where: { id: o2.invoiceId }, select: sel });
@@ -219,7 +219,7 @@ describe("Sammelrechnung im Lauf", () => {
     const a = await abo(c, "N1", 1000);
     const b = await abo(c, "N2", 1000);
     const out = await emitRecurringNow(b.id, { now: new Date(a.nextRunDate.getTime() - 5 * 86_400_000) });
-    if (isSkipped(out)) throw new Error("uebersprungen");
+    if (isSkipped(out)) throw new Error("übersprungen");
     expect(out.collectiveRecurringIds).toEqual([a.id, b.id].sort());
   });
 
@@ -345,7 +345,7 @@ describe("Sammelrechnung im Lauf", () => {
     }
     const notes = await dbInternal.notification.findMany({ where: { orgId, type: "RECURRING_FAILED", entityId: { in: ids } }, select: { title: true } });
     expect(notes).toHaveLength(1);
-    expect(notes[0].title).toContain("Sammelrechnung nicht moeglich");
+    expect(notes[0].title).toContain("Sammelrechnung nicht möglich");
     const again = (await runDueRecurring({ now: a.nextRunDate, orgId, failGroupPathForTest })).filter((s) => ids.includes(s.recurringId));
     expect(again.flatMap((s) => s.emitted)).toHaveLength(0);
   });

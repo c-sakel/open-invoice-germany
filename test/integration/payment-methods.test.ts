@@ -86,10 +86,10 @@ describe("Zahlungsmethoden-Verwaltung", () => {
 
     const updated = await savePaymentMethod(orgId, created.id, {
       code: "VORKASSE",
-      name: "Vorkasse (geaendert)",
+      name: "Vorkasse (geändert)",
       untdidCode: "ZZZ",
     });
-    expect(updated.name).toBe("Vorkasse (geaendert)");
+    expect(updated.name).toBe("Vorkasse (geändert)");
   });
 
   it("verweigert einen doppelten Code innerhalb der Organisation", async () => {
@@ -105,7 +105,7 @@ describe("Zahlungsmethoden-Verwaltung", () => {
 
     const updated = await savePaymentMethod(orgId, transfer.id, {
       code: "SOLL_IGNORIERT_WERDEN",
-      name: "Ueberweisung (Text angepasst)",
+      name: "Überweisung (Text angepasst)",
       // K2: untdidCode ist jetzt auf die Allowlist eingeschraenkt (Enum) — "48" statt
       // eines beliebigen Codes, um den Systemschutz weiterhin unabhaengig von der
       // Codepruefung zu testen (der Systemcode "58" bleibt trotzdem bestehen).
@@ -116,7 +116,7 @@ describe("Zahlungsmethoden-Verwaltung", () => {
     expect(updated.code).toBe("TRANSFER"); // unveraendert trotz abweichender Eingabe
     expect(updated.untdidCode).toBe("58");
     expect(updated.sortOrder).toBe(originalSortOrder);
-    expect(updated.name).toBe("Ueberweisung (Text angepasst)"); // Name bleibt aenderbar
+    expect(updated.name).toBe("Überweisung (Text angepasst)"); // Name bleibt aenderbar
   });
 
   it("Systemschutz: eine Systemmethode kann nicht geloescht werden", async () => {

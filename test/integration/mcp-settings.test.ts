@@ -239,7 +239,7 @@ describe("update_number_range", () => {
     await callTool("update_number_range", { docType: "DUNNING", nextValue: 20 });
     const res = await callTool("update_number_range", { docType: "DUNNING", nextValue: 1 });
     expect(res.isError).toBe(true);
-    expect(text(res)).toMatch(/zurueckgedreht/);
+    expect(text(res)).toMatch(/zurückgedreht/);
   });
 
   it("meldet einen unbekannten docType als Fehler", async () => {

@@ -4,6 +4,7 @@ import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { PauseDialog } from "@/components/dunning/PauseDialog";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * Mahn-Aktionen einer Rechnung — wiederverwendet auf /mahnwesen (je Zeile) und der
@@ -119,7 +120,7 @@ export function DunningActions({
 
   return (
     <details className="relative inline-block text-left">
-      <summary className="flex min-h-10 min-w-10 cursor-pointer list-none items-center justify-center rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 text-sm font-medium text-ink-soft hover:bg-well [&::-webkit-details-marker]:hidden">
+      <summary className={`${buttonClass("secondary", "sm")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
         Aktionen
       </summary>
       <div className="absolute right-0 z-20 mt-1 flex w-56 flex-col rounded-md bg-sheet-raised p-1.5 shadow-float ring-1 ring-rule">

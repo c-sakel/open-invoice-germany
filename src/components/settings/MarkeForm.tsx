@@ -10,6 +10,7 @@ import { responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
 // gefahrlos aus dieser "use client"-Datei importierbar (nur Anzeige-Fallback, keine
 // Validierung — die liegt serverseitig in brandingSettingsInputSchema).
 import { DEFAULT_APP_NAME as FALLBACK_APP_NAME, DEFAULT_APP_SHORT_NAME as FALLBACK_APP_SHORT_NAME } from "@/lib/brand-defaults";
+import { buttonClass } from "@/components/ui/Button";
 
 type UploadKind = "favicon" | "applogo";
 
@@ -223,7 +224,7 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
         type="button"
         onClick={save}
         disabled={saving}
-        className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+        className={buttonClass("primary")}
       >
         {saving ? "Speichern…" : "Einstellungen speichern"}
       </button>

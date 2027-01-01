@@ -12,7 +12,7 @@ export function toEurCents(cents: number, rateMicros: number): number {
   const r = BigInt(rateMicros);
   const q = (abs * BigInt(1_000_000) * BigInt(2) + r) / (BigInt(2) * r);
   const out = Number(q);
-  if (!Number.isSafeInteger(out)) throw new RangeError("Umrechnung ueberschreitet den Zahlenbereich.");
+  if (!Number.isSafeInteger(out)) throw new RangeError("Umrechnung überschreitet den Zahlenbereich.");
   return neg ? -out : out;
 }
 
@@ -27,6 +27,6 @@ export function fromEurCents(cents: number, rateMicros: number): number {
   const abs = BigInt(neg ? -cents : cents);
   const q = (abs * BigInt(rateMicros) * BigInt(2) + BigInt(1_000_000)) / BigInt(2_000_000);
   const out = Number(q);
-  if (!Number.isSafeInteger(out)) throw new RangeError("Umrechnung ueberschreitet den Zahlenbereich.");
+  if (!Number.isSafeInteger(out)) throw new RangeError("Umrechnung überschreitet den Zahlenbereich.");
   return neg ? -out : out;
 }

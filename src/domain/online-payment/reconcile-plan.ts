@@ -70,8 +70,8 @@ function statusFor(s: ProviderPaymentState["status"]): AttemptStatus | null {
 }
 
 const REASON_REFUND = "Erstattung beim Zahlungsanbieter";
-const REASON_CHARGEBACK = "Rueckbuchung beim Zahlungsanbieter (Chargeback)";
-const REASON_BOTH = "Erstattung und Rueckbuchung beim Zahlungsanbieter (Chargeback)";
+const REASON_CHARGEBACK = "Rückbuchung beim Zahlungsanbieter (Chargeback)";
+const REASON_BOTH = "Erstattung und Rückbuchung beim Zahlungsanbieter (Chargeback)";
 
 export function planReconcile(input: ReconcileInput): ReconcilePlan {
   const { state, attempt, booked, invoice } = input;

@@ -29,7 +29,7 @@ export const GET = withApi(async (req, ctx) => {
 
 export const POST = withApi(async (req, ctx) => {
   if (!req.headers.get("idempotency-key")?.trim()) {
-    throw new z.ZodError([{ code: "custom", path: ["Idempotency-Key"], message: "Der Header Idempotency-Key ist fuer den Postversand Pflicht." }]);
+    throw new z.ZodError([{ code: "custom", path: ["Idempotency-Key"], message: "Der Header Idempotency-Key ist für den Postversand Pflicht." }]);
   }
   const input = postalSendInputSchema.parse(ctx.body);
   checkPostalRateLimit(ctx.orgId);
@@ -49,7 +49,7 @@ export const spec = {
   list: {
     path: "/api/v1/PostalJob",
     method: "GET",
-    summary: "Postauftraege auflisten (Filter: status, docType, docId, mode)",
+    summary: "Postaufträge auflisten (Filter: status, docType, docId, mode)",
     scope: "read",
     request: { query: postalJobListFilterSchema },
     response: apiListResponseSchema(postalJobSchema),

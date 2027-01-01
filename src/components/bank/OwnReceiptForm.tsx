@@ -5,6 +5,7 @@ import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { ownReceiptAction } from "@/app/bankabgleich/accounting-actions";
 import type { OwnReceiptResultDto } from "./bank-accounting-core";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface OwnReceiptTarget {
   source: "BANK" | "CASH";
@@ -101,7 +102,7 @@ export function OwnReceiptForm({ target, onDone, onCancel }: Props) {
         </p>
       )}
       <div className="flex gap-3">
-        <button type="submit" disabled={!valid || busy} className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-50">
+        <button type="submit" disabled={!valid || busy} className={buttonClass("primary", "sm")}>
           {busy ? "Eigenbeleg wird erstellt…" : "Eigenbeleg erstellen und verknüpfen"}
         </button>
         {onCancel && (

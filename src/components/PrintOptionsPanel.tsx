@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { PrintSettingsInput, PrintOptionsOverride, PrintBooleanKey } from "@/schemas";
 import type { LayoutId } from "@/lib/pdf/layouts/ids";
 import { parseClampedNumberInput } from "@/lib/forms/clamped-number-input";
+import { buttonClass } from "@/components/ui/Button";
 
 const LABELS: Record<PrintBooleanKey, string> = {
   showFooter: "Fußzeile",
@@ -206,7 +207,7 @@ export function PrintOptionsPanel({
               <span className={"giroSizeMm" in overrides ? "font-medium text-ink" : "text-ink-muted"}>GiroCode-Größe (mm)</span>
             </label>
           </div>
-          <button type="button" onClick={save} disabled={saving} className="rounded-md bg-pen-fill px-4 py-2 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+          <button type="button" onClick={save} disabled={saving} className={buttonClass("primary", "sm")}>
             {saving ? "Speichern…" : "Druckoptionen speichern"}
           </button>
         </div>

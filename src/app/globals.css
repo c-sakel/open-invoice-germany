@@ -172,14 +172,39 @@ body {
     0 0 0 2px var(--color-focus),
     0 0 0 6px color-mix(in srgb, var(--color-focus) 16%, transparent);
 }
+/* Auf grauem Grund hebt sich das Feld weiß ab. */
+:is(.bg-well, .bg-well\/60) :is(input:not([type="checkbox"], [type="radio"]), select, textarea).border:not(:focus) {
+  background-color: var(--color-sheet);
+}
 :is(input, select, textarea).border:disabled {
   opacity: 0.6;
 }
 :is(input, select, textarea).border[aria-invalid="true"] {
   box-shadow: 0 0 0 2px var(--color-stamp);
 }
+/* Auch eng gesetzte Felder bleiben gut zu treffen. */
+:is(input:not([type="checkbox"], [type="radio"], [type="color"]), select:not([multiple], [size])).border {
+  min-height: 2.25rem;
+  border-radius: var(--radius-md);
+}
 input:is([type="checkbox"], [type="radio"]) {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
   accent-color: var(--color-pen-fill);
+}
+/* Dateifeld: Knopf wie im übrigen Programm. */
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  min-height: 2.25rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--color-pen-wash);
+  color: var(--color-pen);
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 /* Auswahlfeld mit eigenem Pfeil statt der Darstellung des Betriebssystems. */
 select.border:not([multiple], [size]) {

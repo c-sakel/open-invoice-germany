@@ -295,7 +295,7 @@ export async function pollPostalJobs(
         await notifyPostal(org.orgId, {
           type: "POSTAL_FAILED",
           title: "Postversand: Zugangsdaten abgelehnt",
-          body: "Der Briefdienst hat die Zugangsdaten abgelehnt; der Status-Abgleich ist pausiert. Einstellungen pruefen.",
+          body: "Der Briefdienst hat die Zugangsdaten abgelehnt; der Status-Abgleich ist pausiert. Einstellungen prüfen.",
           invoiceId: first.invoiceId,
           dedupeKey: `POSTAL_FAILED:auth:${org.orgId}:${now.toISOString().slice(0, 10)}`,
           at: now,
@@ -318,7 +318,7 @@ async function failStalePending(now: Date, orgId: string | undefined, result: Po
     take: DEFAULT_LIMIT,
   });
   for (const job of stale) {
-    const message = "Auftrag wurde nicht uebertragen (Vorgang abgebrochen)";
+    const message = "Auftrag wurde nicht übertragen (Vorgang abgebrochen)";
     try {
       const moved = await dbInternal.$transaction(async (tx) => {
         if (!(await transitionPostalJob(tx, job.id, "FAILED", { error: message, finishedAt: now }))) return false;
@@ -331,7 +331,7 @@ async function failStalePending(now: Date, orgId: string | undefined, result: Po
         result.changed += 1;
       }
     } catch (e) {
-      console.error("postal: haengender Auftrag konnte nicht abgeschlossen werden", e instanceof Error ? e.name : "Fehler");
+      console.error("postal: hängender Auftrag konnte nicht abgeschlossen werden", e instanceof Error ? e.name : "Fehler");
       result.skipped.error = (result.skipped.error ?? 0) + 1;
     }
   }
@@ -429,7 +429,7 @@ async function handleNotFound(job: Candidate, mode: "TEST" | "LIVE", now: Date):
     await notifyPostal(job.orgId, {
       type: "POSTAL_FAILED",
       title: "Postversand: Auftrag nicht auffindbar",
-      body: `${job.docNumber}: ${message}. Im Kundenbereich des Briefdienstes pruefen.`,
+      body: `${job.docNumber}: ${message}. Im Kundenbereich des Briefdienstes prüfen.`,
       invoiceId: job.invoiceId,
       dedupeKey: `POSTAL_FAILED:${job.id}:404`,
       at: now,
@@ -547,7 +547,7 @@ async function reconcileJob(
     await notifyPostal(job.orgId, {
       type: "POSTAL_FAILED",
       title: "Postversand unklar",
-      body: `${job.docNumber}: Uebertragung nicht abgleichbar (lange Auftragsliste) — im Kundenbereich des Briefdienstes pruefen, nicht erneut senden.`,
+      body: `${job.docNumber}: Übertragung nicht abgleichbar (lange Auftragsliste) — im Kundenbereich des Briefdienstes prüfen, nicht erneut senden.`,
       invoiceId: job.invoiceId,
       dedupeKey: `POSTAL_FAILED:${job.id}:truncated`,
       at: now,
@@ -555,7 +555,7 @@ async function reconcileJob(
     return "pending";
   }
 
-  const message = redact("Uebertragung nicht nachweisbar — im Kundenbereich des Briefdienstes pruefen", creds);
+  const message = redact("Übertragung nicht nachweisbar — im Kundenbereich des Briefdienstes prüfen", creds);
   const failed = await dbInternal.$transaction(async (tx) => {
     if (!(await transitionPostalJob(tx, job.id, "FAILED", { error: message, finishedAt: now }))) return false;
     await addPostalEvent(tx, { jobId: job.id, orgId: job.orgId, kind: "FAILED", status: "FAILED", data: { error: message, reconciled: false }, at: now });
@@ -576,7 +576,7 @@ async function reconcileJob(
   await notifyPostal(job.orgId, {
     type: "POSTAL_FAILED",
     title: "Postversand nicht nachweisbar",
-    body: `${job.docNumber}: nicht nachweisbar — im Kundenbereich pruefen.`,
+    body: `${job.docNumber}: nicht nachweisbar — im Kundenbereich prüfen.`,
     invoiceId: job.invoiceId,
     dedupeKey: `POSTAL_FAILED:${job.id}:unproven`,
     at: now,

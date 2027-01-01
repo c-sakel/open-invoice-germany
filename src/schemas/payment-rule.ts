@@ -27,7 +27,7 @@ const actionsSchema = z
   .superRefine((actions, ctx) => {
     const seen = new Set<string>();
     for (const [i, a] of actions.entries()) {
-      if (seen.has(a.type)) ctx.addIssue({ code: "custom", path: [i], message: "Jede Aktionsart hoechstens einmal je Regel." });
+      if (seen.has(a.type)) ctx.addIssue({ code: "custom", path: [i], message: "Jede Aktionsart höchstens einmal je Regel." });
       seen.add(a.type);
     }
   });

@@ -56,7 +56,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
     const quote = await tx.quote.findFirst({ where: { id: input.sourceId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!quote) throw new NotFoundError(`Angebot/Auftragsbestaetigung ${input.sourceId} nicht gefunden.`);
     if (!QUOTE_KINDS_ALLOWED.has(quote.kind)) {
-      throw new DownpaymentInvoiceError(`Nur ein Angebot/eine Auftragsbestaetigung kann Quelle einer Abschlagsrechnung sein (kind: ${quote.kind}).`);
+      throw new DownpaymentInvoiceError(`Nur ein Angebot/eine Auftragsbestätigung kann Quelle einer Abschlagsrechnung sein (kind: ${quote.kind}).`);
     }
     if (!QUOTE_STATUS_ALLOWED.has(quote.status)) {
       throw new DownpaymentInvoiceError(`Angebot/Auftragsbestaetigung im Status "${quote.status}" kann nicht angezahlt werden.`);
@@ -66,14 +66,14 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
     // Gelesen wird ueber tx, also auf dem Stand, auf dem auch geschrieben wird.
     const linked = await activeQuoteInvoices(tx, orgId, input.sourceId);
     if (linked.partials.length > 0) {
-      throw new DownpaymentInvoiceError("Auf dieser Quelle bestehen bereits Teilrechnungen — Teil- und Abschlagsrechnungen koennen nicht gemischt werden.");
+      throw new DownpaymentInvoiceError("Auf dieser Quelle bestehen bereits Teilrechnungen — Teil- und Abschlagsrechnungen können nicht gemischt werden.");
     }
     if (linked.converted.length > 0) {
-      throw new DownpaymentInvoiceError(`${quote.number} ist bereits mit der Rechnung ${invoiceLabel(linked.converted[0])} voll berechnet — kein Abschlag mehr moeglich.`);
+      throw new DownpaymentInvoiceError(`${quote.number} ist bereits mit der Rechnung ${invoiceLabel(linked.converted[0])} voll berechnet — kein Abschlag mehr möglich.`);
     }
     const final = finalizedFinal(linked);
     if (final) {
-      throw new DownpaymentInvoiceError(`Fuer ${quote.number} besteht bereits die Schlussrechnung ${invoiceLabel(final)} — kein Abschlag mehr moeglich.`);
+      throw new DownpaymentInvoiceError(`Für ${quote.number} besteht bereits die Schlussrechnung ${invoiceLabel(final)} — kein Abschlag mehr möglich.`);
     }
 
     // Fix-Runde 2 (Ruling Koordinator): Anteilsbasis ist die Gesamtleistung NACH
@@ -82,7 +82,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
     // zu hohen Betrag ausweisen (die 100-%-Grenze verglich ohnehin bereits
     // quote.grossTotalCents, war also inkonsistent zur Bucket-Basis).
     const adjustedTotals = quoteTotals(quote);
-    if (adjustedTotals.breakdown.length === 0) throw new DownpaymentInvoiceError("Die Quelle enthaelt keine abrechenbaren Positionen.");
+    if (adjustedTotals.breakdown.length === 0) throw new DownpaymentInvoiceError("Die Quelle enthält keine abrechenbaren Positionen.");
     const buckets: RateBucket[] = adjustedTotals.breakdown.map((b) => ({
       key: `${b.taxCategory}:${b.taxRate}`,
       taxCategory: b.taxCategory,

@@ -37,7 +37,7 @@ export const spec = {
   update: {
     path: "/api/v1/Recurring/{id}",
     method: "PATCH",
-    summary: "Abo aktualisieren (Wechsel der Abrechnungsart mit bereits erzeugten Rechnungen: 409 TIMING_CHANGE_UNACKNOWLEDGED mit details.gapDays/overlapDays, bestaetigen per acknowledgeTimingChange)",
+    summary: "Abo aktualisieren (Wechsel der Abrechnungsart mit bereits erzeugten Rechnungen: 409 TIMING_CHANGE_UNACKNOWLEDGED mit details.gapDays/overlapDays, bestätigen per acknowledgeTimingChange)",
     scope: "write",
     request: { body: updateRecurringSchema },
     response: apiDataResponseSchema(recurringSchema),

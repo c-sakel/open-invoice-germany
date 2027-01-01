@@ -102,7 +102,7 @@ export async function deletePaymentMethod(orgId: string, id: string): Promise<vo
     const method = await tx.paymentMethod.findFirst({ where: { id, orgId } });
     if (!method) throw new PaymentMethodNotFoundError("Zahlungsmethode nicht gefunden.");
     if (method.isSystem) {
-      throw new SystemPaymentMethodProtectedError("Systemzahlungsmethode kann nicht geloescht werden.");
+      throw new SystemPaymentMethodProtectedError("Systemzahlungsmethode kann nicht gelöscht werden.");
     }
 
     const [invoiceCount, customerCount] = await Promise.all([

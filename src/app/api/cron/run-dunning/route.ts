@@ -17,7 +17,7 @@ async function handle(req: Request) {
   try {
     const [result] = await runScheduledJobs({ jobs: ["dunning"], trigger: "CRON" });
     if (!result) {
-      console.error("cron/run-dunning: Job nicht ausgefuehrt");
+      console.error("cron/run-dunning: Job nicht ausgeführt");
       return NextResponse.json({ error: "Lauf fehlgeschlagen." }, { status: 500 });
     }
     if (!result.ok) {

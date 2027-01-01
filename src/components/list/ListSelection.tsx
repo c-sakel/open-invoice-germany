@@ -22,7 +22,7 @@ const ListSelectionContext = createContext<Ctx | null>(null);
 
 export function useListSelectionContext(): Ctx {
   const c = useContext(ListSelectionContext);
-  if (!c) throw new Error("useListSelectionContext ausserhalb von ListSelectionProvider");
+  if (!c) throw new Error("useListSelectionContext außerhalb von ListSelectionProvider");
   return c;
 }
 

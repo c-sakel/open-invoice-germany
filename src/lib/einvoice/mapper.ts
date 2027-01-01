@@ -243,7 +243,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
   const ctx = invoice.id ?? invoice.number ?? "unbekannt";
   const breakdownParsed = taxBreakdownSchema.safeParse(tryParseJson(invoice.taxBreakdownJson));
   if (!breakdownParsed.success) {
-    console.warn(`mapper: taxBreakdownJson von ${ctx} ungueltig, nutze leere Aufschluesselung`);
+    console.warn(`mapper: taxBreakdownJson von ${ctx} ungültig, nutze leere Aufschlüsselung`);
   }
   const breakdown = breakdownParsed.success ? breakdownParsed.data : [];
   const org = parseSellerSnapshot(invoice.sellerSnapshotJson, invoice.org, ctx);
@@ -426,7 +426,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
       }
       paymentMethodText = pm.invoiceText;
     } else {
-      console.warn(`mapper: Zahlungsmethoden-Snapshot von ${ctx} ungueltig, nutze Org-Konto`);
+      console.warn(`mapper: Zahlungsmethoden-Snapshot von ${ctx} ungültig, nutze Org-Konto`);
     }
   }
 

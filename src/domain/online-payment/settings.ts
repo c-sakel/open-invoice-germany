@@ -220,7 +220,7 @@ export async function setProviderApiKey(orgId: string, providerRaw: unknown, raw
   if (rawKey !== null) {
     const key = providerApiKeySchema.parse(rawKey);
     mode = adapterFor(provider).modeFromKey(key);
-    if (!mode) throw new OnlinePaymentError("Schluessel hat kein gueltiges Format.", "INVALID_KEY");
+    if (!mode) throw new OnlinePaymentError("Schlüssel hat kein gültiges Format.", "INVALID_KEY");
     // Verschluesseln VOR der Transaktion: ohne AUTH_SECRET wird nichts gespeichert.
     keyEnc = encryptSecret(key, PAYMENT_PROVIDER_KEY_PURPOSE);
   }
@@ -251,12 +251,12 @@ export async function setProviderEnabled(orgId: string, providerRaw: unknown, en
     await lockOrganization(tx, orgId);
     const acc = await ensureAccount(tx, orgId, provider);
     if (enabled) {
-      if (!acc.apiKeyEnc) throw new OnlinePaymentError("Zum Einschalten fehlt der API-Schluessel.", "NO_KEY");
+      if (!acc.apiKeyEnc) throw new OnlinePaymentError("Zum Einschalten fehlt der API-Schlüssel.", "NO_KEY");
       if (adapterFor(provider).webhookAuth === "signature" && !acc.webhookSecretEnc) {
-        throw new OnlinePaymentError("Zum Einschalten fehlt der Signaturschluessel.", "NO_WEBHOOK_SECRET");
+        throw new OnlinePaymentError("Zum Einschalten fehlt der Signaturschlüssel.", "NO_WEBHOOK_SECRET");
       }
       if (!appBaseUrlFromEnv()) throw new OnlinePaymentError("Zum Einschalten muss APP_BASE_URL gesetzt sein.", "NO_BASE_URL");
-      if (acc.lastTestOk !== true) throw new OnlinePaymentError("Zum Einschalten ist ein erfolgreicher Verbindungstest noetig.", "NOT_TESTED");
+      if (acc.lastTestOk !== true) throw new OnlinePaymentError("Zum Einschalten ist ein erfolgreicher Verbindungstest nötig.", "NOT_TESTED");
     }
     await tx.paymentProviderAccount.update({ where: { id: acc.id }, data: { enabled } });
     // Live-Konto aktiv: jeder bestehende Link darf nun ausgegeben werden (Mail/Portal geben Links nur bei aktivem Live-Konto aus).
@@ -286,12 +286,12 @@ export async function setProviderEnabled(orgId: string, providerRaw: unknown, en
 export async function setProviderWebhookSecret(orgId: string, providerRaw: unknown, secret: string | null, actor: string): Promise<OnlinePaymentSettingsView> {
   const provider = onlineProviderSchema.parse(providerRaw);
   if (adapterFor(provider).webhookAuth !== "signature") {
-    throw new OnlinePaymentError("Dieser Zahlungsanbieter verwendet keinen Signaturschluessel.", "INVALID_KEY");
+    throw new OnlinePaymentError("Dieser Zahlungsanbieter verwendet keinen Signaturschlüssel.", "INVALID_KEY");
   }
   let enc: string | null = null;
   if (secret !== null) {
     const parsed = providerWebhookSecretSchema.safeParse(secret);
-    if (!parsed.success) throw new OnlinePaymentError("Signaturschluessel hat kein gueltiges Format.", "INVALID_KEY");
+    if (!parsed.success) throw new OnlinePaymentError("Signaturschlüssel hat kein gültiges Format.", "INVALID_KEY");
     // Verschluesseln VOR der Transaktion: ohne AUTH_SECRET wird nichts gespeichert.
     enc = encryptSecret(parsed.data, PAYMENT_WEBHOOK_SECRET_PURPOSE);
   }
@@ -311,7 +311,7 @@ export async function loadWebhookSigningSecret(orgId: string, provider: OnlinePr
   try {
     return decryptSecret(row.webhookSecretEnc, PAYMENT_WEBHOOK_SECRET_PURPOSE);
   } catch {
-    throw new OnlinePaymentError("Signaturschluessel nicht lesbar (AUTH_SECRET gewechselt?).", "KEY_UNREADABLE");
+    throw new OnlinePaymentError("Signaturschlüssel nicht lesbar (AUTH_SECRET gewechselt?).", "KEY_UNREADABLE");
   }
 }
 
@@ -330,10 +330,10 @@ export async function saveProviderOptions(orgId: string, providerRaw: unknown, r
   const input = providerOptionsInputSchema.parse(raw);
   const adapter = adapterFor(provider);
   if (input.allowedMethods && adapter.knownMethods && input.allowedMethods.some((m) => !adapter.knownMethods?.includes(m))) {
-    throw new OnlinePaymentError("Zahlungsmethode wird vom Zahlungsanbieter nicht unterstuetzt.", "INVALID_METHOD");
+    throw new OnlinePaymentError("Zahlungsmethode wird vom Zahlungsanbieter nicht unterstützt.", "INVALID_METHOD");
   }
   if (input.currencies && input.currencies.some((c) => !adapter.supportsCurrency(c))) {
-    throw new OnlinePaymentError("Waehrung wird vom Zahlungsanbieter nicht unterstuetzt.", "CURRENCY");
+    throw new OnlinePaymentError("Währung wird vom Zahlungsanbieter nicht unterstützt.", "CURRENCY");
   }
   await dbInternal.$transaction(async (tx) => {
     await lockOrganization(tx, orgId);
@@ -365,10 +365,10 @@ export async function loadProviderSecret(
   try {
     key = decryptSecret(row.apiKeyEnc, PAYMENT_PROVIDER_KEY_PURPOSE);
   } catch {
-    throw new OnlinePaymentError("Schluessel nicht lesbar (AUTH_SECRET gewechselt?).", "KEY_UNREADABLE");
+    throw new OnlinePaymentError("Schlüssel nicht lesbar (AUTH_SECRET gewechselt?).", "KEY_UNREADABLE");
   }
   const mode = adapterFor(provider).modeFromKey(key);
-  if (!mode) throw new OnlinePaymentError("Schluessel nicht lesbar (AUTH_SECRET gewechselt?).", "KEY_UNREADABLE");
+  if (!mode) throw new OnlinePaymentError("Schlüssel nicht lesbar (AUTH_SECRET gewechselt?).", "KEY_UNREADABLE");
   return { key, keyEnc: row.apiKeyEnc, mode, webhookPathId: row.webhookPathId, enabled: row.enabled };
 }
 
@@ -394,7 +394,7 @@ export async function testProviderConnection(
 ): Promise<{ ok: boolean; methods: string[]; error: string | null }> {
   const provider = onlineProviderSchema.parse(providerRaw);
   const secret = await loadProviderSecret(orgId, provider);
-  if (!secret) throw new OnlinePaymentError("Kein API-Schluessel hinterlegt.", "NO_KEY");
+  if (!secret) throw new OnlinePaymentError("Kein API-Schlüssel hinterlegt.", "NO_KEY");
   // Schluessel und verschluesselter Wert stammen aus einer einzigen Abfrage.
   const testedKeyEnc = secret.keyEnc;
   // Abstand atomar beanspruchen: nur ein gleichzeitiger Aufruf gewinnt.
@@ -417,7 +417,7 @@ export async function testProviderConnection(
     ok = true;
     methods = res.methods;
   } catch (e) {
-    error = e instanceof PaymentProviderError ? e.message : "Verbindung zum Zahlungsanbieter nicht moeglich.";
+    error = e instanceof PaymentProviderError ? e.message : "Verbindung zum Zahlungsanbieter nicht möglich.";
   }
   await dbInternal.$transaction(async (tx) => {
     await lockOrganization(tx, orgId);
@@ -434,6 +434,6 @@ export async function testProviderConnection(
     });
     await logProvider(tx, orgId, acc.id, actor, { provider, changed: ["connectionTest"], mode: secret.mode });
   });
-  if (discarded) return { ok: false, methods: [], error: "Der Schluessel wurde waehrend des Tests geaendert; bitte erneut testen." };
+  if (discarded) return { ok: false, methods: [], error: "Der Schlüssel wurde während des Tests geändert; bitte erneut testen." };
   return { ok, methods, error };
 }

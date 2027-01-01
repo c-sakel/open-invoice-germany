@@ -24,7 +24,7 @@ const hostSchema = z
   .string()
   .min(1)
   .max(253)
-  .refine((h) => !/[\u0000- \u007f/\\:@?#%]/.test(h) || net.isIPv6(h), "Ungueltiger Host");
+  .refine((h) => !/[\u0000- \u007f/\\:@?#%]/.test(h) || net.isIPv6(h), "Ungültiger Host");
 
 export function isBlockedAddress(address: string, env: Env = process.env): boolean {
   return isBlockedAddressShared(address, { allowPrivate: env.INBOUND_MAIL_ALLOW_PRIVATE === "1" });

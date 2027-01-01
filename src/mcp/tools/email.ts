@@ -29,7 +29,7 @@ export function registerEmailTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "Beleg per E-Mail versenden",
       description:
-        "Versendet einen Beleg (Angebot/AB/Proforma, Rechnung/Gutschrift, Lieferschein, Mahnung) per E-Mail. docId per Nummer oder ID. Betreff/Text/Empfaenger frei waehlbar (kein Vorlagenzwang) — templateId optional nur zur Protokollierung, welche Vorlage als Basis diente. Bei einem Rechnungs-/Gutschrift-Entwurf greift die Einstellung autoFinalizeOnSend (§33): ist sie aktiv, wird der Entwurf VOR dem Versand automatisch festgeschrieben; ist sie deaktiviert, wird der Entwurf unveraendert als Entwurf verschickt.",
+        "Versendet einen Beleg (Angebot/AB/Proforma, Rechnung/Gutschrift, Lieferschein, Mahnung) per E-Mail. docId per Nummer oder ID. Betreff/Text/Empfaenger frei wählbar (kein Vorlagenzwang) — templateId optional nur zur Protokollierung, welche Vorlage als Basis diente. Bei einem Rechnungs-/Gutschrift-Entwurf greift die Einstellung autoFinalizeOnSend (§33): ist sie aktiv, wird der Entwurf VOR dem Versand automatisch festgeschrieben; ist sie deaktiviert, wird der Entwurf unverändert als Entwurf verschickt.",
       inputSchema: {
         docType: EmailDocType,
         docId: z.string().min(1).describe("Beleg-Nummer oder -ID"),
@@ -40,8 +40,8 @@ export function registerEmailTools(server: McpServer, ctx: McpToolsContext): voi
         body: z.string().min(1).max(50000),
         signature: z.string().max(5000).optional(),
         copyToSelf: z.boolean().default(false),
-        standardAttachments: z.array(z.string()).optional().describe("Standardanhaenge: exakte Dateinamen oder Kuerzel \"pdf\" / \"xml\". Fehlt das Feld: Vorbelegung wie im Versand-Dialog; leeres Array: keine Standardanhaenge; unbekannter Wert: Fehler"),
-        attachmentIds: z.array(z.string()).optional().describe("IDs bestehender Beleganhaenge, die zusaetzlich mitgesendet werden sollen"),
+        standardAttachments: z.array(z.string()).optional().describe("Standardanhänge: exakte Dateinamen oder Kürzel \"pdf\" / \"xml\". Fehlt das Feld: Vorbelegung wie im Versand-Dialog; leeres Array: keine Standardanhänge; unbekannter Wert: Fehler"),
+        attachmentIds: z.array(z.string()).optional().describe("IDs bestehender Beleganhänge, die zusätzlich mitgesendet werden sollen"),
         templateId: z.string().optional(),
       },
     },

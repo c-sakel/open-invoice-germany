@@ -102,7 +102,7 @@ async function draftFields(orgId: string, s: IncomeSuggestion) {
 /** Datei annehmen. Dieselbe Datei gibt es je Firma nur einmal; war sie verworfen, wird sie wieder zum Entwurf. */
 export async function receiveIncomeFile(orgId: string, bytes: Uint8Array, opts: { fileName: string; channel: IncomeChannel; actor: string; now?: Date }): Promise<ReceiveIncomeResult> {
   if (bytes.byteLength === 0) throw new IncomingFormatError("Die Datei ist leer.", "EMPTY");
-  if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu gross (maximal 15 MB).", "TOO_LARGE");
+  if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu groß (maximal 15 MB).", "TOO_LARGE");
   rateLimit(`income-receive:${orgId}`, { limit: INCOMING_RECEIVE_PER_MINUTE, windowMs: 60_000 });
   const now = opts.now ?? new Date();
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);

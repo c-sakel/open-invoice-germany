@@ -56,7 +56,7 @@ export async function processOnlinePaymentPolls(
     await onOnlinePaymentNotice(a.orgId, {
       type: "ONLINE_PAYMENT_ISSUE",
       title: `Online-Zahlung: Anlage unklar${num ? ` (${num})` : ""}`,
-      body: "Ein Bezahlvorgang konnte nicht sicher angelegt werden. Bitte beim Zahlungsanbieter pruefen, ob dort eine Zahlung eingegangen ist, und ggf. von Hand buchen.",
+      body: "Ein Bezahlvorgang konnte nicht sicher angelegt werden. Bitte beim Zahlungsanbieter prüfen, ob dort eine Zahlung eingegangen ist, und ggf. von Hand buchen.",
       invoiceId: a.payLink.invoiceId,
       dedupeKey: `online:unclear:${a.id}`,
       at: now,
@@ -139,6 +139,6 @@ export async function refreshLatestAttempt(token: string, deps: { transport?: Pa
       ...(deps.now ? { now: deps.now } : {}),
     });
   } catch (e) {
-    console.error("Online-Zahlung: Abgleich der Rueckkehrseite fehlgeschlagen:", describeError(e));
+    console.error("Online-Zahlung: Abgleich der Rückkehrseite fehlgeschlagen:", describeError(e));
   }
 }

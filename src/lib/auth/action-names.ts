@@ -48,7 +48,7 @@ export function resolveActionName(id: string, file: string = manifestPath()): Ac
       const { mtimeMs } = statSync(file);
       if (!cached || cached.file !== file || cached.mtimeMs !== mtimeMs) cached = { file, mtimeMs, names: parseActionManifest(readFileSync(file, "utf8")) };
     } catch {
-      console.error(`Rechte: ${MANIFEST} ist nicht lesbar. Server-Aktionen sind nur fuer Inhaber moeglich.`);
+      console.error(`Rechte: ${MANIFEST} ist nicht lesbar. Server-Aktionen sind nur für Inhaber möglich.`);
       return null;
     }
   }

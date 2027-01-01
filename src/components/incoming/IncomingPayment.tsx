@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { maskIban } from "@/lib/iban";
 import { GIROCODE_BLOCK_TEXT, PAYMENT_NOTICE, formatBp, formatIncomingMoney, formatIsoDay } from "./incoming-ui";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface PaymentView {
   iban: string | null;
@@ -42,7 +43,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     <button
       type="button"
       aria-label={`${label} kopieren`}
-      className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-0.5 text-xs text-ink-soft hover:bg-paper"
+      className={buttonClass("secondary", "sm")}
       onClick={() => {
         void navigator.clipboard
           ?.writeText(value)
@@ -120,7 +121,7 @@ export function IncomingPayment({ payment, images, skonto, ibanWarning }: Props)
       {payment.girocodes.length > 0 && qrGated ? (
         <div className="space-y-2">
           <p className="text-ink-soft">Der GiroCode wird erst gezeigt, wenn die neue Bankverbindung geprüft ist.</p>
-          <button type="button" className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 font-medium text-ink hover:bg-surface" onClick={() => setQrConfirmed(true)}>
+          <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setQrConfirmed(true)}>
             Bankverbindung beim Lieferanten bestätigt – GiroCode anzeigen
           </button>
         </div>

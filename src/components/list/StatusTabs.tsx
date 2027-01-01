@@ -60,7 +60,7 @@ export function StatusTabs({
             className={`snap-center ${chipClass(isActive)}`}
           >
             {tab.label}
-            {tab.count != null && <span className={`ml-1.5 text-[0.8125rem] tabular-nums ${isActive ? "" : "opacity-90"}`}>{tab.count}</span>}
+            {tab.count != null && <span className={`ml-1.5 text-[0.8125rem] tabular-nums ${isActive ? "" : "text-ink-muted"}`}>{tab.count}</span>}
           </Link>
         );
       })}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 interface EndpointRow {
   id: string;
@@ -23,6 +24,27 @@ interface DeliveryRow {
   deliveredAt: string | null;
   nextAttemptAt: string;
 }
+
+const WEBHOOK_EVENT_LABELS: Record<string, string> = {
+  "invoice.finalized": "Rechnung fertiggestellt",
+  "invoice.cancelled": "Rechnung storniert",
+  "invoice.paid": "Rechnung bezahlt",
+  "payment.recorded": "Zahlung erfasst",
+  "payment.reversed": "Zahlung zurückgenommen",
+  "quote.sent": "Angebot versendet",
+  "quote.accepted": "Angebot angenommen",
+  "quote.rejected": "Angebot abgelehnt",
+  "delivery_note.created": "Lieferschein erstellt",
+  "email.sent": "E-Mail versendet",
+  "email.failed": "E-Mail nicht zugestellt",
+  "dunning.created": "Mahnung erstellt",
+  "postal.submitted": "Brief beauftragt",
+  "postal.done": "Brief verschickt",
+  "postal.failed": "Brief fehlgeschlagen",
+  "postal.cancelled": "Brief abgebrochen",
+  "payment_rule.triggered": "Regel nach Zahlungseingang ausgelöst",
+};
+const DELIVERY_STATUS: Record<string, string> = { PENDING: "wartet", DELIVERED: "zugestellt", FAILED: "fehlgeschlagen", DEAD: "aufgegeben" };
 
 function fmt(iso: string | null): string {
   if (!iso) return "—";
@@ -101,7 +123,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
   }
 
   async function rotateSecret(ep: EndpointRow) {
-    if (!confirm("Secret wirklich neu erzeugen? Das alte Secret wird sofort ungueltig.")) return;
+    if (!confirm("Secret wirklich neu erzeugen? Das alte Secret wird sofort ungültig.")) return;
     setBusyId(ep.id);
     const res = await fetch(`/api/webhooks/${ep.id}`, {
       method: "PATCH",
@@ -131,7 +153,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
     const a = j.attempt;
     setTestResult((t) => ({
       ...t,
-      [ep.id]: a ? `${a.outcome === "delivered" ? "Erfolgreich" : a.outcome === "dead" ? "Fehlgeschlagen (DEAD)" : "Fehlgeschlagen (Wiederholung geplant)"} — HTTP ${a.status ?? "—"}${a.error ? `: ${a.error}` : ""}` : "Unbekanntes Ergebnis.",
+      [ep.id]: a ? `${a.outcome === "delivered" ? "Erfolgreich" : a.outcome === "dead" ? "Fehlgeschlagen" : "Fehlgeschlagen (Wiederholung geplant)"} — HTTP ${a.status ?? "—"}${a.error ? `: ${a.error}` : ""}` : "Unbekanntes Ergebnis.",
     }));
     if (openDeliveries[ep.id]) await loadDeliveries(ep);
   }
@@ -170,11 +192,12 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
         </div>
       )}
 
-      <div className="space-y-3 rounded-[var(--radius-control)] bg-well/60 p-4">
-        <h2 className="text-sm font-semibold text-ink">Neuer Endpunkt</h2>
+      <div className="space-y-4 card p-5">
+        <h2 className="text-sm font-semibold text-ink">Neuer Webhook</h2>
         <div>
-          <label className="block text-xs font-medium text-ink-soft">Ziel-URL (https)</label>
+          <label htmlFor="webhook-url" className="block text-xs font-medium text-ink-soft">Zieladresse (https)</label>
           <input
+            id="webhook-url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://beispiel.example/webhook"
@@ -183,11 +206,11 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
         </div>
         <div>
           <span className="block text-xs font-medium text-ink-soft">Ereignisse</span>
-          <div className="mt-1 grid grid-cols-2 gap-1 sm:grid-cols-3">
+          <div className="mt-2 grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
             {availableEvents.map((ev) => (
-              <label key={ev} className="flex items-center gap-1 text-xs">
+              <label key={ev} className="flex min-h-6 items-center gap-2 text-sm" title={ev}>
                 <input type="checkbox" checked={events.includes(ev)} onChange={() => toggleEvent(ev)} />
-                {ev}
+                {WEBHOOK_EVENT_LABELS[ev] ?? ev}
               </label>
             ))}
           </div>
@@ -197,35 +220,35 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
           type="button"
           onClick={create}
           disabled={creating}
-          className="rounded bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
+          className={buttonClass("primary", "sm")}
         >
           {creating ? "Wird angelegt…" : "Anlegen"}
         </button>
       </div>
 
       <div className="space-y-3">
-        {endpoints.length === 0 && <p className="text-sm text-ink-muted">Noch keine Webhook-Endpunkte.</p>}
+        {endpoints.length === 0 && <p className="text-sm text-ink-muted">Noch keine Webhooks.</p>}
         {endpoints.map((ep) => (
-          <div key={ep.id} className="rounded-[var(--radius-control)] bg-well/60 p-4 text-sm">
+          <div key={ep.id} className="card p-5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-mono text-xs">{ep.url}</p>
-                <p className="mt-1 text-xs text-ink-muted">{ep.events.join(", ")}</p>
+                <p className="mt-1 text-xs text-ink-muted">{ep.events.map((ev) => WEBHOOK_EVENT_LABELS[ev] ?? ev).join(", ")}</p>
                 <p className="mt-1 text-xs text-ink-muted">
                   {ep.active ? "aktiv" : "deaktiviert"} · angelegt {fmt(ep.createdAt)}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => toggleActive(ep)} disabled={busyId === ep.id} className="rounded-[var(--radius-control)] border border-rule-strong px-2 py-1 text-xs disabled:opacity-50">
+                <button type="button" onClick={() => toggleActive(ep)} disabled={busyId === ep.id} className={buttonClass("secondary", "sm")}>
                   {ep.active ? "Deaktivieren" : "Aktivieren"}
                 </button>
-                <button type="button" onClick={() => rotateSecret(ep)} disabled={busyId === ep.id} className="rounded-[var(--radius-control)] border border-rule-strong px-2 py-1 text-xs disabled:opacity-50">
+                <button type="button" onClick={() => rotateSecret(ep)} disabled={busyId === ep.id} className={buttonClass("secondary", "sm")}>
                   Secret erneuern
                 </button>
-                <button type="button" onClick={() => testDelivery(ep)} disabled={busyId === ep.id} className="rounded-[var(--radius-control)] border border-rule-strong px-2 py-1 text-xs disabled:opacity-50">
+                <button type="button" onClick={() => testDelivery(ep)} disabled={busyId === ep.id} className={buttonClass("secondary", "sm")}>
                   Test-Zustellung
                 </button>
-                <button type="button" onClick={() => toggleDeliveries(ep)} className="rounded-[var(--radius-control)] border border-rule-strong px-2 py-1 text-xs">
+                <button type="button" onClick={() => toggleDeliveries(ep)} className={buttonClass("secondary", "sm")}>
                   {openDeliveries[ep.id] ? "Protokoll ausblenden" : "Zustellprotokoll"}
                 </button>
               </div>
@@ -234,9 +257,9 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
             {testResult[ep.id] && <p className="mt-2 text-xs text-ink-soft">{testResult[ep.id]}</p>}
 
             {openDeliveries[ep.id] && (
-              <div className="mt-3 overflow-x-auto rounded border border-rule">
+              <div tabIndex={0} role="region" aria-label="Zustellungen" className="mt-3 overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-paper text-left uppercase tracking-wide text-ink-muted">
+                  <thead className="text-left text-ink-muted">
                     <tr>
                       <th className="px-2 py-1">Ereignis</th>
                       <th className="px-2 py-1">Status</th>
@@ -244,14 +267,14 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
                       <th className="px-2 py-1">Antwortcode</th>
                       <th className="px-2 py-1">Angelegt</th>
                       <th className="px-2 py-1">Zugestellt</th>
-                      <th className="px-2 py-1" />
+                      <th className="px-2 py-1"><span className="sr-only">Aktion</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-rule">
                     {(openDeliveries[ep.id] ?? []).map((d) => (
                       <tr key={d.id}>
-                        <td className="px-2 py-1">{d.event}</td>
-                        <td className="px-2 py-1">{d.status}</td>
+                        <td className="px-2 py-1">{WEBHOOK_EVENT_LABELS[d.event] ?? d.event}</td>
+                        <td className="px-2 py-1">{DELIVERY_STATUS[d.status] ?? d.status}</td>
                         <td className="px-2 py-1">{d.attempts}</td>
                         <td className="px-2 py-1">{d.responseCode ?? "—"}</td>
                         <td className="px-2 py-1">{fmt(d.createdAt)}</td>
@@ -263,7 +286,7 @@ export function WebhooksManager({ initialEndpoints, availableEvents }: { initial
                             disabled={busyId === d.id}
                             className="text-xs font-medium text-pen underline disabled:opacity-50"
                           >
-                            Replay
+                            Erneut senden
                           </button>
                         </td>
                       </tr>

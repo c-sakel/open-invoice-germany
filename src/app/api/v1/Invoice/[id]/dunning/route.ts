@@ -46,7 +46,7 @@ export const spec = {
   create: {
     path: "/api/v1/Invoice/{id}/dunning",
     method: "POST",
-    summary: "Naechste Mahnstufe fuer eine Rechnung erstellen (liefert die erzeugte Mahnung)",
+    summary: "Nächste Mahnstufe für eine Rechnung erstellen (liefert die erzeugte Mahnung)",
     scope: "send",
     request: { body: bodySchema },
     response: apiDataResponseSchema(dunningActionResponseSchema),

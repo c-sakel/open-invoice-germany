@@ -38,7 +38,7 @@ export async function processIncomingDue(orgId: string, now: Date, enabled: Set<
       const created = await createNotification({
         orgId,
         type: "INCOMING_DUE",
-        title: `${label} ${overdue ? "ueberfaellig seit" : "faellig am"} ${fmtDe(due)}`,
+        title: `${label} ${overdue ? "überfällig seit" : "fällig am"} ${fmtDe(due)}`,
         link: `/eingang/${r.id}`,
         entityType: "INCOMING_INVOICE",
         entityId: r.id,

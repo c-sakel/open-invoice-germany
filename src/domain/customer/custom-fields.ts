@@ -74,7 +74,7 @@ export async function upsertCustomFieldDefinition(orgId: string, rawInput: unkno
     where: { orgId, key: input.key, ...(id ? { id: { not: id } } : {}) },
   });
   if (conflict) {
-    throw new InvalidOperationError(`Kundenfeld-Schluessel "${input.key}" ist in dieser Organisation bereits vergeben.`);
+    throw new InvalidOperationError(`Kundenfeld-Schlüssel "${input.key}" ist in dieser Organisation bereits vergeben.`);
   }
 
   const data = {

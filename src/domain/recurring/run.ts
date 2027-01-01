@@ -78,7 +78,7 @@ export async function emitOne(
     const hasUsageLines = rec.lines.some((l) => l.billing === "USAGE");
     // Batch und Rueckfall: Faelligkeit nach der Sperre erneut pruefen, damit nichts vorgezogen wird.
     if (requireDue && !isRunDue(periodDate, now, hasUsageLines)) {
-      throw new RecurringNotDueError("Abo ist (nicht mehr) faellig.");
+      throw new RecurringNotDueError("Abo ist (nicht mehr) fällig.");
     }
     if (hasUsageLines && !isRunDue(periodDate, now, true)) {
       throw new RecurringNotDueError(
@@ -141,7 +141,7 @@ export async function emitRecurringNow(recurringId: string, opts: RunOptions = {
   if (head?.collectiveBilling) {
     const { outcome } = await emitCollective(recurringId, now, actor, { mode: "manual", provider: opts.provider });
     // Im manuellen Modus wird nie zurueckgestellt (nicht faellige Verbrauchsmitglieder verlassen die Gruppe).
-    if ("deferred" in outcome) throw new RecurringError("Sammelrechnung: unerwartet zurueckgestellt.");
+    if ("deferred" in outcome) throw new RecurringError("Sammelrechnung: unerwartet zurückgestellt.");
     return outcome;
   }
   const { result } = await emitOne(recurringId, now, actor, opts.provider);

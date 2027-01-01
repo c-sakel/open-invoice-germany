@@ -63,14 +63,14 @@ describe("Exportbereich", () => {
 describe("Vorschau", () => {
   const preview: PreviewDto = {
     mode: "PERIOD", months: ["2096-03"], lineCount: 4, itemCount: 3, manualCount: 1, debtorCount: 1, newDebtors: 1,
-    issues: [{ code: "MISSING_MAPPING", message: "Kein Konto zugeordnet fuer REVENUE REGULAR|S|19", key: "REVENUE REGULAR|S|19", documents: ["RE-1"] }],
+    issues: [{ code: "MISSING_MAPPING", message: "Kein Konto zugeordnet für REVENUE REGULAR|S|19", key: "REVENUE REGULAR|S|19", documents: ["RE-1"] }],
     manual: [{ reference: "RE-7", month: "2096-03", reason: "Fremdwaehrungszahlung", amountCents: 12345, currency: "USD" }],
     repeats: [{ month: "2096-03", exportId: "e1", createdAt: "2096-04-01T00:00:00.000Z", identical: false }],
   };
   it("zeigt Zähler, Issues mit Belegnummern, MANUAL-Liste und Wiederholung", () => {
     const html = renderToStaticMarkup(<DatevPreview preview={preview} />);
     expect(html).toContain("3 Posten, 4 Buchungszeilen, 1 manuell nachzubuchen");
-    expect(html).toContain("Kein Konto zugeordnet fuer REVENUE REGULAR|S|19");
+    expect(html).toContain("Kein Konto zugeordnet für REVENUE REGULAR|S|19");
     expect(html).toContain("RE-1");
     expect(html).toContain("Manuell nachzubuchen (1)");
     expect(html).toContain("RE-7");

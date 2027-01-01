@@ -110,7 +110,7 @@ describe("Einstellungen", () => {
   });
 });
 
-describe("Bankzugaenge", () => {
+describe("Bankzugänge", () => {
   it("legt hoechstens drei an, archivierte zaehlen nicht", async () => {
     const orgId = await mkOrg("Limit");
     const a = await mkConn(orgId, { label: "A" });
@@ -238,7 +238,7 @@ describe("PIN-Modi", () => {
   });
 
   it("nach Schluesselwechsel bleibt die Sperre bestehen (Zustand, nicht HMAC)", async () => {
-    const orgId = await mkOrg("Schluessel");
+    const orgId = await mkOrg("Schlüssel");
     const v = await mkConn(orgId);
     fake.syncAnswers.push(new FintsError("PIN_REJECTED", ["9931"]));
     await expect(connectBankConnection(orgId, v.id, { pin: PIN }, actor, NOW)).rejects.toMatchObject({ code: "PIN_REJECTED" });

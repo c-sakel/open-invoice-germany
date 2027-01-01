@@ -99,7 +99,7 @@ function toView(row: ExportRow): DatevExportView {
  */
 export async function runDatevExport(orgId: string, rawReq: unknown, actor: string, now: Date = new Date()): Promise<DatevExportView> {
   const req = parseExportRequest(rawReq);
-  if (req.dryRun === true) throw new DatevExportError("INVALID_PERIOD", "Eine Vorschau (dryRun) erzeugt keinen Export; dafuer die Vorschau-Funktion verwenden.");
+  if (req.dryRun === true) throw new DatevExportError("INVALID_PERIOD", "Eine Vorschau (dryRun) erzeugt keinen Export; dafür die Vorschau-Funktion verwenden.");
   let writtenPath: string | null = null;
   try {
     const row = await withChangeLogRetry(() =>
@@ -113,19 +113,19 @@ export async function runDatevExport(orgId: string, rawReq: unknown, actor: stri
         const built = await buildDatevRun(tx, orgId, req, now);
         const { plan } = built;
         if (req.mode === "PERIOD" && plan.repeats.length > 0 && !req.repeat) {
-          throw new DatevExportError("ALREADY_EXPORTED", "Fuer diese Monate existiert bereits ein Export. Zum Wiederholen die Wiederholung ausdruecklich freigeben.", {
+          throw new DatevExportError("ALREADY_EXPORTED", "Für diese Monate existiert bereits ein Export. Zum Wiederholen die Wiederholung ausdrücklich freigeben.", {
             months: plan.repeats.map((r) => r.month),
           });
         }
         if (plan.issues.length > 0) {
           const codes = plan.issues.map((i) => i.code);
           const code = codes.includes("MISSING_MAPPING") ? "MISSING_MAPPING" : plan.issues[0].code;
-          throw new DatevExportError(code, `Export nicht moeglich: ${plan.issues.length} fehlende Angabe(n) in der Kontenzuordnung bzw. den Einstellungen.`, { issues: plan.issues });
+          throw new DatevExportError(code, `Export nicht möglich: ${plan.issues.length} fehlende Angabe(n) in der Kontenzuordnung bzw. den Einstellungen.`, { issues: plan.issues });
         }
         if (plan.items.length === 0 || built.zip === null) {
           throw new DatevExportError(
             "NOTHING_TO_EXPORT",
-            req.mode === "SUPPLEMENT" ? "Keine nachtraeglichen Buchungen in bereits exportierten Monaten." : "Keine Belege oder Zahlungen im Zeitraum.",
+            req.mode === "SUPPLEMENT" ? "Keine nachträglichen Buchungen in bereits exportierten Monaten." : "Keine Belege oder Zahlungen im Zeitraum.",
           );
         }
         const id = randomUUID();
@@ -212,7 +212,7 @@ export async function readDatevExportFile(orgId: string, exportId: string): Prom
   if (!row) throw new DatevExportError("NOT_FOUND", "Export nicht gefunden.");
   const bytes = await readArchiveFile(row.archivePath);
   if (bytes === null) throw new DatevExportError("FILE_TAMPERED", "Die Exportdatei fehlt im Archiv.");
-  if (sha256Hex(bytes) !== row.sha256) throw new DatevExportError("FILE_TAMPERED", "Die Exportdatei stimmt nicht mehr mit dem Protokoll ueberein.");
+  if (sha256Hex(bytes) !== row.sha256) throw new DatevExportError("FILE_TAMPERED", "Die Exportdatei stimmt nicht mehr mit dem Protokoll überein.");
   const range = row.fromMonth === row.toMonth ? row.fromMonth : `${row.fromMonth}_${row.toMonth}`;
   return { bytes, filename: `DATEV-Export_${range}${row.mode === "SUPPLEMENT" ? "_Nachtrag" : ""}_${row.id.slice(0, 8)}.zip` };
 }

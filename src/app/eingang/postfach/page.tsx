@@ -11,6 +11,7 @@ import { INBOUND_PAGE_SIZE, listInboundPage, type InboundAttachmentRow } from "@
 import { DISCARD_RESTORE_DAYS } from "@/domain/mailbox/limits";
 import { InboundMailList, type InboundRowView } from "@/components/mailbox/InboundMailList";
 import { INBOX_TABS, INBOX_TAB_LABELS, STAGING_NOTICE, parseInboxTab, tabStatuses } from "@/components/mailbox/mailbox-ui";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,7 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
         backHref="/eingang"
         backLabel="Belege"
         actions={
-          <Link href="/einstellungen/postfach" className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+          <Link href="/einstellungen/postfach" className={buttonClass("secondary")}>
             Einstellungen
           </Link>
         }

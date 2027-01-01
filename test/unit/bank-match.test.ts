@@ -157,7 +157,7 @@ describe("suggestMatches", () => {
   });
 });
 
-describe("Rueckbuchungen", () => {
+describe("Rückbuchungen", () => {
   it("liefern nie einen Zahlungsvorschlag", () => {
     const c = ctx([inv("RE-50123", 11900)]);
     expect(suggestMatches(tx({ isReturn: true, remittance: "RE-50123" }), c)).toEqual([]);

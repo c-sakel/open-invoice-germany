@@ -40,7 +40,7 @@ export const exchangeRateSchema = z.object({
   source: z.enum(["ECB", "MONTHLY"]).describe("ECB = Tageskurs, MONTHLY = Monatsdurchschnitt (rateDate = Monatserster)"),
   currency: z.string(),
   rateDate: z.string(),
-  rate: z.string().describe("Einheiten Fremdwaehrung je 1 EUR, z. B. 1.1214"),
+  rate: z.string().describe("Einheiten Fremdwährung je 1 EUR, z. B. 1.1214"),
   origin: z.string().describe("COMPUTED | IMPORTED | MANUAL"),
   note: z.string().nullable(),
   fetchedAt: z.string().nullable(),
@@ -48,7 +48,7 @@ export const exchangeRateSchema = z.object({
 
 export const exchangeRatePickSchema = z.object({
   currency: z.string(),
-  rate: z.string().describe("Einheiten Fremdwaehrung je 1 EUR, z. B. 1.1214"),
+  rate: z.string().describe("Einheiten Fremdwährung je 1 EUR, z. B. 1.1214"),
   rateDate: z.string(),
   source: z.enum(["BMF_MONTHLY", "ECB_DAILY"]),
 });

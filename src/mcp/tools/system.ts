@@ -86,7 +86,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "API-Anfrageprotokoll",
       description:
-        "Listet protokollierte REST-API-Anfragen (Phase 12d) zur Fehlersuche: Zeit, Methode, Pfad, Status, Dauer, Schluessel. Das Protokoll ist standardmaessig AUS (Einstellungen -> API); ohne Einschaltung ist die Liste leer. Bodies erscheinen nur, wenn zusaetzlich 'Bodies mitschreiben' aktiv ist — gekuerzt auf 2 KB und mit geschwaerzten Geheimnissen.",
+        "Listet protokollierte REST-API-Anfragen (Phase 12d) zur Fehlersuche: Zeit, Methode, Pfad, Status, Dauer, Schlüssel. Das Protokoll ist standardmäßig AUS (Einstellungen -> API); ohne Einschaltung ist die Liste leer. Bodies erscheinen nur, wenn zusätzlich 'Bodies mitschreiben' aktiv ist — gekürzt auf 2 KB und mit geschwärzten Geheimnissen.",
       inputSchema: { ...apiRequestLogFilterSchema.shape },
     },
     async (args): Promise<Result> => {
@@ -122,7 +122,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
         iban: z.string().optional(),
         bic: z.string().optional(),
         bankName: z.string().optional(),
-        accountHolder: z.string().optional().describe("Kontoinhaber/-in fuer GiroCode/Fusszeile/E-Rechnung (leer = Firmenname)"),
+        accountHolder: z.string().optional().describe("Kontoinhaber/-in für GiroCode/Fusszeile/E-Rechnung (leer = Firmenname)"),
         sepaCreditorId: organizationFieldsSchema.shape.sepaCreditorId.describe("SEPA-Gläubiger-ID für Lastschriften (BT-90); ohne Angabe bleibt der Bestand, Leeren nur in der Oberfläche"),
         smallBusiness: z.boolean().optional().describe("Kleinunternehmer nach § 19 UStG; true setzt das Standardschema auf KLEINUNTERNEHMER, falls es REGULAR ist, false setzt es von KLEINUNTERNEHMER auf REGULAR"),
         defaultTaxScheme: TaxScheme.optional().describe("Standard-Steuerschema, ohne Angabe bei der Einrichtung REGULAR"),
@@ -217,7 +217,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "Auswertung abrufen",
       description:
-        "Liefert eine Auswertung (Phase 12e): revenue (Netto-Umsatz je Monat, Gutschriften abgezogen), top-customers (nach Netto, je Waehrung), status (Rechnungen je effektivem Status und Waehrung), payment-behaviour (Ø Tage bis zur Zahlung, Puenktlichkeitsanteil), cash-in (Zahlungseingang je Monat/Waehrung), quote-outcome (Angebotsquote), top-products (Nettoumsatz je Produkt) oder recurring-run-rate (monatlich wiederkehrender Netto-Umsatz aktiver Abos). Optional je Kunde (customer) und ueber n Monate (months, Default 12; nicht bei status/payment-behaviour/recurring-run-rate) und Zeilenzahl (limit, nur bei top-customers und top-products). Mit format=csv kommt statt JSON eine CSV-Tabelle (Semikolon, Dezimalkomma).",
+        "Liefert eine Auswertung (Phase 12e): revenue (Netto-Umsatz je Monat, Gutschriften abgezogen), top-customers (nach Netto, je Währung), status (Rechnungen je effektivem Status und Währung), payment-behaviour (Ø Tage bis zur Zahlung, Pünktlichkeitsanteil), cash-in (Zahlungseingang je Monat/Waehrung), quote-outcome (Angebotsquote), top-products (Nettoumsatz je Produkt) oder recurring-run-rate (monatlich wiederkehrender Netto-Umsatz aktiver Abos). Optional je Kunde (customer) und über n Monate (months, Default 12; nicht bei status/payment-behaviour/recurring-run-rate) und Zeilenzahl (limit, nur bei top-customers und top-products). Mit format=csv kommt statt JSON eine CSV-Tabelle (Semikolon, Dezimalkomma).",
       // Fix M7 (Abschluss-Review): `reportQueryFieldsSchema.shape` als einzige Quelle fuer
       // type/months/limit (kein zweites, redundant getipptes Feld-Set mehr) — nur
       // `customerId` wird durch `customer` ersetzt: jedes andere Tool nimmt eine Kunden-ID

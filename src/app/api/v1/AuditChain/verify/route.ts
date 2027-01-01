@@ -21,7 +21,7 @@ export const spec = {
   create: {
     path: "/api/v1/AuditChain/verify",
     method: "POST",
-    summary: "Hash-Kette des Aenderungsprotokolls jetzt pruefen",
+    summary: "Hash-Kette des Änderungsprotokolls jetzt prüfen",
     scope: "admin",
     request: { body: auditChainVerifyInputSchema },
     response: apiDataResponseSchema(z.unknown()),

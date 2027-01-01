@@ -8,6 +8,7 @@ import { PROVIDER_LABEL } from "@/domain/online-payment/ui";
 import { ONLINE_PROVIDERS, type OnlineProvider } from "@/lib/payment/types";
 import { inputCls, ErrorBanner } from "@/components/forms/fields";
 import { ProviderAccountSection } from "./ProviderAccountSection";
+import { buttonClass } from "@/components/ui/Button";
 
 export function OnlinePaymentSettingsForm({
   initial,
@@ -111,7 +112,7 @@ export function OnlinePaymentSettingsForm({
           In E-Mails erscheint der Link nur, wenn die Vorlage den Platzhalter <code>{"{{invoice.paymentLink}}"}</code> enthält. Vorlagen pflegen Sie unter{" "}
           <Link href="/einstellungen/vorlagen" className="text-pen hover:underline">Textvorlagen</Link>.
         </p>
-        <button type="submit" disabled={pending} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+        <button type="submit" disabled={pending} className={buttonClass("primary")}>
           Vorgaben speichern
         </button>
       </form>

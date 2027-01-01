@@ -4,6 +4,7 @@ import type { ZmReport } from "@/domain/accounting/report/zm/report";
 import { dayLabel } from "../accounting-ui";
 import { ReportNotices } from "./ReportHeader";
 import { ZM_CLARIFY_REASON_TEXT, ZM_ROUNDING_UNVERIFIED_TEXT, ZM_WARNING_TEXT, eur, euroWhole } from "./report-ui";
+import { buttonClass } from "@/components/ui/Button";
 
 const KIND_TEXT: Readonly<Record<"L" | "S", string>> = { L: "Lieferung (innergemeinschaftlich)", S: "sonstige Leistung (§ 3a Abs. 2 UStG)" };
 
@@ -71,12 +72,12 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
 
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         {csvBlockedText === null ? (
-          <a href={csvHref} className="inline-flex items-center rounded-[var(--radius-control)] bg-pen-fill px-3.5 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+          <a href={csvHref} className={buttonClass("primary", "sm")}>
             CSV für das BZSt-Portal herunterladen
           </a>
         ) : (
           <>
-            <button type="button" disabled className="inline-flex cursor-not-allowed items-center rounded-[var(--radius-control)] bg-pen-fill px-3.5 py-2 text-sm font-medium text-on-accent opacity-50">
+            <button type="button" disabled className={`${buttonClass("primary", "sm")} cursor-not-allowed opacity-50`}>
               CSV für das BZSt-Portal herunterladen
             </button>
             <span role="status" className="text-sm text-stamp" data-csv-blocked>

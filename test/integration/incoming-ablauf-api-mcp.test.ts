@@ -375,7 +375,7 @@ describe("MCP", () => {
     expect((byContact.data as { id: string }[]).map((r) => r.id)).toEqual([imageId]);
   });
 
-  it("export: dryRun schreibt nichts, Lauf schreibt die Datei (nie ueberschrieben), Fehler bei bad outputDir", async () => {
+  it("export: dryRun schreibt nichts, Lauf schreibt die Datei (nie überschrieben), Fehler bei bad outputDir", async () => {
     const dry = await call("export_incoming_invoices", { from: shift(today, -1), to: shift(today, 1), dryRun: true, outputDir: outDir });
     expect(dry.isError).toBeUndefined();
     expect(parse(dry)).toMatchObject({ count: expect.any(Number), bytes: expect.any(Number) });

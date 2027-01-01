@@ -121,7 +121,7 @@ export function AttachmentPanel({
         onCountChange?.(items.filter((a) => a.id !== id).length);
       } else {
         const j = await res.json().catch(() => ({}));
-        setError(j.error ?? "Loeschen fehlgeschlagen.");
+        setError(j.error ?? "Löschen fehlgeschlagen.");
       }
     } finally {
       setDeleting(false);

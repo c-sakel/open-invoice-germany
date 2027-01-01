@@ -43,7 +43,7 @@ function classifyError(e: unknown): { status: number; message: string } {
   if (e instanceof RelationError) {
     return { status: 404, message: e.message };
   }
-  if (e instanceof Error && e.message.includes("ueberschreiten insgesamt")) {
+  if (e instanceof Error && e.message.includes("überschreiten insgesamt")) {
     return { status: 400, message: e.message };
   }
   console.error("POST /api/attachments:", describeError(e));
@@ -56,25 +56,25 @@ export async function POST(req: Request) {
   const contentLengthHeader = req.headers.get("content-length");
   const contentLength = contentLengthHeader === null ? NaN : Number(contentLengthHeader);
   if (!Number.isFinite(contentLength) || contentLength > MAX_ATTACHMENT_TOTAL_BYTES_PER_DOC + CONTENT_LENGTH_TOLERANCE_BYTES) {
-    return NextResponse.json({ error: "Anfrage zu gross" }, { status: 413 });
+    return NextResponse.json({ error: "Anfrage zu groß" }, { status: 413 });
   }
 
   let formData: FormData;
   try {
     formData = await req.formData();
   } catch {
-    return NextResponse.json({ error: "Ungueltige multipart-Anfrage." }, { status: 400 });
+    return NextResponse.json({ error: "Ungültige multipart-Anfrage." }, { status: 400 });
   }
 
   const parsedFields = fieldsSchema.safeParse({ docType: formData.get("docType"), docId: formData.get("docId") });
   if (!parsedFields.success) {
-    return NextResponse.json({ error: "docType/docId fehlen oder sind ungueltig." }, { status: 400 });
+    return NextResponse.json({ error: "docType/docId fehlen oder sind ungültig." }, { status: 400 });
   }
   const { docType, docId } = parsedFields.data;
 
   const files = formData.getAll("files").filter((f): f is File => f instanceof File);
   if (files.length === 0) {
-    return NextResponse.json({ error: "Keine Datei uebergeben." }, { status: 400 });
+    return NextResponse.json({ error: "Keine Datei übergeben." }, { status: 400 });
   }
 
   let org: Awaited<ReturnType<typeof getActiveOrg>>;
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
   for (const f of files) {
     try {
       if (f.size > MAX_ATTACHMENT_FILE_BYTES) {
-        throw new AttachmentValidationError(`Datei "${f.name}" ueberschreitet die Groesse von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
+        throw new AttachmentValidationError(`Datei "${f.name}" überschreitet die Größe von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
       }
       const buffer = Buffer.from(await f.arrayBuffer());
       const row = await addAttachment(org.id, docType, docId, { filename: f.name, mime: f.type || "application/octet-stream", buffer }, actor);

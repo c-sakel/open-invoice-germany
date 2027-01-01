@@ -51,6 +51,7 @@ import { normalizeVatId } from "@/lib/vat-id";
 import { autoSendLabel, canRetryAutoSend, loadAutoSendView } from "@/domain/recurring/auto-send-view";
 import { collectiveBlockRanges } from "@/domain/recurring/collective";
 import { CollectiveOriginCard } from "./_parts/CollectiveOriginCard";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -241,13 +242,13 @@ export default async function InvoiceDetail({
       actions={
         <>
           {/* I1 (Fix-Welle): PDF-Knopf wie auf Dokument-/Lieferscheinseite — rendert auch Entwuerfe. */}
-          <a href={`/api/invoices/${invoice.id}/pdf`} target="_blank" className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+          <a href={`/api/invoices/${invoice.id}/pdf`} target="_blank" className={buttonClass("secondary", "sm")}>
             PDF
           </a>
           <SendEmailDialog docType={vm.emailDocType} docId={invoice.id} label={vm.isDraft ? "Entwurf per E-Mail senden" : "Per E-Mail senden"} autoOpen={send === "1" && invoice.type === "CREDIT_NOTE"} />
           <IfAllowed>
             {vm.isDraft && (
-              <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+              <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className={buttonClass("secondary", "sm")}>
                 Bearbeiten
               </Link>
             )}

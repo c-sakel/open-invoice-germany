@@ -20,7 +20,7 @@ describe("externalRequest", () => {
     expect(f).not.toHaveBeenCalled();
   });
   it("begrenzt die Antwortgroesse", async () => {
-    await expect(externalRequest("https://api.example.org/x", { method: "GET", maxBytes: 5, fetchImpl: reply(200, "0123456789") })).rejects.toThrow(/zu gross/);
+    await expect(externalRequest("https://api.example.org/x", { method: "GET", maxBytes: 5, fetchImpl: reply(200, "0123456789") })).rejects.toThrow(/zu groß/);
   });
   it("bricht bei Zeitueberschreitung ab, ohne Details preiszugeben", async () => {
     const f = vi.fn((_u: unknown, init?: RequestInit) =>

@@ -77,7 +77,7 @@ async function processDueAndOverdue(orgId: string, now: Date, enabled: Set<Notif
       const res = await createNotification({
         orgId,
         type: "INVOICE_DUE_TODAY",
-        title: `Rechnung ${inv.number ?? inv.id} heute faellig`,
+        title: `Rechnung ${inv.number ?? inv.id} heute fällig`,
         link: `/rechnungen/${inv.id}`,
         entityType: "INVOICE",
         entityId: inv.id,
@@ -93,7 +93,7 @@ async function processDueAndOverdue(orgId: string, now: Date, enabled: Set<Notif
       const res = await createNotification({
         orgId,
         type: "INVOICE_OVERDUE",
-        title: `Rechnung ${inv.number ?? inv.id} ueberfaellig`,
+        title: `Rechnung ${inv.number ?? inv.id} überfällig`,
         link: `/rechnungen/${inv.id}`,
         entityType: "INVOICE",
         entityId: inv.id,
@@ -143,7 +143,7 @@ async function processDunningStages(orgId: string, now: Date, enabled: Set<Notif
     const res = await createNotification({
       orgId,
       type: "DUNNING_STAGE_REACHED",
-      title: `Mahnstufe faellig fuer Rechnung ${inv.number ?? inv.id}`,
+      title: `Mahnstufe fällig für Rechnung ${inv.number ?? inv.id}`,
       link: `/rechnungen/${inv.id}`,
       entityType: "INVOICE",
       entityId: inv.id,
@@ -167,7 +167,7 @@ async function processQuoteExpiring(orgId: string, now: Date, enabled: Set<Notif
     const res = await createNotification({
       orgId,
       type: "QUOTE_EXPIRING",
-      title: `Angebot ${q.number ?? q.id} laeuft bald ab`,
+      title: `Angebot ${q.number ?? q.id} läuft bald ab`,
       link: `/dokumente/${q.id}`,
       entityType: "QUOTE",
       entityId: q.id,
@@ -265,7 +265,7 @@ async function sendDigestIfDue(orgId: string, now: Date, provider: MailProvider 
         cc: [],
         bcc: [],
         replyTo: mailSettings.replyTo ?? undefined,
-        subject: `Tagesuebersicht ${brand.appName}`,
+        subject: `Tagesübersicht ${brand.appName}`,
         text: `${unread.length} neue Benachrichtigung(en):\n\n${lines.join("\n")}`,
         attachments: [],
       }),
@@ -298,7 +298,7 @@ export async function runNotificationsJob(now: Date = new Date(), opts: RunNotif
       try {
         await processDatevLateItems(org.id, now, enabled, result.byType);
       } catch (e) {
-        result.errors.push({ orgId: org.id, message: `DATEV-Nachtraege: ${e instanceof Error ? e.message : String(e)}` });
+        result.errors.push({ orgId: org.id, message: `DATEV-Nachträge: ${e instanceof Error ? e.message : String(e)}` });
       }
       try {
         await processReceiptMissing(org.id, now, enabled, result.byType);
@@ -326,7 +326,7 @@ export async function runNotificationsJob(now: Date = new Date(), opts: RunNotif
       try {
         await processExpenses(org.id, now, enabled, result.byType);
       } catch (e) {
-        result.errors.push({ orgId: org.id, message: `Regelmaessige Ausgaben: ${e instanceof Error ? e.name : "Fehler"}` });
+        result.errors.push({ orgId: org.id, message: `Regelmäßige Ausgaben: ${e instanceof Error ? e.name : "Fehler"}` });
       }
       try {
         const reminders = await checkCustomerReminders(org.id, now);
@@ -356,7 +356,7 @@ export async function runNotificationsJob(now: Date = new Date(), opts: RunNotif
     try {
       await runWatchdog(now);
     } catch (e) {
-      result.errors.push({ orgId: "", message: `Waechter: ${e instanceof Error ? e.name : "Fehler"}` });
+      result.errors.push({ orgId: "", message: `Wächter: ${e instanceof Error ? e.name : "Fehler"}` });
     }
   }
 

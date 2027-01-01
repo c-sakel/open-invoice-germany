@@ -51,7 +51,7 @@ describe("mergeIssues", () => {
     const out = mergeIssues(issues);
     expect(out).toHaveLength(1);
     expect(out[0].documents).toEqual(["RE-1", "RE-2"]);
-    expect(out[0].message).toBe("Kein Konto zugeordnet fuer REVENUE REGULAR|S|19");
+    expect(out[0].message).toBe("Kein Konto zugeordnet für REVENUE REGULAR|S|19");
   });
 
   it("sortiert deterministisch und trennt verschiedene Codes", () => {
@@ -60,7 +60,7 @@ describe("mergeIssues", () => {
       { code: "MISSING_DEBTOR", message: "d", documents: ["RE-3"] },
     ]);
     expect(out.map((i) => i.code)).toEqual(["MISSING_DEBTOR", "MISSING_TRANSIT"]);
-    expect(out[1].message).toBe("Kein Geldtransitkonto zugeordnet fuer PROVIDER:STRIPE");
+    expect(out[1].message).toBe("Kein Geldtransitkonto zugeordnet für PROVIDER:STRIPE");
   });
 });
 

@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 const ALL_SCOPES = ["read", "write", "send", "admin"] as const;
 type Scope = (typeof ALL_SCOPES)[number];
+const SCOPE_LABELS: Record<Scope, string> = { read: "Lesen", write: "Schreiben", send: "Versenden", admin: "Verwalten" };
 
 interface KeyRow {
   id: string;
@@ -99,10 +101,11 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-control)] bg-well/60 p-4">
+      <div className="flex flex-wrap items-end gap-3 card p-5">
         <div>
-          <label className="block text-xs font-medium text-ink-soft">Name</label>
+          <label htmlFor="api-name" className="block text-xs font-medium text-ink-soft">Name</label>
           <input
+            id="api-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="z. B. Buchhaltungs-Integration"
@@ -110,53 +113,53 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
           />
         </div>
         <div>
-          <span className="block text-xs font-medium text-ink-soft">Scopes</span>
-          <div className="mt-1 flex gap-2">
+          <span className="block text-xs font-medium text-ink-soft">Darf</span>
+          <div className="mt-1 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
             {ALL_SCOPES.map((s) => (
-              <label key={s} className="flex items-center gap-1 text-xs">
+              <label key={s} className="flex min-h-6 items-center gap-2 text-sm">
                 <input type="checkbox" checked={scopes.includes(s)} onChange={() => toggleScope(s)} />
-                {s}
+                {SCOPE_LABELS[s]}
               </label>
             ))}
           </div>
         </div>
         <div>
-          <label className="block text-xs font-medium text-ink-soft">Ablauf (optional)</label>
-          <input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} className="mt-1 rounded-[var(--radius-control)] border border-rule-strong px-2 py-1 text-sm" />
+          <label htmlFor="api-ablauf" className="block text-xs font-medium text-ink-soft">Läuft ab (optional)</label>
+          <input id="api-ablauf" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} className="mt-1 rounded-[var(--radius-control)] border border-rule-strong px-2 py-1 text-sm" />
         </div>
         <button
           type="button"
           onClick={create}
           disabled={creating}
-          className="rounded bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
+          className={buttonClass("primary", "sm")}
         >
           {creating ? "Wird angelegt…" : "Anlegen"}
         </button>
       </div>
       {error && <p className="text-sm text-stamp">{error}</p>}
 
-      <div className="overflow-x-auto">
+      <div tabIndex={0} role="region" aria-label="API-Schlüssel" className="overflow-x-auto card p-3">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-rule text-left text-xs text-ink-muted">
-              <th className="py-1 pr-2">Name</th>
-              <th className="py-1 pr-2">Praefix</th>
-              <th className="py-1 pr-2">Scopes</th>
-              <th className="py-1 pr-2">Zuletzt genutzt</th>
-              <th className="py-1 pr-2">Laeuft ab</th>
-              <th className="py-1 pr-2">Status</th>
-              <th className="py-1" />
+            <tr className="text-left text-xs text-ink-muted">
+              <th className="px-2 py-2">Name</th>
+              <th className="px-2 py-2">Präfix</th>
+              <th className="px-2 py-2">Darf</th>
+              <th className="px-2 py-2">Zuletzt genutzt</th>
+              <th className="px-2 py-2">Läuft ab</th>
+              <th className="px-2 py-2">Status</th>
+              <th className="py-1"><span className="sr-only">Aktion</span></th>
             </tr>
           </thead>
           <tbody>
             {keys.map((k) => (
-              <tr key={k.id} className="border-b border-rule">
-                <td className="py-1 pr-2">{k.name}</td>
-                <td className="py-1 pr-2 font-mono text-xs">oig_{k.prefix}…</td>
-                <td className="py-1 pr-2">{k.scopes.join(", ")}</td>
-                <td className="py-1 pr-2">{fmt(k.lastUsedAt)}</td>
-                <td className="py-1 pr-2">{fmt(k.expiresAt)}</td>
-                <td className="py-1 pr-2">{k.revokedAt ? "widerrufen" : "aktiv"}</td>
+              <tr key={k.id} className="border-t border-rule">
+                <td className="px-2 py-2">{k.name}</td>
+                <td className="px-2 py-2 font-mono text-xs">oig_{k.prefix}…</td>
+                <td className="px-2 py-2">{k.scopes.map((s) => SCOPE_LABELS[s as Scope] ?? s).join(", ")}</td>
+                <td className="px-2 py-2">{fmt(k.lastUsedAt)}</td>
+                <td className="px-2 py-2">{fmt(k.expiresAt)}</td>
+                <td className="px-2 py-2">{k.revokedAt ? "widerrufen" : "aktiv"}</td>
                 <td className="py-1 text-right">
                   {!k.revokedAt && (
                     <button type="button" onClick={() => revoke(k.id)} disabled={busyId === k.id} className="text-xs font-medium text-stamp underline disabled:opacity-50">

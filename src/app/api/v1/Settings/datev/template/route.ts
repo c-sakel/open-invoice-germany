@@ -18,7 +18,7 @@ export const spec = {
   create: {
     path: "/api/v1/Settings/datev/template",
     method: "POST",
-    summary: "Kontenrahmen-Vorlage als Vorschlag uebernehmen (fehlende Zeilen ergaenzen); die Vorlage ist keine Bestaetigung",
+    summary: "Kontenrahmen-Vorlage als Vorschlag übernehmen (fehlende Zeilen ergänzen); die Vorlage ist keine Bestätigung",
     scope: "admin",
     request: { body: datevTemplateInputSchema },
     response: apiDataResponseSchema(datevTemplateResultSchema),

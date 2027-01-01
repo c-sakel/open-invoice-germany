@@ -11,6 +11,7 @@ import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 import { readBackupStatus } from "@/domain/system/health";
 import { diskAdvice, diskLabel, formatBytes, isDiskLow, ownUsageText } from "@/domain/system/disk";
 import { loadDisks, WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -126,7 +127,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
             <span className="font-medium text-ink-soft">Bis</span>
             <input type="date" name="to" required defaultValue={yearEnd} className="rounded-md border border-rule-strong px-2 py-1.5" />
           </label>
-          <button type="submit" className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+          <button type="submit" className={buttonClass("primary", "sm")}>
             Export herunterladen
           </button>
         </form>

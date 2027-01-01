@@ -36,7 +36,7 @@ export const spec = {
   update: {
     path: "/api/v1/Webhook/{id}",
     method: "PATCH",
-    summary: "Webhook-Endpunkt aendern (URL/Events/aktiv/Secret-Rotation)",
+    summary: "Webhook-Endpunkt ändern (URL/Events/aktiv/Secret-Rotation)",
     scope: "admin",
     request: { body: updateWebhookEndpointInputSchema },
     response: apiDataResponseSchema(z.unknown()),

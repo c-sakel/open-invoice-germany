@@ -467,7 +467,7 @@ export function ConvertMenu({
                   {allowShareModesInPartialInvoice && <option value="PERCENT">Prozentualer Anteil</option>}
                   {allowShareModesInPartialInvoice && <option value="NET_AMOUNT">Fester Nettobetrag</option>}
                   {allowShareModesInPartialInvoice && <option value="GROSS_AMOUNT">Fester Bruttobetrag</option>}
-                  <option value="POSITIONS">Einzelne Positionen (vollstaendig)</option>
+                  <option value="POSITIONS">Einzelne Positionen (vollständig)</option>
                   <option value="QUANTITIES">Teilmengen je Position</option>
                 </select>
               </label>
@@ -511,7 +511,7 @@ export function ConvertMenu({
                       {selectableLinesForPositions.length === 0 && (
                         <tr>
                           <td className="px-3 py-2 text-ink-muted" colSpan={3}>
-                            Keine vollstaendig unabgerechneten Positionen mehr.
+                            Keine vollständig unabgerechneten Positionen mehr.
                           </td>
                         </tr>
                       )}

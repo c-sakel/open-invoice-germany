@@ -79,7 +79,7 @@ export function cancelOpenAttemptsAfterCommit(orgId: string, invoiceId: string, 
   const p: Promise<void> = new Promise<void>((resolve) => {
     setImmediate(() => {
       cancelOpenAttempts(orgId, invoiceId, deps)
-        .catch((err) => console.error("Online-Zahlung: Abbruch offener Vorgaenge fehlgeschlagen:", describeError(err)))
+        .catch((err) => console.error("Online-Zahlung: Abbruch offener Vorgänge fehlgeschlagen:", describeError(err)))
         .finally(resolve);
     });
   });

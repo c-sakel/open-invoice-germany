@@ -16,9 +16,9 @@ const LINK = "/einstellungen/kontoabruf";
 export type FetchActionKind = "SCA" | "PIN" | "SCA_RENEW";
 
 const ACTION_TITLES: Record<FetchActionKind, string> = {
-  SCA: "Der automatische Kontoabruf braucht eine Freigabe. Bitte den Abruf einmal von Hand ausfuehren.",
-  PIN: "Die Bank hat die Anmeldung beim Kontoabruf abgelehnt. Der automatische Abruf ist ausgeschaltet. Bitte die Zugangsdaten pruefen.",
-  SCA_RENEW: "Die starke Freigabe fuer den Kontoabruf laeuft bald ab. Bitte den Abruf in den naechsten Tagen von Hand ausfuehren.",
+  SCA: "Der automatische Kontoabruf braucht eine Freigabe. Bitte den Abruf einmal von Hand ausführen.",
+  PIN: "Die Bank hat die Anmeldung beim Kontoabruf abgelehnt. Der automatische Abruf ist ausgeschaltet. Bitte die Zugangsdaten prüfen.",
+  SCA_RENEW: "Die starke Freigabe für den Kontoabruf läuft bald ab. Bitte den Abruf in den nächsten Tagen von Hand ausführen.",
 };
 
 async function enabled(orgId: string, type: "BANK_FETCH_ACTION" | "BANK_FETCH_ERROR"): Promise<boolean> {
@@ -50,7 +50,7 @@ export async function notifyFetchBlocked(orgId: string, connectionId: string, co
     await createNotification({
       orgId,
       type: "BANK_FETCH_ACTION",
-      title: `Der automatische Kontoabruf wurde nicht ausgefuehrt (Code ${code}). Bitte den Zugang pruefen.`,
+      title: `Der automatische Kontoabruf wurde nicht ausgeführt (Code ${code}). Bitte den Zugang prüfen.`,
       link: LINK,
       entityType: "BANK_CONNECTION",
       entityId: connectionId,
@@ -70,7 +70,7 @@ export async function notifyFetchGap(orgId: string, connectionId: string, gapBef
     await createNotification({
       orgId,
       type: "BANK_FETCH_ACTION",
-      title: `Umsaetze vor dem ${d}.${m}.${y} konnten nicht abgerufen werden. Bitte als CAMT-Datei importieren.`,
+      title: `Umsätze vor dem ${d}.${m}.${y} konnten nicht abgerufen werden. Bitte als CAMT-Datei importieren.`,
       link: LINK,
       entityType: "BANK_CONNECTION",
       entityId: connectionId,
@@ -125,7 +125,7 @@ export async function notifyFetchError(orgId: string, connectionId: string, code
     await createNotification({
       orgId,
       type: "BANK_FETCH_ERROR",
-      title: `Der automatische Kontoabruf schlaegt seit dem Vortag fehl (Code ${code}). Bitte den Zugang pruefen.`,
+      title: `Der automatische Kontoabruf schlägt seit dem Vortag fehl (Code ${code}). Bitte den Zugang prüfen.`,
       link: LINK,
       entityType: "BANK_CONNECTION",
       entityId: connectionId,

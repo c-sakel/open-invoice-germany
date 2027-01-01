@@ -1,5 +1,5 @@
 /**
- * Oberflaeche Eingang: Server-Action "erneut pruefen" und Zaehler je Pruefstatus. Testjahr 2236 (keine Belegnummern
+ * Oberflaeche Eingang: Server-Action "erneut prüfen" und Zaehler je Pruefstatus. Testjahr 2236 (keine Belegnummern
  * betroffen), ARCHIVE_DIR im Tempverzeichnis, Pruefmaschine aus.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";

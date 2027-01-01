@@ -48,6 +48,7 @@ import { loadBookedNotice } from "@/components/incoming/incoming-book-core";
 import { assumedManual } from "@/components/incoming/assumed-manual";
 import { numberRequired } from "@/domain/incoming/number-rule";
 import { EDITABLE_STATUSES, manualAllowed } from "@/domain/incoming/update";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -175,7 +176,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           title={supplier ?? "Beleg"}
           subtitle={<span className="[overflow-wrap:anywhere]">{`${detail.view.docTypeLabel} · Eingang ${formatReceivedAt(detail.receivedAt)} · ${formatLabel(detail)}`}</span>}
           actions={
-            <Link href={`/eingang/${detail.id}/druck`} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+            <Link href={`/eingang/${detail.id}/druck`} className={buttonClass("secondary")}>
               Druckansicht
             </Link>
           }

@@ -208,12 +208,12 @@ describe("Verbindungstest", () => {
     expect(text).not.toContain(USER);
   });
 
-  it("Schluessel nicht lesbar (AUTH_SECRET gewechselt)", async () => {
+  it("Schlüssel nicht lesbar (AUTH_SECRET gewechselt)", async () => {
     await savePostalSettings(org, { username: USER, apiKey: KEY }, ctx);
     process.env.AUTH_SECRET = "ein-ganz-anderes-secret-0123456789";
     const f = fake({ status: 200, json: fx("balance") });
     const r = await testPostalConnection(org, { transport: f.transport });
-    expect(r).toEqual({ ok: false, error: "Schluessel nicht lesbar (AUTH_SECRET gewechselt?)" });
+    expect(r).toEqual({ ok: false, error: "Schlüssel nicht lesbar (AUTH_SECRET gewechselt?)" });
     expect(f.calls).toHaveLength(0);
     expect(await loadPostalSettings(org)).toMatchObject({ hasApiKey: true, apiKeyLast4: null });
   });

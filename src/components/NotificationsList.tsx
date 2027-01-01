@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/shell/UnreadBadge";
+import { buttonClass } from "@/components/ui/Button";
 
 interface Notification {
   id: string;
@@ -51,7 +52,7 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
           type="button"
           onClick={() => void markRead()}
           disabled={busy || unreadCount === 0}
-          className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
+          className={buttonClass("secondary", "sm")}
         >
           Alle als gelesen markieren
         </button>

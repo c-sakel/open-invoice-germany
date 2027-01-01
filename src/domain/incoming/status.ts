@@ -18,10 +18,10 @@ import { planTransition, type IncomingStatus } from "./workflow";
 const STATUSES: ReadonlySet<string> = new Set(["NEW", "CHECKED", "APPROVED", "PAID", "REJECTED"]);
 
 const MESSAGES: Record<"INVALID_TRANSITION" | "REASON_REQUIRED" | "PAID_DATE_INVALID" | "NOTE_TOO_LONG", string> = {
-  INVALID_TRANSITION: "Diese Aktion ist im aktuellen Status nicht moeglich.",
+  INVALID_TRANSITION: "Diese Aktion ist im aktuellen Status nicht möglich.",
   REASON_REQUIRED: "Bitte einen Grund angeben (3 bis 500 Zeichen).",
-  PAID_DATE_INVALID: "Das Zahldatum ist ungueltig oder liegt in der Zukunft.",
-  NOTE_TOO_LONG: "Der Vermerk ist zu lang (hoechstens 500 Zeichen).",
+  PAID_DATE_INVALID: "Das Zahldatum ist ungültig oder liegt in der Zukunft.",
+  NOTE_TOO_LONG: "Der Vermerk ist zu lang (höchstens 500 Zeichen).",
 };
 
 export async function changeIncomingStatus(orgId: string, id: string, raw: unknown, actor: string, now: Date = new Date()): Promise<IncomingHeaderRow> {
@@ -51,7 +51,7 @@ export async function changeIncomingStatus(orgId: string, id: string, raw: unkno
       if (res.count !== 1) {
         const cur = rejecting ? await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: { bookedEntryId: true } }) : null;
         if (cur && cur.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
-        throw new IncomingWorkflowError("Der Status wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");
+        throw new IncomingWorkflowError("Der Status wurde zwischenzeitlich geändert.", "STATUS_CONFLICT");
       }
       await appendChangeLog(tx, { orgId, entity: "INCOMING_INVOICE", entityId: id, action: "STATUS", actor, at: now, diff });
       return tx.incomingInvoice.findFirstOrThrow({ where: { id, orgId }, select: INCOMING_HEADER_SELECT });
@@ -69,7 +69,7 @@ export async function changeIncomingStatus(orgId: string, id: string, raw: unkno
       data: { from, to: plan.to },
     });
   } catch (e) {
-    console.error("Eingangsrechnung: Aktivitaetsprotokoll nicht geschrieben", e instanceof Error ? e.message : "unbekannt");
+    console.error("Eingangsrechnung: Aktivitätsprotokoll nicht geschrieben", e instanceof Error ? e.message : "unbekannt");
   }
   return header;
 }

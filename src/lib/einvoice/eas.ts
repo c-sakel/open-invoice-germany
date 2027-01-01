@@ -19,14 +19,14 @@ export const EAS_CODES: readonly string[] = (
 /** Haeufige Schemata fuer die Auswahl in der Oberflaeche. */
 export const EAS_COMMON: readonly { code: string; label: string }[] = [
   { code: "EM", label: "E-Mail-Adresse" },
-  { code: "0204", label: "Leitweg-ID (Behoerden)" },
+  { code: "0204", label: "Leitweg-ID (Behörden)" },
   { code: "9930", label: "USt-IdNr. (Deutschland)" },
   { code: "0088", label: "GLN (GS1)" },
   { code: "0060", label: "DUNS-Nummer" },
   { code: "0208", label: "Unternehmensnummer Belgien" },
   { code: "0106", label: "KvK-Nummer Niederlande" },
   { code: "0192", label: "Organisationsnummer Norwegen" },
-  { code: "0184", label: "CVR-Nummer Daenemark" },
+  { code: "0184", label: "CVR-Nummer Dänemark" },
   { code: "0007", label: "Organisationsnummer Schweden" },
 ];
 

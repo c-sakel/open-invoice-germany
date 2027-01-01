@@ -11,7 +11,7 @@ import { ZeroRateQuestions } from "@/components/accounting/ZeroRateQuestions";
 import { openZeroRateQuestions } from "@/domain/accounting/zero-rate";
 import { missingOssAccounts } from "@/domain/oss/settings";
 import { TimelinessCard } from "@/components/accounting/TimelinessCard";
-import { ACCOUNTING_DISCLAIMER, toClarifyRowDto } from "@/components/accounting/accounting-ui";
+import { toClarifyRowDto } from "@/components/accounting/accounting-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +67,7 @@ export default async function ClarifyPage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Buchungen klären</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
-        {ACCOUNTING_DISCLAIMER} Hier stehen Vorgänge, die nicht automatisch gebucht werden konnten oder noch auf den Buchungslauf warten.
+        Hier stehen Vorgänge, die nicht automatisch gebucht werden konnten oder noch auf den Buchungslauf warten.
       </p>
       {!setUp && (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">

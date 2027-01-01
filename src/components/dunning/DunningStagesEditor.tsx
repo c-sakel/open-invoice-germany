@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseDecimalInput } from "@/lib/money";
+import { buttonClass } from "@/components/ui/Button";
 
 interface Stage {
   id: string;
@@ -186,7 +187,7 @@ export function DunningStagesEditor({ initialStages }: { initialStages: Stage[] 
                       value={(d.feeCents / 100).toFixed(2)}
                       onChange={(e) => setDraft(s.id, { feeCents: parseDecimalInput(e.target.value, 2) ?? 0 })}
                       className="w-20 rounded border border-rule-strong px-2 py-1 disabled:bg-well disabled:text-ink-soft"
-                      title={feeAllowed ? "" : "Mahnkosten erst ab Stufe 3 (order ≥ 2, COMPLIANCE §12)"}
+                      title={feeAllowed ? "" : "Mahnkosten erst ab der dritten Stufe"}
                       aria-label={`Mahnkosten in Euro — Mahnstufe ${s.order}`}
                     />
                   </td>
@@ -251,13 +252,13 @@ export function DunningStagesEditor({ initialStages }: { initialStages: Stage[] 
                   <td className="px-3 py-2">
                     <div className="flex flex-col items-end gap-1">
                       <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 text-xs disabled:opacity-40">
+                        <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className={buttonClass("quiet", "sm")}>
                           ↑
                         </button>
-                        <button type="button" onClick={() => move(i, 1)} disabled={i === stages.length - 1} className="rounded-[var(--radius-control)] bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-0.5 text-xs disabled:opacity-40">
+                        <button type="button" onClick={() => move(i, 1)} disabled={i === stages.length - 1} className={buttonClass("quiet", "sm")}>
                           ↓
                         </button>
-                        <button type="button" onClick={() => save(s.id)} disabled={busyId === s.id} className="rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+                        <button type="button" onClick={() => save(s.id)} disabled={busyId === s.id} className={buttonClass("primary", "sm")}>
                           Speichern
                         </button>
                         <button type="button" onClick={() => remove(s.id)} disabled={busyId === s.id} className="rounded-md border border-stamp-tint/30 px-2 py-1 text-xs font-medium text-stamp hover:bg-stamp-tint/12 disabled:opacity-60">
@@ -289,7 +290,7 @@ export function DunningStagesEditor({ initialStages }: { initialStages: Stage[] 
             <span className="text-ink-soft">Neue Frist (Tage)</span>
             <input type="number" value={newStage.newDueDays} onChange={(e) => setNewStage((s) => ({ ...s, newDueDays: Number(e.target.value) }))} className="w-24 rounded-md border border-rule-strong px-2 py-1.5" />
           </label>
-          <button type="button" onClick={createStage} disabled={creating || !newStage.name.trim()} className="rounded-md bg-pen-fill px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+          <button type="button" onClick={createStage} disabled={creating || !newStage.name.trim()} className={buttonClass("primary", "sm")}>
             {creating ? "…" : "Stufe anlegen"}
           </button>
         </div>

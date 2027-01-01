@@ -8,6 +8,7 @@ import type { PostalQuoteDto } from "@/domain/postal/ui";
 import type { PostalSendResult } from "@/domain/postal/send";
 import { formatCents } from "@/lib/money";
 import { MODE_LABEL, REGISTERED_LABEL, remainingLabel } from "./format";
+import { buttonClass } from "@/components/ui/Button";
 
 type Reg = "default" | "none" | "r1" | "r2";
 
@@ -227,7 +228,7 @@ export function SendByPostDialog({
                             type="button"
                             disabled={busy}
                             onClick={() => void cancelActive()}
-                            className="rounded-md border border-stamp-tint/40 bg-stamp-fill px-3 py-1.5 font-medium text-on-accent disabled:opacity-60"
+                            className={buttonClass("danger", "sm")}
                           >
                             Ja, stornieren
                           </button>
@@ -283,7 +284,7 @@ export function SendByPostDialog({
                   type="button"
                   disabled={blocked || busy}
                   onClick={() => void send()}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-60 ${eff === "LIVE" ? "bg-stamp-fill" : "bg-pen-fill hover:bg-pen-fill-hover"}`}
+                  className={buttonClass(eff === "LIVE" ? "danger" : "primary", "sm")}
                 >
                   {busy ? "Sende…" : sendLabel}
                 </button>
@@ -299,7 +300,7 @@ export function SendByPostDialog({
                   : `Übertragen an den Briefdienst (${MODE_LABEL[eff] ?? eff}). Stornieren ist im Postversand-Verlauf noch 15 Minuten möglich.`}
               </div>
               <div className="flex justify-end">
-                <button type="button" onClick={close} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+                <button type="button" onClick={close} className={buttonClass("secondary", "sm")}>
                   Schließen
                 </button>
               </div>

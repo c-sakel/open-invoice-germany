@@ -225,7 +225,7 @@ async function processCandidate(
       await notifyPostal(orgId, {
         type: "DUNNING_NOT_SENT",
         title: "Mahnung nicht versendet",
-        body: "Fuer die Mahnung ist weder eine E-Mail-Adresse noch der Postversand vorgesehen. Bitte manuell versenden.",
+        body: "Für die Mahnung ist weder eine E-Mail-Adresse noch der Postversand vorgesehen. Bitte manuell versenden.",
         invoiceId: candidate.id,
         dedupeKey: `dunning-not-sent:${dunningId}`,
         at: now,
@@ -278,8 +278,8 @@ async function handlePost(
     result.postalPending.push(dunningId);
     await notifyPostal(orgId, {
       type: "POSTAL_PENDING",
-      title: "Post-Versand wartet auf Bestaetigung",
-      body: `${reason} Bestaetigung unter /mahnwesen#post.`,
+      title: "Post-Versand wartet auf Bestätigung",
+      body: `${reason} Bestätigung unter /mahnwesen#post.`,
       invoiceId,
       dedupeKey: `postal-pending:${dunningId}`,
       at: now,
@@ -296,14 +296,14 @@ async function handlePost(
   const quote = quotes[0];
   // Fehlendes Angebot bzw. Belegproblem (z. B. unvollstaendige Anschrift) nie still verwerfen.
   // Preis-Abfragefehler gehen weiter an sendByPost (-> ausstehend zur Bestaetigung).
-  const blocking = quote ? quote.problems.filter((p) => !p.startsWith("Preis nicht abfragbar")) : ["Kein Versandangebot fuer die Mahnung ermittelbar."];
+  const blocking = quote ? quote.problems.filter((p) => !p.startsWith("Preis nicht abfragbar")) : ["Kein Versandangebot für die Mahnung ermittelbar."];
   if (!quote || blocking.length > 0) {
-    const message = `Postversand der Mahnung nicht moeglich: ${blocking.join("; ")}`;
+    const message = `Postversand der Mahnung nicht möglich: ${blocking.join("; ")}`;
     result.errors.push({ invoiceId, message });
     await notifyPostal(orgId, {
       type: "POSTAL_FAILED",
-      title: "Post-Versand der Mahnung nicht moeglich",
-      body: `${message}. Bitte Beleg pruefen und manuell versenden.`,
+      title: "Post-Versand der Mahnung nicht möglich",
+      body: `${message}. Bitte Beleg prüfen und manuell versenden.`,
       invoiceId,
       dedupeKey: `dunning-post-problem:${dunningId}`,
       at: now,
@@ -322,7 +322,7 @@ async function handlePost(
   }
   // Preis/Budget: nicht still verwerfen, sondern zur Bestaetigung vorlegen. Alles andere ist ein Fehler.
   if (res.code === "BUDGET" || res.code === "PRICE_CHANGED" || res.code === "PRICE_UNAVAILABLE") {
-    await pending(`${res.error ?? "Automatischer Versand nicht moeglich."}`);
+    await pending(`${res.error ?? "Automatischer Versand nicht möglich."}`);
     return;
   }
   if (res.code === "ALREADY_SENT") return;

@@ -81,10 +81,10 @@ export function IncomeDropzone() {
       >
         <p className="text-ink-soft">Rechnungen aus einem anderen Programm hochladen</p>
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()} className="min-h-12 sm:min-h-0">
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()} >
             {busy ? "Wird hochgeladen…" : "Dateien auswählen"}
           </Button>
-          <Link href="/einnahmen/neu" className={`${buttonClass("secondary")} min-h-12 sm:min-h-0`}>
+          <Link href="/einnahmen/neu" className={buttonClass("secondary")}>
             Ohne Datei erfassen
           </Link>
         </div>

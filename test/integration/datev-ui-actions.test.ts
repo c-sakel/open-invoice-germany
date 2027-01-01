@@ -90,7 +90,7 @@ describe("DATEV-Actions", () => {
   it("Export vor der Bestätigung wird gesperrt", async () => {
     const r = await previewDatevExportAction({ from: "2096-03", to: "2096-03", mode: "PERIOD" });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toContain("bestaetigt");
+    if (!r.ok) expect(r.error).toContain("bestätigt");
   });
 
   it("Vorlage meldet Zeilen ohne Vorschlag; Zuordnung speichern macht die Bestätigung hinfällig", async () => {
@@ -108,7 +108,7 @@ describe("DATEV-Actions", () => {
     expect(p.ok).toBe(false);
     // ungueltiger Schluessel -> deutscher Text
     const bad = await saveDatevMappingAction([{ kind: "REVENUE", key: "kaputt", account: 8400, buKey: null }]);
-    expect(bad).toEqual({ ok: false, error: "Schluessel passt nicht zur Art" });
+    expect(bad).toEqual({ ok: false, error: "Schlüssel passt nicht zur Art" });
   });
 
   it("benötigte Schlüssel kommen aus den festgeschriebenen Belegen", async () => {

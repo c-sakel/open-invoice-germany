@@ -197,7 +197,7 @@ describe("Client", () => {
     for (const r of [
       fake({ status: 500, json: {} }),
       fake({ status: 429, json: {} }),
-      fake(new PostalTransportError("Zeitueberschreitung.", "timeout")),
+      fake(new PostalTransportError("Zeitüberschreitung.", "timeout")),
     ]) {
       await expect(createLetterXpressClient(creds, r.transport).balance()).rejects.toBeInstanceOf(LxpUnavailableError);
     }

@@ -26,7 +26,7 @@ async function handle(req: Request) {
   try {
     const [result] = await runScheduledJobs({ jobs: ["recurring"], trigger: "CRON" });
     if (!result) {
-      console.error("cron/run-recurring: Job nicht ausgefuehrt");
+      console.error("cron/run-recurring: Job nicht ausgeführt");
       return NextResponse.json({ error: "Lauf fehlgeschlagen." }, { status: 500 });
     }
     if (!result.ok) {

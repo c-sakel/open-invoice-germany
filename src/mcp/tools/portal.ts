@@ -34,7 +34,7 @@ export function registerPortalTools(server: McpServer, ctx: McpToolsContext): vo
     "get_portal_link",
     {
       title: "Kundenportal-Link-Status lesen",
-      description: "Liefert den Status des juengsten Portal-Links eines Kunden (aktiv, Ablauf, Widerruf, Abrufe) oder meldet, dass keiner existiert. Nie Token oder URL.",
+      description: "Liefert den Status des jüngsten Portal-Links eines Kunden (aktiv, Ablauf, Widerruf, Abrufe) oder meldet, dass keiner existiert. Nie Token oder URL.",
       inputSchema: { customer: customerRef },
     },
     async ({ customer }): Promise<Result> => {
@@ -54,7 +54,7 @@ export function registerPortalTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "Kundenportal-Link anlegen",
       description:
-        "Legt einen Portal-Link fuer den Kunden an (ein bereits aktiver Link wird widerrufen) und liefert die URL. Das Portal muss in den Einstellungen eingeschaltet sein (PORTAL_DISABLED). expiresInDays 1..730, sonst die Standard-Linkdauer.",
+        "Legt einen Portal-Link für den Kunden an (ein bereits aktiver Link wird widerrufen) und liefert die URL. Das Portal muss in den Einstellungen eingeschaltet sein (PORTAL_DISABLED). expiresInDays 1..730, sonst die Standard-Linkdauer.",
       inputSchema: { customer: customerRef, ...createPortalLinkInputSchema.shape },
     },
     async ({ customer, ...input }): Promise<Result> => {
@@ -95,7 +95,7 @@ export function registerPortalTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "Kundenportal-Link per E-Mail senden",
       description:
-        "Sendet den aktiven Portal-Link per E-Mail an den Kunden (Empfaenger: to, sonst Rechnungs-E-Mail, sonst E-Mail des Kunden). Ohne aktiven Link NO_ACTIVE_LINK; zuerst create_portal_link.",
+        "Sendet den aktiven Portal-Link per E-Mail an den Kunden (Empfänger: to, sonst Rechnungs-E-Mail, sonst E-Mail des Kunden). Ohne aktiven Link NO_ACTIVE_LINK; zuerst create_portal_link.",
       inputSchema: { customer: customerRef, to: z.string().trim().email().max(254).optional() },
     },
     async ({ customer, to }): Promise<Result> => {
@@ -115,7 +115,7 @@ export function registerPortalTools(server: McpServer, ctx: McpToolsContext): vo
     "revoke_portal_link",
     {
       title: "Kundenportal-Link widerrufen",
-      description: "Widerruft den aktiven Portal-Link des Kunden; der Link ist sofort ungueltig.",
+      description: "Widerruft den aktiven Portal-Link des Kunden; der Link ist sofort ungültig.",
       inputSchema: { customer: customerRef },
     },
     async ({ customer }): Promise<Result> => {
@@ -174,7 +174,7 @@ export function registerPortalTools(server: McpServer, ctx: McpToolsContext): vo
     "update_portal_settings",
     {
       title: "Kundenportal-Einstellungen setzen",
-      description: "Teil-Update: nur uebergebene Felder aendern sich (enabled, linkDays 1..730, showDunnings, showEInvoice, mailSubject, mailBody; null/leer = eingebauter Text).",
+      description: "Teil-Update: nur übergebene Felder ändern sich (enabled, linkDays 1..730, showDunnings, showEInvoice, mailSubject, mailBody; null/leer = eingebauter Text).",
       inputSchema: portalSettingsInputSchema.shape,
     },
     async (args): Promise<Result> => {

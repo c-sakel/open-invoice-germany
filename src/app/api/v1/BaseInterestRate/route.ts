@@ -37,17 +37,17 @@ export const spec = {
   list: {
     path: "/api/v1/BaseInterestRate",
     method: "GET",
-    summary: "Basiszinssatz-Historie auflisten (aufsteigend nach 'gueltig ab', keine Paginierung); zusaetzlich zum Listenumschlag liefert die Antwort 'currentHalfYearMissing' (Label des laufenden Halbjahres, z. B. '1. Halbjahr 2026', falls dafuer kein Satz gepflegt ist, sonst null; bis zur Eingabe wird mit dem letzten Satz gerechnet)",
+    summary: "Basiszinssatz-Historie auflisten (aufsteigend nach 'gültig ab', keine Paginierung); zusätzlich zum Listenumschlag liefert die Antwort 'currentHalfYearMissing' (Label des laufenden Halbjahres, z. B. '1. Halbjahr 2026', falls dafür kein Satz gepflegt ist, sonst null; bis zur Eingabe wird mit dem letzten Satz gerechnet)",
     scope: "admin",
     response: apiListResponseSchema(baseInterestRateSchema).extend({
-      currentHalfYearMissing: z.string().nullable().optional().describe("Label des laufenden Halbjahres, falls dafuer kein Satz gepflegt ist, sonst null"),
+      currentHalfYearMissing: z.string().nullable().optional().describe("Label des laufenden Halbjahres, falls dafür kein Satz gepflegt ist, sonst null"),
     }),
     errors: [401, 403, 429],
   },
   create: {
     path: "/api/v1/BaseInterestRate",
     method: "POST",
-    summary: "Basiszinssatz anlegen oder ueberschreiben (Upsert auf 'gueltig ab')",
+    summary: "Basiszinssatz anlegen oder überschreiben (Upsert auf 'gültig ab')",
     scope: "admin",
     request: { body: baseInterestRateInputSchema },
     response: apiDataResponseSchema(baseInterestRateSchema),

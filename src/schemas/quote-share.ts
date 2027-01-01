@@ -16,12 +16,12 @@ export type OnQuoteAccept = z.infer<typeof OnQuoteAccept>;
 // gegen eine Codeliste — genuegt fuer §33-Zwecke).
 const currencyCode = z
   .string()
-  .regex(/^[A-Z]{3}$/, "Waehrung muss aus drei Grossbuchstaben bestehen (ISO 4217)");
+  .regex(/^[A-Z]{3}$/, "Währung muss aus drei Großbuchstaben bestehen (ISO 4217)");
 
 /** § 19 UStG: Umsatz ausserhalb des Programms je Kalenderjahr (Cent, hoechstens 10 Jahre). */
 export const kuExternalRevenueSchema = z
   .record(z.string().regex(/^20\d\d$/, "Jahr im Format 20JJ"), z.number().int().min(0).max(2_147_483_647))
-  .refine((r) => Object.keys(r).length <= 10, "Hoechstens 10 Jahre");
+  .refine((r) => Object.keys(r).length <= 10, "Höchstens 10 Jahre");
 
 // Phase 12c, §33 — org-eigene Liste erlaubter Steuersaetze (Prozentwerte mit hoechstens
 // zwei Nachkommastellen, 1..30 Eintraege). KEIN `.transform` (Ruling): ein ZodPipe wird von `partialInputShape`

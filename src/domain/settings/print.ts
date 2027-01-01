@@ -133,26 +133,26 @@ export async function setPrintOptions(orgId: string, target: SetPrintOptionsTarg
     const invoice = await dbInternal.invoice.findFirst({ where: { id: target.id, orgId }, select: { id: true, status: true } });
     if (!invoice) throw new NotFoundError(`Rechnung "${target.id}" nicht gefunden.`);
     if (invoice.status !== "DRAFT") {
-      throw new InvalidOperationError("Druckoptionen koennen nur bei einer Rechnung im Entwurf (DRAFT) geaendert werden.");
+      throw new InvalidOperationError("Druckoptionen können nur bei einer Rechnung im Entwurf (DRAFT) geändert werden.");
     }
     await dbInternal.invoice.update({ where: { id: target.id }, data: { printOptionsJson } });
   } else if (target.kind === "QUOTE") {
     const quote = await dbInternal.quote.findFirst({ where: { id: target.id, orgId }, select: { id: true, status: true } });
     if (!quote) throw new NotFoundError(`Angebot "${target.id}" nicht gefunden.`);
     if (quote.status !== "DRAFT") {
-      throw new InvalidOperationError("Druckoptionen koennen nur bei einem Angebot im Entwurf (DRAFT) geaendert werden.");
+      throw new InvalidOperationError("Druckoptionen können nur bei einem Angebot im Entwurf (DRAFT) geändert werden.");
     }
     // Atomar: nur solange der Beleg noch Entwurf ist (Race mit gleichzeitigem Statuswechsel/Einfrieren).
     const res = await dbInternal.quote.updateMany({ where: { id: target.id, orgId, status: "DRAFT" }, data: { printOptionsJson } });
-    if (res.count === 0) throw new InvalidOperationError("Druckoptionen koennen nur bei einem Angebot im Entwurf (DRAFT) geaendert werden.");
+    if (res.count === 0) throw new InvalidOperationError("Druckoptionen können nur bei einem Angebot im Entwurf (DRAFT) geändert werden.");
   } else {
     const deliveryNote = await dbInternal.deliveryNote.findFirst({ where: { id: target.id, orgId }, select: { id: true, status: true } });
     if (!deliveryNote) throw new NotFoundError(`Lieferschein "${target.id}" nicht gefunden.`);
     if (deliveryNote.status !== "DRAFT") {
-      throw new InvalidOperationError("Druckoptionen koennen nur bei einem Lieferschein im Entwurf (DRAFT) geaendert werden.");
+      throw new InvalidOperationError("Druckoptionen können nur bei einem Lieferschein im Entwurf (DRAFT) geändert werden.");
     }
     const res = await dbInternal.deliveryNote.updateMany({ where: { id: target.id, orgId, status: "DRAFT" }, data: { printOptionsJson } });
-    if (res.count === 0) throw new InvalidOperationError("Druckoptionen koennen nur bei einem Lieferschein im Entwurf (DRAFT) geaendert werden.");
+    if (res.count === 0) throw new InvalidOperationError("Druckoptionen können nur bei einem Lieferschein im Entwurf (DRAFT) geändert werden.");
   }
 
   return override;

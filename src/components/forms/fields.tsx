@@ -1,6 +1,7 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { buttonClass } from "@/components/ui/Button";
 
 export const inputCls =
   "rounded-md border border-rule-strong px-3.5 py-2.5 text-[0.9375rem] focus:border-pen disabled:bg-well";
@@ -131,7 +132,7 @@ export function SubmitButton({ children }: { children: React.ReactNode }) {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+      className={buttonClass("primary")}
     >
       {pending ? "Speichern…" : children}
     </button>

@@ -84,7 +84,7 @@ export async function handleProviderWebhook(
         if (!(e instanceof OnlinePaymentError)) throw e;
       }
       if (!signingSecret) {
-        await reportQuietly(orgId, "Online-Zahlung: Zugang nicht nutzbar", `${label}: Signaturschluessel fehlt oder ist nicht lesbar; Benachrichtigungen koennen nicht geprueft werden.`, now, `nowhsec:${provider}`);
+        await reportQuietly(orgId, "Online-Zahlung: Zugang nicht nutzbar", `${label}: Signaturschlüssel fehlt oder ist nicht lesbar; Benachrichtigungen können nicht geprüft werden.`, now, `nowhsec:${provider}`);
         return { status: 503 };
       }
     }
@@ -93,13 +93,13 @@ export async function handleProviderWebhook(
     if (hook.kind === "REJECT") {
       if (hook.reason === "NO_SECRET") return { status: 503 };
       if (hook.reason === "UNSUPPORTED_FORMAT") {
-        await reportQuietly(orgId, "Online-Zahlung: Ereignisziel pruefen", `${label}: Ereignisziel im Format Snapshot anlegen.`, now, `fmt:${provider}`);
+        await reportQuietly(orgId, "Online-Zahlung: Ereignisziel prüfen", `${label}: Ereignisziel im Format Snapshot anlegen.`, now, `fmt:${provider}`);
       } else if (hook.reason === "PAYLOAD") {
         // Signatur war gueltig, der Inhalt ist unbrauchbar: nur Protokoll, keine Signatur-Meldung.
         console.warn("Online-Zahlung: signierte Benachrichtigung mit unbrauchbarem Inhalt verworfen");
       } else if (adapter.webhookAuth === "signature") {
         // Vor gueltiger Signatur hoechstens eine Tagesmeldung (dedupe), Fehler darin ohne Wirkung auf die Antwort.
-        await reportQuietly(orgId, "Online-Zahlung: Signatur ungueltig", `${label}-Benachrichtigung mit ungueltiger Signatur — Signaturschluessel pruefen.`, now, `sig:${provider}`);
+        await reportQuietly(orgId, "Online-Zahlung: Signatur ungültig", `${label}-Benachrichtigung mit ungültiger Signatur — Signaturschlüssel prüfen.`, now, `sig:${provider}`);
       }
       return { status: 400 };
     }
@@ -131,7 +131,7 @@ export async function handleProviderWebhook(
       if (!(e instanceof OnlinePaymentError)) throw e;
     }
     if (!secret) {
-      await reportProviderProblem(orgId, "Online-Zahlung: Zugang nicht nutzbar", "Eine Zahlungsbenachrichtigung konnte nicht abgeglichen werden, weil der API-Schluessel fehlt oder nicht lesbar ist.", now, "nokey");
+      await reportProviderProblem(orgId, "Online-Zahlung: Zugang nicht nutzbar", "Eine Zahlungsbenachrichtigung konnte nicht abgeglichen werden, weil der API-Schlüssel fehlt oder nicht lesbar ist.", now, "nokey");
       return { status: 503 };
     }
 
@@ -141,11 +141,11 @@ export async function handleProviderWebhook(
     } catch (e) {
       if (e instanceof PaymentProviderError && e.kind === "invalid") {
         await recordIgnored(orgId, provider, parsed.objectId, attempt.id, "unusable", "Antwort des Anbieters unbrauchbar", now);
-        await reportProviderProblem(orgId, "Online-Zahlung pruefen", "Die Antwort des Zahlungsanbieters war unbrauchbar (z. B. Modus passt nicht zum Zugang); es wurde nichts gebucht.", now, `invalid:${parsed.objectId}`);
+        await reportProviderProblem(orgId, "Online-Zahlung prüfen", "Die Antwort des Zahlungsanbieters war unbrauchbar (z. B. Modus passt nicht zum Zugang); es wurde nichts gebucht.", now, `invalid:${parsed.objectId}`);
         return { status: 200 };
       }
       if (e instanceof PaymentProviderError && e.kind === "auth") {
-        await reportProviderProblem(orgId, "Online-Zahlung: Zugang abgelehnt", "Der Zahlungsanbieter lehnt den hinterlegten API-Schluessel ab; Zahlungen koennen nicht abgeglichen werden.", now, "auth");
+        await reportProviderProblem(orgId, "Online-Zahlung: Zugang abgelehnt", "Der Zahlungsanbieter lehnt den hinterlegten API-Schlüssel ab; Zahlungen können nicht abgeglichen werden.", now, "auth");
       }
       return { status: 503 };
     }

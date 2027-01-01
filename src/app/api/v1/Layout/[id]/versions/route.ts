@@ -16,7 +16,7 @@ export const spec = {
   list: {
     path: "/api/v1/Layout/{id}/versions",
     method: "GET",
-    summary: "Versionen eines Layout-Designs (aufsteigend, unveraenderlich; keine Paginierung)",
+    summary: "Versionen eines Layout-Designs (aufsteigend, unveränderlich; keine Paginierung)",
     scope: "read",
     response: apiListResponseSchema(layoutVersionSchema),
     errors: [401, 403, 404, 429],

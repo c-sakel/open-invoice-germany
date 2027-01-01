@@ -386,7 +386,7 @@ describe("Fix-Welle 18f-3: Belegrabatt und Abweichungsgrenze", () => {
     expect(await invoiceCount()).toBe(before);
     const mcp = await callTool("create_invoice", { customer: "Preis Kunde AG", lines: [{ description: "Menge", quantity: 1500, unitGrossPriceEuro: 0.01, taxRatePercent: 19 }] });
     expect(mcp.isError).toBe(true);
-    expect(text(mcp)).toContain("hoechstens 1 Cent");
+    expect(text(mcp)).toContain("höchstens 1 Cent");
     expect(await invoiceCount()).toBe(before);
   });
 

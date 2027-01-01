@@ -89,7 +89,7 @@ function documentProblems(doc: PostalDocument, shipping: "national" | "internati
   const problems = [...doc.addressProblems, ...doc.statusProblems];
   if (doc.pages === null) problems.push("Seitenzahl des Belegs nicht lesbar");
   if (registered && (doc.countryCode !== "DE" || shipping !== "national")) problems.push("Einschreiben nur bei Anschrift in Deutschland (national)");
-  if (Math.ceil((doc.pdf.length * 4) / 3) > MAX_REQUEST_BYTES - 64 * 1024) problems.push("Beleg zu gross (Anfrage ueber 50 MB)");
+  if (Math.ceil((doc.pdf.length * 4) / 3) > MAX_REQUEST_BYTES - 64 * 1024) problems.push("Beleg zu groß (Anfrage über 50 MB)");
   return problems;
 }
 
@@ -111,7 +111,7 @@ async function freshSendMode(db: Pick<Prisma.TransactionClient, "postalSettings"
   return eff === "TEST" || eff === "LIVE" ? eff : "DRY_RUN";
 }
 
-const MODE_CHANGED_MESSAGE = "Die Einstellungen des Postversands wurden waehrend des Laufs geaendert. Nichts uebertragen.";
+const MODE_CHANGED_MESSAGE = "Die Einstellungen des Postversands wurden während des Laufs geändert. Nichts übertragen.";
 
 function pageCount(doc: PostalDocument): number {
   return doc.pages ?? 0;
@@ -271,7 +271,7 @@ async function sendOne(
 
   const doc = await loadPostalDocument(orgId, item.docType, item.docId);
   if (doc.pdfSha256 !== item.pdfSha256) {
-    throw new PostalConflictError("Der Beleg hat sich geaendert (Pruefsumme weicht ab). Angebot neu anfordern.", "PDF_CHANGED");
+    throw new PostalConflictError("Der Beleg hat sich geändert (Prüfsumme weicht ab). Angebot neu anfordern.", "PDF_CHANGED");
   }
   const shipping = resolveShipping(settings.shipping, doc.countryCode);
   const registered = resolveRegistered(item, settings);
@@ -310,12 +310,12 @@ async function sendOne(
       throw e;
     }
     if (item.expectedPriceCents !== priceCents) {
-      throw new PostalConflictError("Der Preis hat sich geaendert. Angebot neu anfordern.", "PRICE_CHANGED");
+      throw new PostalConflictError("Der Preis hat sich geändert. Angebot neu anfordern.", "PRICE_CHANGED");
     }
     if (mode === "LIVE" && settings.monthlyBudgetCents !== null) {
       const spent = await monthlySpendCents(dbInternal, orgId, now);
       if (spent + priceCents > settings.monthlyBudgetCents) {
-        throw new PostalConflictError("Das Monatsbudget fuer den Postversand waere ueberschritten.", "BUDGET");
+        throw new PostalConflictError("Das Monatsbudget für den Postversand wäre überschritten.", "BUDGET");
       }
     }
   }
@@ -398,17 +398,17 @@ async function sendOne(
     return "CREATED" as const;
   });
   if (created === "MODE_CHANGED") throw new PostalConflictError(MODE_CHANGED_MESSAGE, "NOT_ALLOWED");
-  if (created === "BUDGET") throw new PostalConflictError("Das Monatsbudget fuer den Postversand waere ueberschritten.", "BUDGET");
+  if (created === "BUDGET") throw new PostalConflictError("Das Monatsbudget für den Postversand wäre überschritten.", "BUDGET");
   if (created === "ACTIVE_TEST") {
     throw new PostalConflictError(
-      "Fuer diesen Beleg besteht ein Testauftrag. Testauftrag zuerst stornieren, bevor er regulaer versendet wird (Testbriefe koennen aus der Postbox des Briefdienstes versendet werden).",
+      "Für diesen Beleg besteht ein Testauftrag. Testauftrag zuerst stornieren, bevor er regulär versendet wird (Testbriefe können aus der Postbox des Briefdienstes versendet werden).",
       "ALREADY_SENT",
     );
   }
   if (created === "UNSETTLED") {
-    throw new PostalConflictError("Ausgang unklar oder Uebertragung laeuft - erst manuell abschliessen, dann erneut senden.", "ALREADY_SENT");
+    throw new PostalConflictError("Ausgang unklar oder Übertragung läuft - erst manuell abschliessen, dann erneut senden.", "ALREADY_SENT");
   }
-  if (created === "ACTIVE") throw new PostalConflictError("Dieser Beleg wurde bereits per Post versendet (oder der Versand laeuft).", "ALREADY_SENT");
+  if (created === "ACTIVE") throw new PostalConflictError("Dieser Beleg wurde bereits per Post versendet (oder der Versand läuft).", "ALREADY_SENT");
 
   if (mode === "DRY_RUN" || !client || !creds) return finishDryRun(orgId, doc, jobId, summary, now, ctx.actor);
   // Unmittelbar vor der Uebertragung noch einmal (ohne Sperre): zwischen Anlage und Netzaufruf liegt nur ein kurzer Spalt.
@@ -510,8 +510,8 @@ async function transmit(t: TransmitInput): Promise<PostalSendResult> {
   } catch (e) {
     // Der Brief ist beim Anbieter angelegt, die Buchung hier schlug fehl (Transaktions-/ChangeLog-Konflikt, DB-Fehler):
     // UNKNOWN (best effort), nie neu senden; der Abgleich findet den Auftrag ueber den Dateinamen.
-    console.error("postal: Buchung nach der Uebertragung fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
-    const message = "Uebertragung erfolgt, Buchung fehlgeschlagen — wird abgeglichen, nicht erneut senden.";
+    console.error("postal: Buchung nach der Übertragung fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
+    const message = "Übertragung erfolgt, Buchung fehlgeschlagen — wird abgeglichen, nicht erneut senden.";
     try {
       await dbInternal.$transaction(async (tx) => {
         if (!(await transitionPostalJob(tx, jobId, "UNKNOWN", { error: message }))) return;
@@ -528,8 +528,8 @@ async function transmit(t: TransmitInput): Promise<PostalSendResult> {
     try {
       await notifyPostal(orgId, {
         type: "POSTAL_FAILED",
-        title: "Postversand: Anschrift pruefen",
-        body: `Anschrift pruefen, Storno bis ${until} (${doc.docNumber}).`,
+        title: "Postversand: Anschrift prüfen",
+        body: `Anschrift prüfen, Storno bis ${until} (${doc.docNumber}).`,
         invoiceId: doc.invoiceId,
         dedupeKey: `POSTAL_FAILED:${jobId}:address`,
         at: submittedAt,
@@ -562,7 +562,7 @@ async function recordSubmission(
       submittedAt,
       ...(status === "DONE" ? { finishedAt: submittedAt } : {}),
     });
-    if (!ok) throw new Error("Postauftrag nach der Uebertragung nicht im erwarteten Zustand.");
+    if (!ok) throw new Error("Postauftrag nach der Übertragung nicht im erwarteten Zustand.");
     await addPostalEvent(tx, {
       jobId,
       orgId,
@@ -645,7 +645,7 @@ async function recordFailure(t: TransmitInput, e: unknown, providerJobId?: numbe
   const at = new Date();
   const definitive = e instanceof LxpAuthError || e instanceof LxpRequestError || e instanceof PostalNetworkForbiddenError;
   const known = definitive || e instanceof LxpUnavailableError;
-  const message = redact(known && e instanceof Error ? e.message : "Unerwarteter Fehler bei der Uebertragung.", t.creds);
+  const message = redact(known && e instanceof Error ? e.message : "Unerwarteter Fehler bei der Übertragung.", t.creds);
 
   if (definitive) {
     await dbInternal.$transaction(async (tx) => {
@@ -700,7 +700,7 @@ async function recordFailure(t: TransmitInput, e: unknown, providerJobId?: numbe
   await notifyPostal(orgId, {
     type: "POSTAL_FAILED",
     title: "Postversand unklar",
-    body: `${doc.docNumber}: Uebertragung unklar — wird abgeglichen, nicht erneut senden.`,
+    body: `${doc.docNumber}: Übertragung unklar — wird abgeglichen, nicht erneut senden.`,
     invoiceId: doc.invoiceId,
     dedupeKey: `POSTAL_FAILED:${jobId}`,
     at,

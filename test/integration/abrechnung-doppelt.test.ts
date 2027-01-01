@@ -123,7 +123,7 @@ describe("Lieferschein aus bereits berechneter Leistung", () => {
     await expect(finalize(a.p.id)).rejects.toThrow(/bereits mit der Rechnung/);
     const b = await make();
     await finalize(b.p.id);
-    await expect(finalize(b.inv.id)).rejects.toThrow(/ueber den Lieferschein/);
+    await expect(finalize(b.inv.id)).rejects.toThrow(/über den Lieferschein/);
   });
 
   it("Mengen direkt und ueber den Lieferschein zusammen hoechstens wie bestellt", async () => {
@@ -133,7 +133,7 @@ describe("Lieferschein aus bereits berechneter Leistung", () => {
     await partial(dn.id, { mode: "POSITIONS", lineIds: dn.lineIds }, "DELIVERY_NOTE");
     expect((await billedLineDetails(orgId, q.id))[0]).toMatchObject({ billedMilli: 6000, remainingMilli: 4000 });
     await expect(partial(q.id, { mode: "QUANTITIES", quantities: [{ sourceLineId: lineId, quantityMilli: 4001 }] })).rejects.toThrow(/Restmenge/);
-    await expect(partial(q.id, { mode: "PERCENT", permille: 500 })).rejects.toThrow(/uebersteigen/);
+    await expect(partial(q.id, { mode: "PERCENT", permille: 500 })).rejects.toThrow(/übersteigen/);
     const rest = await partial(q.id, { mode: "QUANTITIES", quantities: [{ sourceLineId: lineId, quantityMilli: 4000 }] });
     expect(rest.netTotalCents).toBe(40_000);
   });
@@ -155,7 +155,7 @@ describe("Lieferschein aus bereits berechneter Leistung", () => {
       const dn = await deliver("QUOTE", q.id, ids.map((sourceLineId) => ({ sourceLineId, quantityMilli: milli })));
       await finalize((await partial(dn.id, { mode: "POSITIONS", lineIds: dn.lineIds }, "DELIVERY_NOTE")).id);
     }
-    await expect(partial(q.id, { mode: "PERCENT", permille: 10 })).rejects.toThrow(/uebersteigen/);
+    await expect(partial(q.id, { mode: "PERCENT", permille: 10 })).rejects.toThrow(/übersteigen/);
   });
 });
 

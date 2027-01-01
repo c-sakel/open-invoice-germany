@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { testPostalConnectionAction } from "@/app/actions/postal";
 import { formatCents } from "@/lib/money";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Prueft die Verbindung: fragt NUR das Guthaben ab, versendet nichts. */
 export function PostalConnectionTest({ configured }: { configured: boolean }) {
@@ -27,7 +28,7 @@ export function PostalConnectionTest({ configured }: { configured: boolean }) {
         type="button"
         onClick={run}
         disabled={pending || !configured}
-        className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+        className={buttonClass("secondary")}
       >
         {pending ? "Prüfe…" : "Verbindung prüfen"}
       </button>

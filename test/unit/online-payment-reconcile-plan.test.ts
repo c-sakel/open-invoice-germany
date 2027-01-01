@@ -95,10 +95,10 @@ describe("planReconcile", () => {
   it("Chargeback voll und kumulativ", () => {
     const booked = { paymentId: "p1", amountCents: 11900, reversedCents: 0 };
     const p = planReconcile(input({ booked, invoice: { status: "PAID", openCents: 0 }, state: state({ chargedBackCents: 11900 }) }));
-    expect(p.reverse).toEqual({ cents: 11900, reason: "Rueckbuchung beim Zahlungsanbieter (Chargeback)" });
+    expect(p.reverse).toEqual({ cents: 11900, reason: "Rückbuchung beim Zahlungsanbieter (Chargeback)" });
     const both = planReconcile(input({ booked, invoice: { status: "PAID", openCents: 0 }, state: state({ refundedCents: 1000, chargedBackCents: 2000 }) }));
     expect(both.reverse).toMatchObject({ cents: 3000 });
-    expect(both.reverse?.reason).toContain("Erstattung und Rueckbuchung");
+    expect(both.reverse?.reason).toContain("Erstattung und Rückbuchung");
   });
 
   it("Erstattung nach manueller Gegenbuchung: nichts doppelt", () => {

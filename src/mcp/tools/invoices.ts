@@ -141,8 +141,8 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
       title: "Rechnung anlegen (Entwurf oder atomar festgeschrieben)",
       description:
         "Erstellt eine Rechnung als ENTWURF. Kunde per Name oder ID. Positionen mit Menge + Preis (oder Verweis auf eine gespeicherte Leistung via productName). Danach finalize_invoice zum Festschreiben. " +
-        "Mit finalize: true wird die Rechnung in EINER Transaktion angelegt, festgeschrieben und optional (payment) als bezahlt erfasst; idempotencyKey ist dann Pflicht (Wiederholung mit demselben Schluessel und denselben Argumenten liefert dieselbe Antwort, keine zweite Rechnung). " +
-        "Festgeschrieben = unveraenderbar (GoBD); eine Korrektur ist nur per Storno oder Gutschrift moeglich. Es wird nichts versendet.",
+        "Mit finalize: true wird die Rechnung in EINER Transaktion angelegt, festgeschrieben und optional (payment) als bezahlt erfasst; idempotencyKey ist dann Pflicht (Wiederholung mit demselben Schlüssel und denselben Argumenten liefert dieselbe Antwort, keine zweite Rechnung). " +
+        "Festgeschrieben = unveränderbar (GoBD); eine Korrektur ist nur per Storno oder Gutschrift möglich. Es wird nichts versendet.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder Kunden-ID"),
         lines: z
@@ -156,36 +156,36 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
               unit: z.string().optional(),
               taxRatePercent: TaxRate.optional(),
               discountPercent: z.number().min(0).max(100).optional(),
-              discountAmount: z.number().min(0).optional().describe("Zusaetzlicher Festbetragsrabatt je Position in Euro"),
-              ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie der Position (nur Zaehlmodus BY_PRODUCT); ohne Angabe aus dem Produkt"),
+              discountAmount: z.number().min(0).optional().describe("Zusätzlicher Festbetragsrabatt je Position in Euro"),
+              ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie der Position (nur Zählmodus BY_PRODUCT); ohne Angabe aus dem Produkt"),
             }),
           )
           .min(1),
         taxScheme: TaxScheme.optional().describe("Default: Schema des Unternehmens (sonst REGULAR)"),
         deliveryDate: z.string().optional().describe("Leistungsdatum YYYY-MM-DD oder 'heute' (Pflicht für Festschreiben)"),
         dueDate: z.string().optional(),
-        currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
+        currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Großbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
         notes: z.string().optional(),
         paymentTerms: z.string().optional(),
-        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt); ohne jede Rabattangabe gilt der Standardrabatt des Kunden, 0 schaltet ihn ab"),
-        documentDiscountEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegrabatt als Festbetrag in Euro"),
+        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersätze proportional verteilt); ohne jede Rabattangabe gilt der Standardrabatt des Kunden, 0 schaltet ihn ab"),
+        documentDiscountEuro: z.number().min(0).optional().describe("Zusätzlicher Belegrabatt als Festbetrag in Euro"),
         documentChargePercent: z.number().min(0).max(100).optional().describe("Belegaufschlag in Prozent (nach Rabatt berechnet)"),
-        documentChargeEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegaufschlag als Festbetrag in Euro"),
+        documentChargeEuro: z.number().min(0).optional().describe("Zusätzlicher Belegaufschlag als Festbetrag in Euro"),
         documentChargeReason: z.string().max(500).optional(),
         skonto1Percent: z.number().min(0).max(100).optional().describe("1. Skontosatz in Prozent"),
         skonto1Days: z.number().int().min(1).max(365).optional().describe("1. Skontofrist in Tagen"),
-        skonto2Percent: z.number().min(0).max(100).optional().describe("2. Skontosatz in Prozent (nur zusammen mit Skonto 1, laengere Frist)"),
+        skonto2Percent: z.number().min(0).max(100).optional().describe("2. Skontosatz in Prozent (nur zusammen mit Skonto 1, längere Frist)"),
         skonto2Days: z.number().int().min(1).max(365).optional(),
         paymentMethod: z.string().optional().describe("Name oder Code einer Zahlungsmethode (Default: Kunden-Standard)"),
-        consumerRetentionHint: z.boolean().optional().describe("§ 14b Abs. 1 S. 5: Hinweis auf zweijaehrige Aufbewahrungspflicht (Bauleistung an Privatperson)"),
-        consumerDefaultNotice: z.boolean().nullable().optional().describe("§ 286 Abs. 3 BGB: Verzugshinweis fuer Verbraucher auf dem Beleg; ohne Angabe/null automatisch (Kundentyp Verbraucher und Einstellung)"),
+        consumerRetentionHint: z.boolean().optional().describe("§ 14b Abs. 1 S. 5: Hinweis auf zweijährige Aufbewahrungspflicht (Bauleistung an Privatperson)"),
+        consumerDefaultNotice: z.boolean().nullable().optional().describe("§ 286 Abs. 3 BGB: Verzugshinweis für Verbraucher auf dem Beleg; ohne Angabe/null automatisch (Kundentyp Verbraucher und Einstellung)"),
         language: DocLanguageSchema.optional().describe("Belegsprache de|en (Snapshot am Beleg); ohne Angabe die Sprache des Kunden, sonst de. Der Pflichthinweis folgt der Sprache."),
         fxOverrideRate: z
           .string()
           .optional()
-          .describe("Kurs manuell (Einheiten Fremdwaehrung je 1 EUR, z. B. \"1,25\"), nur bei Fremdwaehrung; ersetzt die Kurstabelle, Quelle wird MANUAL (§ 16 Abs. 6 UStG)."),
+          .describe("Kurs manuell (Einheiten Fremdwährung je 1 EUR, z. B. \"1,25\"), nur bei Fremdwährung; ersetzt die Kurstabelle, Quelle wird MANUAL (§ 16 Abs. 6 UStG)."),
         ...cardFieldShape,
-        finalize: z.boolean().optional().describe("true: Rechnung atomar anlegen UND festschreiben (unveraenderbar, vergibt die Rechnungsnummer); idempotencyKey Pflicht"),
+        finalize: z.boolean().optional().describe("true: Rechnung atomar anlegen UND festschreiben (unveränderbar, vergibt die Rechnungsnummer); idempotencyKey Pflicht"),
         payment: z
           .object({
             amountEuro: z.number().positive().optional().describe("Gezahlter Betrag in Euro; ohne Angabe der volle offene Betrag"),
@@ -195,7 +195,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
           })
           .optional()
           .describe("Zahlung direkt erfassen (nur zusammen mit finalize: true)"),
-        idempotencyKey: z.string().trim().min(1).max(128).optional().describe("Pflicht bei finalize: gleicher Schluessel + gleiche Argumente = gleiche Antwort, nie zwei Rechnungen"),
+        idempotencyKey: z.string().trim().min(1).max(128).optional().describe("Pflicht bei finalize: gleicher Schlüssel + gleiche Argumente = gleiche Antwort, nie zwei Rechnungen"),
       },
     },
     async (args): Promise<Result> => {
@@ -353,7 +353,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         fxOverrideRate: z
           .string()
           .optional()
-          .describe("Wechselkurs je 1 EUR (z. B. \"1,1214\"), nur fuer Fremdwaehrungs-Altbelege ohne gespeicherten Kurs"),
+          .describe("Wechselkurs je 1 EUR (z. B. \"1,1214\"), nur für Fremdwährungs-Altbelege ohne gespeicherten Kurs"),
       },
     },
     async ({ invoice, reason, fxOverrideRate }): Promise<Result> => {
@@ -382,7 +382,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
       title: "Mehrere Rechnungen stornieren",
       description:
         "Storniert 1 bis 50 festgeschriebene Rechnungen nacheinander (je Beleg eigene Storno-Gutschrift, Originale bleiben erhalten; kein Versand). " +
-        "Ergebnis je Beleg (ok/failed); ein Fehler stoppt die uebrigen nicht. Hoechstens 10 Aufrufe pro Minute.",
+        "Ergebnis je Beleg (ok/failed); ein Fehler stoppt die übrigen nicht. Höchstens 10 Aufrufe pro Minute.",
       inputSchema: {
         invoices: z.array(z.string().trim().min(1).max(64)).min(1).max(50).describe("Rechnungs-IDs oder -Nummern (1 bis 50)"),
         reason: bulkCancelSchema.shape.reason.describe("Stornogrund (Pflicht, max. 500 Zeichen) — landet in den Notizen der Stornobelege"),
@@ -419,7 +419,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Rechnung anzeigen",
       description:
-        "Zeigt Details einer Rechnung (Status, Nummer, Positionen, Summen, Zahlungen mit ID — die ID dient reverse_payment). lines enthaelt je Position alle Felder, die update_invoice_draft annimmt (id, qty und net sind nur Anzeige); bei Entwuerfen steht unter draft dasselbe fuer die Kopffelder.",
+        "Zeigt Details einer Rechnung (Status, Nummer, Positionen, Summen, Zahlungen mit ID — die ID dient reverse_payment). lines enthält je Position alle Felder, die update_invoice_draft annimmt (id, qty und net sind nur Anzeige); bei Entwürfen steht unter draft dasselbe für die Kopffelder.",
       inputSchema: { invoice: z.string().describe("Rechnungs-ID oder -Nummer") },
     },
     async ({ invoice }): Promise<Result> => {
@@ -666,14 +666,14 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Teilrechnung anlegen",
       description:
-        "Erstellt eine Teilrechnung (§13 UStG, Entwurf) aus einem Angebot/einer Auftragsbestaetigung oder einem Lieferschein — als Anteil (Prozent/Netto-/Bruttobetrag je Steuersatz) oder als konkrete Positionen/Mengen. Danach mit finalize_invoice festschreiben.",
+        "Erstellt eine Teilrechnung (§13 UStG, Entwurf) aus einem Angebot/einer Auftragsbestätigung oder einem Lieferschein — als Anteil (Prozent/Netto-/Bruttobetrag je Steuersatz) oder als konkrete Positionen/Mengen. Danach mit finalize_invoice festschreiben.",
       inputSchema: {
-        sourceType: z.enum(["QUOTE", "DELIVERY_NOTE"]).default("QUOTE").describe("QUOTE fuer Angebot/AB, DELIVERY_NOTE fuer einen Lieferschein"),
+        sourceType: z.enum(["QUOTE", "DELIVERY_NOTE"]).default("QUOTE").describe("QUOTE für Angebot/AB, DELIVERY_NOTE für einen Lieferschein"),
         source: z.string().describe("Nummer oder ID der Quelle"),
         mode: z.enum(["PERCENT", "NET_AMOUNT", "GROSS_AMOUNT", "POSITIONS", "QUANTITIES"]),
-        percent: z.number().min(0.1).max(100).optional().describe("Nur mode PERCENT: Anteil in Prozent, z. B. 30 fuer 30 %"),
+        percent: z.number().min(0.1).max(100).optional().describe("Nur mode PERCENT: Anteil in Prozent, z. B. 30 für 30 %"),
         amountEuro: z.number().positive().optional().describe("Nur mode NET_AMOUNT/GROSS_AMOUNT: Betrag in Euro"),
-        lineIds: z.array(z.string()).optional().describe("Nur mode POSITIONS: IDs der vollstaendig abzurechnenden Quellpositionen"),
+        lineIds: z.array(z.string()).optional().describe("Nur mode POSITIONS: IDs der vollständig abzurechnenden Quellpositionen"),
         quantities: z
           .array(z.object({ sourceLineId: z.string(), quantityMilli: z.number().int().positive() }))
           .optional()
@@ -713,9 +713,9 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Abschlagsrechnung anlegen",
       description:
-        "Erstellt eine Abschlagsrechnung (§13/§14 Abs. 5 UStG, Entwurf) auf ein Angebot/eine Auftragsbestaetigung — als Prozentanteil oder Festbetrag. Danach mit finalize_invoice festschreiben; nach mindestens einem festgeschriebenen Abschlag kann eine Schlussrechnung erzeugt werden.",
+        "Erstellt eine Abschlagsrechnung (§13/§14 Abs. 5 UStG, Entwurf) auf ein Angebot/eine Auftragsbestätigung — als Prozentanteil oder Festbetrag. Danach mit finalize_invoice festschreiben; nach mindestens einem festgeschriebenen Abschlag kann eine Schlussrechnung erzeugt werden.",
       inputSchema: {
-        source: z.string().describe("Nummer oder ID des Angebots/der Auftragsbestaetigung"),
+        source: z.string().describe("Nummer oder ID des Angebots/der Auftragsbestätigung"),
         mode: z.enum(["PERCENT", "AMOUNT"]),
         percent: z.number().min(0.1).max(100).optional().describe("Nur mode PERCENT: Anteil in Prozent"),
         amountEuro: z.number().positive().optional().describe("Nur mode AMOUNT: Betrag in Euro"),
@@ -750,8 +750,8 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Schlussrechnung anlegen",
       description:
-        "Erstellt eine Schlussrechnung (§14 Abs. 5 UStG, Entwurf) ueber die gesamte Leistung eines Angebots/einer Auftragsbestaetigung. Voraussetzung: mindestens eine festgeschriebene, nicht stornierte Abschlagsrechnung. Beim Festschreiben werden die Abschlaege automatisch als Abzug ausgewiesen (Restbetrag).",
-      inputSchema: { source: z.string().describe("Nummer oder ID des Angebots/der Auftragsbestaetigung") },
+        "Erstellt eine Schlussrechnung (§14 Abs. 5 UStG, Entwurf) über die gesamte Leistung eines Angebots/einer Auftragsbestätigung. Voraussetzung: mindestens eine festgeschriebene, nicht stornierte Abschlagsrechnung. Beim Festschreiben werden die Abschläge automatisch als Abzug ausgewiesen (Restbetrag).",
+      inputSchema: { source: z.string().describe("Nummer oder ID des Angebots/der Auftragsbestätigung") },
     },
     async ({ source }): Promise<Result> => {
       try {
@@ -774,7 +774,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     "get_billing_state",
     {
       title: "Abrechnungsstand anzeigen",
-      description: "Zeigt den Abrechnungsstand (NONE/PARTIAL/FULL, Prozent, Summe Abschlaege) eines Angebots/einer Auftragsbestaetigung — Grundlage fuer create_partial_invoice/create_downpayment_invoice/create_final_invoice.",
+      description: "Zeigt den Abrechnungsstand (NONE/PARTIAL/FULL, Prozent, Summe Abschläge) eines Angebots/einer Auftragsbestätigung — Grundlage für create_partial_invoice/create_downpayment_invoice/create_final_invoice.",
       inputSchema: { document: z.string().describe("Dokument-Nummer oder -ID") },
     },
     async ({ document }): Promise<Result> => {
@@ -824,7 +824,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         fxOverrideRate: z
           .string()
           .optional()
-          .describe("Wechselkurs je 1 EUR (z. B. \"1,1214\"), nur fuer Fremdwaehrungs-Altbelege ohne gespeicherten Kurs"),
+          .describe("Wechselkurs je 1 EUR (z. B. \"1,1214\"), nur für Fremdwährungs-Altbelege ohne gespeicherten Kurs"),
       },
     },
     async (args): Promise<Result> => {
@@ -873,7 +873,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Rechnungsentwurf bearbeiten",
       description:
-        "Aktualisiert einen Rechnungsentwurf (nur DRAFT — festgeschriebene Rechnungen sind unveraenderbar, GoBD). Nicht angegebene Felder bleiben unveraendert, null oder leerer Text leert ein Feld. Wird 'lines' angegeben, werden ALLE Positionen ersetzt: die Positionen aus get_invoice (lines) vollstaendig zuruecksenden und nur das Gewuenschte aendern; lineType erlaubt Ueberschriften/Textbloecke/Zwischensummen (HEADING/TEXT/SUBTOTAL, tragen nie einen Betrag).",
+        "Aktualisiert einen Rechnungsentwurf (nur DRAFT — festgeschriebene Rechnungen sind unveränderbar, GoBD). Nicht angegebene Felder bleiben unverändert, null oder leerer Text leert ein Feld. Wird 'lines' angegeben, werden ALLE Positionen ersetzt: die Positionen aus get_invoice (lines) vollständig zurücksenden und nur das Gewünschte ändern; lineType erlaubt Überschriften/Textbloecke/Zwischensummen (HEADING/TEXT/SUBTOTAL, tragen nie einen Betrag).",
       inputSchema: {
         invoice: z.string().describe("Rechnungsnummer oder ID"),
         subject: z.string().nullable().optional().describe("Betreff"),
@@ -885,10 +885,10 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         paymentTerms: z.string().nullable().optional(),
         dueDate: z.string().nullable().optional().describe("YYYY-MM-DD oder 'heute'"),
         deliveryDate: z.string().nullable().optional().describe("YYYY-MM-DD oder 'heute'"),
-        consumerRetentionHint: z.boolean().optional().describe("§ 14b Abs. 1 S. 5: Hinweis auf zweijaehrige Aufbewahrungspflicht (Bauleistung an Privatperson)"),
-        consumerDefaultNotice: z.boolean().nullable().optional().describe("§ 286 Abs. 3 BGB: Verzugshinweis fuer Verbraucher auf dem Beleg; ohne Angabe/null automatisch (Kundentyp Verbraucher und Einstellung)"),
+        consumerRetentionHint: z.boolean().optional().describe("§ 14b Abs. 1 S. 5: Hinweis auf zweijährige Aufbewahrungspflicht (Bauleistung an Privatperson)"),
+        consumerDefaultNotice: z.boolean().nullable().optional().describe("§ 286 Abs. 3 BGB: Verzugshinweis für Verbraucher auf dem Beleg; ohne Angabe/null automatisch (Kundentyp Verbraucher und Einstellung)"),
         language: DocLanguageSchema.optional().describe("Belegsprache de|en des Entwurfs"),
-        fxOverrideRate: z.string().nullable().optional().describe("Kurs manuell (z. B. \"1,25\"); null entfernt den manuellen Kurs. Nur bei Fremdwaehrung."),
+        fxOverrideRate: z.string().nullable().optional().describe("Kurs manuell (z. B. \"1,25\"); null entfernt den manuellen Kurs. Nur bei Fremdwährung."),
         lines: z.array(invoiceDraftLineSchema).optional(),
         ...cardFieldShape,
       },

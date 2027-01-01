@@ -41,7 +41,7 @@ async function mkOrg(opts: { mail?: boolean; email?: string | null; language?: s
   if (opts.builtIn) await dbInternal.emailTemplate.deleteMany({ where: { orgId: o.orgId, docType: "PAYMENT_CONFIRMATION" } });
   return o;
 }
-async function mkRule(orgId: string, templateId: string | null = null, name = "Bestaetigung"): Promise<string> {
+async function mkRule(orgId: string, templateId: string | null = null, name = "Bestätigung"): Promise<string> {
   const r = await dbInternal.paymentRule.create({
     data: { orgId, name, trigger: "PAID_FULL", delayMinutes: 0, actionsJson: JSON.stringify([{ type: "SEND_PAYMENT_CONFIRMATION", templateId }]) },
     select: { id: true },
@@ -169,7 +169,7 @@ describe("Versand", () => {
     const m = prov.sent[0]!;
     expect(m.subject).toBe("Eingang 119,00 €");
     expect(m.text).toContain(url);
-    expect(m.text).toContain("Ueberweisung");
+    expect(m.text).toContain("Überweisung");
     expect(m.text).toContain("Gruss Zahlungsmail");
     const [log] = await logsOf(o.orgId);
     expect(log!.bodySnapshot).toContain("[Portal-Link]");
@@ -231,7 +231,7 @@ describe("Versand", () => {
     const [failed] = await runs(o.orgId);
     expect(failed!.status).toBe("FAILED");
     expect(failed!.mailSentAt).not.toBeNull();
-    expect(steps(failed!.stepsJson)[0]).toMatchObject({ status: "FAILED", error: "Versand unklar – E-Mail-Protokoll pruefen" });
+    expect(steps(failed!.stepsJson)[0]).toMatchObject({ status: "FAILED", error: "Versand unklar – E-Mail-Protokoll prüfen" });
     // Spaetere Laeufe fassen den Lauf nicht an; es bleibt bei einem Versandversuch.
     expect(await processPaymentRuleRuns({ orgId: o.orgId, now: at(600), provider: prov })).toMatchObject({ claimed: 0 });
     expect(prov.sent).toHaveLength(0);

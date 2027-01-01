@@ -74,7 +74,7 @@ describe("POST /api/documents/[id]/status", () => {
     const res = await statusPost(statusReq("MARK_CREATED"), { params: Promise.resolve({ id: quote.id }) });
     expect(res.status).toBe(400);
     const json = await res.json();
-    expect(json.error).toMatch(/nicht gueltig/);
+    expect(json.error).toMatch(/nicht gültig/);
   });
 
   it("unbekannte ID -> 404 (NotFoundError)", async () => {

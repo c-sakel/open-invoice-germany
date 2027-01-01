@@ -71,7 +71,7 @@ function v1(method: "GET" | "POST", token?: string, body?: unknown, query = "") 
   return new Request(`http://x/api/v1/AuditChain${method === "POST" ? "/verify" : ""}${query}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
-describe("Kettenpruefung", () => {
+describe("Kettenprüfung", () => {
   it("echte Org mit Zahlung und Gegenbuchung ist gueltig und wird protokolliert", async () => {
     const r = await verifyOrgChain(orgId, "UI");
     expect(r.valid).toBe(true);

@@ -76,7 +76,7 @@ export async function requestPasswordReset(raw: unknown, ctx: RequestCtx = {}): 
   // Anforderung nicht abbrechen.
   await dbInternal.passwordResetToken
     .deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - CLEANUP_AGE_MS) } } })
-    .catch((e: unknown) => console.warn("[password-reset] Aufraeumen uebersprungen:", e instanceof Error ? e.message : e));
+    .catch((e: unknown) => console.warn("[password-reset] Aufräumen übersprungen:", e instanceof Error ? e.message : e));
 
   const orgId = ctx.orgId ?? (await instanceOrgId());
   const availability = await passwordResetAvailability(orgId ?? undefined);
@@ -246,6 +246,6 @@ export async function confirmPasswordReset(
   }
   if (outcome.usedRecovery) await logRecoveryCodeUsed(user.id, ctx.ip, now);
 
-  await logAccountEvent(user.id, "PASSWORD_RESET", ctx.ip, "Passwort zurueckgesetzt", now);
+  await logAccountEvent(user.id, "PASSWORD_RESET", ctx.ip, "Passwort zurückgesetzt", now);
   return { status: "ok" };
 }

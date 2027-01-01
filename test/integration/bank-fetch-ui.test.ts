@@ -44,7 +44,7 @@ let prevSecret: string | undefined;
 const logs: string[] = [];
 
 const mkOrg = async (name: string, withProduct = true): Promise<string> => {
-  const id = (await dbInternal.organization.create({ data: { legalName: `Oberflaeche ${name} GmbH`, addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } })).id;
+  const id = (await dbInternal.organization.create({ data: { legalName: `Oberfläche ${name} GmbH`, addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } })).id;
   if (withProduct) await saveBankFetchSettings(id, { productId: FINTS_PRODUCT_ID }, "tester");
   return id;
 };

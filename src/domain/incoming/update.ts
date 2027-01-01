@@ -36,7 +36,7 @@ export function parseManual(json: string | null): IncomingManual | null {
 /** Pflichtangaben und Summenprobe der Kopfdaten von Hand (Cent exakt, keine Rundung). */
 export function validateManualHeader(manual: IncomingManual, docType: DocType): void {
   if (manual.number === undefined && numberRequired(docType, manual.grossCents, manual.currency)) {
-    throw new IncomingWorkflowError("Bei Gutschriften und Rechnungen ueber 250 EUR ist die Belegnummer Pflicht.", "NUMBER_REQUIRED");
+    throw new IncomingWorkflowError("Bei Gutschriften und Rechnungen über 250 EUR ist die Belegnummer Pflicht.", "NUMBER_REQUIRED");
   }
   const bad = (): never => {
     throw new IncomingWorkflowError("Netto, Steuer und Brutto gehen nicht auf.", "MANUAL_SUM_MISMATCH");
@@ -153,7 +153,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
       assertNotBooked();
       if (!editable) throw new IncomingWorkflowError("Die Kopfdaten sind in diesem Status gesperrt.", "STATUS_LOCKED");
       if (input.manual !== null && !manualAllowed(row)) {
-        throw new IncomingWorkflowError("Die Datei enthaelt bereits Kopfdaten; sie koennen nicht von Hand erfasst werden.", "MANUAL_NOT_ALLOWED");
+        throw new IncomingWorkflowError("Die Datei enthält bereits Kopfdaten; sie können nicht von Hand erfasst werden.", "MANUAL_NOT_ALLOWED");
       }
       data.manualJson = nextJson;
       if (row.dueDate === null) data.dueAt = input.manual?.dueDate ? isoToDate(input.manual.dueDate) : null;
@@ -176,7 +176,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
       where: { id: input.extractionId, orgId, incomingInvoiceId: id },
       select: { id: true, source: true, suggestionJson: true },
     });
-    if (!ex) throw new IncomingWorkflowError("Das Ausleseergebnis gehoert nicht zu dieser Rechnung.", "EXTRACTION_NOT_FOUND");
+    if (!ex) throw new IncomingWorkflowError("Das Ausleseergebnis gehört nicht zu dieser Rechnung.", "EXTRACTION_NOT_FOUND");
     if ((diff.manual !== undefined || diff.docType !== undefined) && effectiveManual !== null) {
       // Der Vorschlag in der Maske ist je Feld aus mehreren Ergebnissen zusammengesetzt (E-Rechnung > KI > PDF-Text):
       // ausgewertet werden das angegebene und das neueste brauchbare Ergebnis je Quelle.
@@ -220,7 +220,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
       if (res.count !== 1) {
         const cur = headerChange ? await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: { bookedEntryId: true } }) : null;
         if (cur && cur.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
-        throw new IncomingWorkflowError("Die Rechnung wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");
+        throw new IncomingWorkflowError("Die Rechnung wurde zwischenzeitlich geändert.", "STATUS_CONFLICT");
       }
       await appendChangeLog(tx, { orgId, entity: "INCOMING_INVOICE", entityId: id, action: "UPDATE", actor, at: now, diff });
       return tx.incomingInvoice.findFirstOrThrow({ where: { id, orgId }, select: INCOMING_HEADER_SELECT });

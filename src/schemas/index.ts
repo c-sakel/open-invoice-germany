@@ -389,7 +389,7 @@ export const productSchema = z.object({
   taxCategory: TaxCategory.default("S"),
   differential: z.boolean().default(false),
   // Phase 16e: OSS-Kategorie; ohne Angabe DB-Default NONE (Create) bzw. unveraendert (Update).
-  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE); wird beim Anlegen einer Position als Snapshot uebernommen"),
+  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE); wird beim Anlegen einer Position als Snapshot übernommen"),
   ...productStockFields,
 });
 export type ProductInput = z.infer<typeof productSchema>;
@@ -592,16 +592,16 @@ function refineSkontoTargets<T extends SkontoTargets>(raw: T, ctx: z.RefinementC
   const hasSkonto2 = input.skonto2Permille !== undefined || input.skonto2Days !== undefined;
 
   if (hasSkonto1 && (input.skonto1Permille === undefined || input.skonto1Days === undefined)) {
-    ctx.addIssue({ code: "custom", message: "Skonto 1 benoetigt Prozentsatz UND Tage.", path: ["skonto1Days"] });
+    ctx.addIssue({ code: "custom", message: "Skonto 1 benötigt Prozentsatz UND Tage.", path: ["skonto1Days"] });
   }
   if (hasSkonto2) {
     if (input.skonto2Permille === undefined || input.skonto2Days === undefined) {
-      ctx.addIssue({ code: "custom", message: "Skonto 2 benoetigt Prozentsatz UND Tage.", path: ["skonto2Days"] });
+      ctx.addIssue({ code: "custom", message: "Skonto 2 benötigt Prozentsatz UND Tage.", path: ["skonto2Days"] });
     }
     if (!hasSkonto1 || input.skonto1Days === undefined) {
-      ctx.addIssue({ code: "custom", message: "Skonto 2 ist nur zusammen mit Skonto 1 zulaessig.", path: ["skonto2Days"] });
+      ctx.addIssue({ code: "custom", message: "Skonto 2 ist nur zusammen mit Skonto 1 zulässig.", path: ["skonto2Days"] });
     } else if (input.skonto2Days !== undefined && input.skonto2Days <= input.skonto1Days) {
-      ctx.addIssue({ code: "custom", message: "Die Frist von Skonto 2 muss laenger sein als die von Skonto 1.", path: ["skonto2Days"] });
+      ctx.addIssue({ code: "custom", message: "Die Frist von Skonto 2 muss länger sein als die von Skonto 1.", path: ["skonto2Days"] });
     }
     // G-Refine: Skonto 2 ist das SPAETERE, GUENSTIGERE Ziel — laengere Frist bei
     // niedrigerem Satz. Ohne diese Regel liesse sich ein Ziel 2 eintragen, das einen
@@ -707,7 +707,7 @@ export const invoiceUpdateLineExtra = {
     .string()
     .nullable()
     .optional()
-    .describe("Herkunft der Position (Id des Abos) unveraendert zuruecksenden; nur Werte, die der Entwurf schon traegt. Ohne Angabe geht die Herkunft verloren"),
+    .describe("Herkunft der Position (Id des Abos) unverändert zurücksenden; nur Werte, die der Entwurf schon trägt. Ohne Angabe geht die Herkunft verloren"),
 };
 const invoiceUpdateLineSchema = z
   .object({ ...invoiceLineBaseShape, ...invoiceUpdateLineExtra, taxCategory: TaxCategory.optional() })
@@ -1054,7 +1054,7 @@ export type RecurInterval = z.infer<typeof RecurInterval>;
 const recurringLinesRule = (lines: ReadonlyArray<{ lineType: z.infer<typeof LineType> }>): boolean => lines.some((l) => l.lineType === "ITEM");
 const RECURRING_LINES_MESSAGE = "Mindestens eine Position (kein reiner Text) erforderlich.";
 
-const COLLECTIVE_HEADING_MESSAGE = "Blockueberschrift ist fuer Sammelrechnungen Pflicht.";
+const COLLECTIVE_HEADING_MESSAGE = "Blocküberschrift ist für Sammelrechnungen Pflicht.";
 // Pruefung per refine statt regex: ein regex mit u-Flag landet in der OpenAPI-Datei als
 // ungueltiges "pattern" (Flag im Musterstring), refine wird nicht exportiert.
 const FORBIDDEN_HEADING_CHARS = /[\p{Cc}\p{Cf}]/u;
@@ -1456,7 +1456,7 @@ export const attachmentUploadSchema = z.object({
     .min(1)
     .max(255)
     .refine((v) => !FORBIDDEN_FILENAME_CHARS.test(v), {
-      message: "Dateiname enthaelt unzulaessige Zeichen (Steuerzeichen, '/', '\\' oder '..').",
+      message: "Dateiname enthält unzulässige Zeichen (Steuerzeichen, '/', '\\' oder '..').",
     }),
   mime: z.enum(ATTACHMENT_MIME_WHITELIST),
   sizeBytes: z.number().int().positive().max(MAX_ATTACHMENT_SIZE_BYTES),

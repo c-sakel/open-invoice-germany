@@ -300,22 +300,22 @@ describe("Phase 6 — GoBD-Guard fuer Dunning (src/lib/db.ts)", () => {
   it("erlaubt update auf sentAt, verweigert pdfPath ueber den geschuetzten Client", async () => {
     const updated = await prisma.dunning.update({ where: { id: dunningId }, data: { sentAt: new Date("2045-01-01") } });
     expect(updated.sentAt.getUTCFullYear()).toBe(2045);
-    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { pdfPath: "/tmp/mahnung.pdf" } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { pdfPath: "/tmp/mahnung.pdf" } })).rejects.toThrow(/unveränderlich/);
   });
 
   it("verweigert update auf jedes andere Feld", async () => {
-    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { lateFeeCents: 999 } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.dunning.update({ where: { id: dunningId }, data: { lateFeeCents: 999 } })).rejects.toThrow(/unveränderlich/);
   });
 
   it("verweigert updateMany auf ein verbotenes Feld", async () => {
     await expect(
       prisma.dunning.updateMany({ where: { invoiceId }, data: { interestAmountCents: 1 } }),
-    ).rejects.toThrow(/unveraenderlich/);
+    ).rejects.toThrow(/unveränderlich/);
   });
 
   it("verweigert delete und deleteMany immer", async () => {
-    await expect(prisma.dunning.delete({ where: { id: dunningId } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.dunning.deleteMany({ where: { invoiceId } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.dunning.delete({ where: { id: dunningId } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.dunning.deleteMany({ where: { invoiceId } })).rejects.toThrow(/unveränderlich/);
   });
 
   it("dbInternal bleibt ungeschuetzt (fuer createDunning in Task 2)", async () => {

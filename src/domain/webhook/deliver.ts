@@ -78,7 +78,7 @@ export async function attemptDelivery(
   try {
     await assertPublicHttpsUrl(delivery.endpoint.url);
   } catch (e) {
-    const message = e instanceof SsrfBlockedError ? e.message : "SSRF-Pruefung fehlgeschlagen.";
+    const message = e instanceof SsrfBlockedError ? e.message : "SSRF-Prüfung fehlgeschlagen.";
     await dbInternal.webhookDelivery.update({
       where: { id: delivery.id },
       data: { status: "DEAD", lastAttemptAt: now, lastError: message },
@@ -91,7 +91,7 @@ export async function attemptDelivery(
   try {
     secret = decryptSecret(delivery.endpoint.secretEnc, WEBHOOK_SECRET_PURPOSE);
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Secret konnte nicht entschluesselt werden.";
+    const message = e instanceof Error ? e.message : "Secret konnte nicht entschlüsselt werden.";
     await dbInternal.webhookDelivery.update({
       where: { id: delivery.id },
       data: { status: "DEAD", lastAttemptAt: now, lastError: message.slice(0, ERROR_MAX_CHARS) },

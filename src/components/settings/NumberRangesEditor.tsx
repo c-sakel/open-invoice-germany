@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface NumberRangeRow {
   docType: string;
@@ -142,7 +143,7 @@ export function NumberRangesEditor({ initialRanges }: { initialRanges: NumberRan
                       type="button"
                       onClick={() => save(r.docType)}
                       disabled={busy === r.docType}
-                      className="rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+                      className={buttonClass("primary", "sm")}
                     >
                       Speichern
                     </button>

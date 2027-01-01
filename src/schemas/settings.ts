@@ -158,7 +158,7 @@ export const numberRangeInputSchema = z
     nextValue: z.coerce.number().int().min(1),
   })
   .refine((v) => !v.yearlyReset || YEAR_PLACEHOLDER.test(v.pattern), {
-    message: "Bei jaehrlichem Zuruecksetzen muss das Muster einen {YYYY}- oder {YY}-Platzhalter enthalten.",
+    message: "Bei jährlichem Zurücksetzen muss das Muster einen {YYYY}- oder {YY}-Platzhalter enthalten.",
     path: ["pattern"],
   });
 export type NumberRangeInput = z.infer<typeof numberRangeInputSchema>;

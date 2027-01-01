@@ -20,7 +20,7 @@ export const spec = {
   create: {
     path: "/api/v1/Contact/{id}/vat-check",
     method: "POST",
-    summary: "USt-IdNr. des Kunden qualifiziert ueber VIES pruefen (protokolliert)",
+    summary: "USt-IdNr. des Kunden qualifiziert über VIES prüfen (protokolliert)",
     scope: "write",
     response: apiDataResponseSchema(vatIdCheckSchema),
     errors: [400, 401, 403, 404, 409, 429],

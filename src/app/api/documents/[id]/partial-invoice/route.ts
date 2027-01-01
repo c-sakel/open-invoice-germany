@@ -35,7 +35,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Nit (Fix-Welle): ein fehlerhafter JSON-Body wirft SyntaxError aus JSON.parse und
     // landete vorher ungefangen im generischen 500-Handler unten.
     if (e instanceof SyntaxError) {
-      return NextResponse.json({ error: "Ungueltiges JSON im Request-Body" }, { status: 400 });
+      return NextResponse.json({ error: "Ungültiges JSON im Request-Body" }, { status: 400 });
     }
     if (e instanceof z.ZodError) {
       return validationResponse(e);

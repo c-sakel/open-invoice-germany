@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCents, parseDecimalInput } from "@/lib/money";
 import { berlinDateKey } from "@/lib/berlin-time";
+import { buttonClass } from "@/components/ui/Button";
 
 interface SkontoSuggestion {
   permille: number;
@@ -130,7 +131,7 @@ export function PaymentForm({
             <button
               type="button"
               onClick={() => setAmount(centsInput(openCents))}
-              className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-2 text-xs font-medium text-ink-soft hover:bg-paper"
+              className={buttonClass("secondary", "sm")}
               title="Restbetrag übernehmen"
             >
               Rest

@@ -95,7 +95,7 @@ export async function createInvoiceComplete(
     await onInvoiceFinalizedOss(orgId, result.invoice.id, now);
     await onInvoiceFinalizedKu(orgId, now);
   } catch (e) {
-    console.error("OSS-Pruefung nach atomarer Rechnung fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
+    console.error("OSS-Prüfung nach atomarer Rechnung fehlgeschlagen", e instanceof Error ? e.name : "Fehler");
   }
   // Ausstellfrist und Umsatzgrenze: nach dem Commit ausgewertet (die Auswertung nutzt den globalen Client und darf
   // nicht in der Transaktion laufen). Der Beleg zaehlt dann schon im Jahresumsatz, daher eigener Nettobetrag 0.

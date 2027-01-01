@@ -34,7 +34,7 @@ export default async function PaymentRulesPage() {
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Nach Zahlungseingang</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Regeln lösen nach einer erfassten Zahlung Aktionen aus: Bestätigungsmail, Tag, Benachrichtigung, Webhook oder das Fortsetzen pausierter Abos.
-        Es gibt keine Standardregel. Die Ausführung erfolgt nach der Wartezeit mit dem nächsten Scheduler-Lauf; bereits ausgeführte Aktionen werden bei einer Gegenbuchung nicht zurückgenommen.
+        Es gibt keine Standardregel. Die Ausführung erfolgt nach der Wartezeit beim nächsten Hintergrundlauf; bereits ausgeführte Aktionen werden bei einer Gegenbuchung nicht zurückgenommen.
       </p>
       <PaymentRuleList
         rules={rules.map((r) => ({

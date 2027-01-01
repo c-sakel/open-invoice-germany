@@ -19,10 +19,10 @@ export const bankFetchSettingsInputSchema = z
   })
   .strict();
 
-const labelSchema = z.string().trim().min(1).max(60).refine(printable, "Ungueltige Zeichen");
+const labelSchema = z.string().trim().min(1).max(60).refine(printable, "Ungültige Zeichen");
 const bankCodeSchema = z.string().regex(/^\d{8}$/);
-const userIdSchema = z.string().min(1).max(30).refine(printable, "Ungueltige Zeichen");
-const customerIdSchema = z.string().min(1).max(30).refine(printable, "Ungueltige Zeichen");
+const userIdSchema = z.string().min(1).max(30).refine(printable, "Ungültige Zeichen");
+const customerIdSchema = z.string().min(1).max(30).refine(printable, "Ungültige Zeichen");
 /** Prueft die Adresse und speichert sie normalisiert. */
 const urlSchema = z
   .string()
@@ -32,7 +32,7 @@ const urlSchema = z
       const { host, path } = parseFintsUrl(raw.trim());
       return `https://${host}${path}`;
     } catch (e) {
-      if (e instanceof FintsError) ctx.addIssue({ code: "custom", message: "Ungueltige Adresse des Bankservers" });
+      if (e instanceof FintsError) ctx.addIssue({ code: "custom", message: "Ungültige Adresse des Bankservers" });
       else throw e;
       return z.NEVER;
     }
@@ -60,7 +60,7 @@ export const bankConnectionUpdateSchema = z
   })
   .strict();
 
-export const pinSchema = z.string().min(1).max(64).refine(printable, "Ungueltige Zeichen");
+export const pinSchema = z.string().min(1).max(64).refine(printable, "Ungültige Zeichen");
 
 export const storedPinInputSchema = z
   .object({
@@ -82,7 +82,7 @@ export const connectInputSchema = z
   .object({
     pin: pinSchema.optional(),
     tanMethodId: z.number().int().min(100).max(999).optional(),
-    tanMediaName: z.string().min(1).max(64).refine(printable, "Ungueltige Zeichen").optional(),
+    tanMediaName: z.string().min(1).max(64).refine(printable, "Ungültige Zeichen").optional(),
     unlockConfirmed: z.boolean().optional(),
     bankUnlockConfirmed: z.boolean().optional(),
   })
@@ -98,7 +98,7 @@ const dayString = z
   .refine((v) => {
     const d = new Date(`${v}T00:00:00.000Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
-  }, "Ungueltiges Datum");
+  }, "Ungültiges Datum");
 
 /** Manueller Abruf: PIN nur bei "PIN je Abruf" (sonst die gespeicherte), Startdatum bis 365 Tage zurueck. */
 export const manualFetchInputSchema = z

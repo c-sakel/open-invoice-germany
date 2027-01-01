@@ -33,15 +33,15 @@ export function planSkipMissed(input: SkipMissedInput): SkipMissedPlan {
   let cur = input.nextRunDate;
   let skipped = 0;
   while (localKey(cur) < today) {
-    if (skipped >= MAX_SKIP_STEPS) return { kind: "BILL_FALLBACK", reason: "Zu viele versaeumte Perioden, Rueckstand wird abgerechnet." };
+    if (skipped >= MAX_SKIP_STEPS) return { kind: "BILL_FALLBACK", reason: "Zu viele versäumte Perioden, Rückstand wird abgerechnet." };
     cur = advanceDate(cur, input.interval, input.intervalCount, input.anchorDay);
     skipped += 1;
   }
   if (input.endDate && calendarDay(cur) > calendarDay(input.endDate)) {
-    return { kind: "ENDS", reason: "Das Enddatum liegt im uebersprungenen Zeitraum, das Abo bleibt pausiert." };
+    return { kind: "ENDS", reason: "Das Enddatum liegt im übersprungenen Zeitraum, das Abo bleibt pausiert." };
   }
   if (input.oldestOpenUsagePeriodEnd && localKey(input.oldestOpenUsagePeriodEnd) < localKey(cur)) {
-    return { kind: "BILL_FALLBACK", reason: "Offener Verbrauch in uebersprungenen Perioden, Rueckstand wird abgerechnet." };
+    return { kind: "BILL_FALLBACK", reason: "Offener Verbrauch in übersprungenen Perioden, Rückstand wird abgerechnet." };
   }
   return { kind: "ADVANCE", nextRunDate: cur, skipped };
 }

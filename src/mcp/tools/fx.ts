@@ -18,7 +18,7 @@ export function registerFxTools(server: McpServer, ctx: McpToolsContext): void {
     {
       title: "Wechselkurs abrufen",
       description:
-        "Liefert den Kurs (Einheiten Fremdwaehrung je 1 EUR), der fuer Waehrung und Stichtag gemaess der Kursquelle der Organisation gilt (BMF_MONTHLY = amtlicher Monatsdurchschnitt, ECB_DAILY = EZB-Tageskurs). Ohne vorhandenen Kurs kommt ein Fehler — dann mit set_exchange_rate pflegen.",
+        "Liefert den Kurs (Einheiten Fremdwährung je 1 EUR), der für Währung und Stichtag gemäß der Kursquelle der Organisation gilt (BMF_MONTHLY = amtlicher Monatsdurchschnitt, ECB_DAILY = EZB-Tageskurs). Ohne vorhandenen Kurs kommt ein Fehler — dann mit set_exchange_rate pflegen.",
       inputSchema: exchangeRateQuerySchema.shape,
     },
     async (args): Promise<Result> => {
@@ -27,7 +27,7 @@ export function registerFxTools(server: McpServer, ctx: McpToolsContext): void {
         // `args` hat das SDK bereits mit exchangeRateQuerySchema.shape geparst (Datum -> Date).
         const query: z.output<typeof exchangeRateQuerySchema> = args;
         const pick = await rateFor(org.id, query.currency, query.date);
-        if (!pick) return ctx.fail(`Kein Kurs fuer ${query.currency} zum ${query.date.toISOString().slice(0, 10)} vorhanden.`);
+        if (!pick) return ctx.fail(`Kein Kurs für ${query.currency} zum ${query.date.toISOString().slice(0, 10)} vorhanden.`);
         return ctx.ok(JSON.stringify(serializeExchangeRatePick(query.currency, pick), null, 2));
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -43,7 +43,7 @@ export function registerFxTools(server: McpServer, ctx: McpToolsContext): void {
     {
       title: "Wechselkurs pflegen",
       description:
-        "Pflegt einen Kurs manuell (Upsert, Herkunft MANUAL, ueberschreibt Importe): source ECB = Tageskurs, MONTHLY = amtlicher Monatsdurchschnitt (rateDate dann der Monatserste, z. B. 2112-03-01). rate als Dezimalzahl, z. B. \"1,1214\" (Einheiten Fremdwaehrung je 1 EUR, hoechstens 6 Nachkommastellen). Wirkt nur auf Belege, die danach festgeschrieben werden.",
+        "Pflegt einen Kurs manuell (Upsert, Herkunft MANUAL, überschreibt Importe): source ECB = Tageskurs, MONTHLY = amtlicher Monatsdurchschnitt (rateDate dann der Monatserste, z. B. 2112-03-01). rate als Dezimalzahl, z. B. \"1,1214\" (Einheiten Fremdwährung je 1 EUR, höchstens 6 Nachkommastellen). Wirkt nur auf Belege, die danach festgeschrieben werden.",
       inputSchema: exchangeRateUpsertSchema.shape,
     },
     async (args): Promise<Result> => {
@@ -68,7 +68,7 @@ export function registerFxTools(server: McpServer, ctx: McpToolsContext): void {
     {
       title: "EZB-Kurse abrufen",
       description:
-        "Ruft die EZB-Referenzkurse sofort ab und berechnet das Monatsmittel des Vormonats (gepflegte Kurse bleiben unveraendert). Ergebnis: { inserted, months, skippedCurrencies, incompleteMonths }. Bei FX_AUTO_FETCH=0 ist der Abruf abgeschaltet.",
+        "Ruft die EZB-Referenzkurse sofort ab und berechnet das Monatsmittel des Vormonats (gepflegte Kurse bleiben unverändert). Ergebnis: { inserted, months, skippedCurrencies, incompleteMonths }. Bei FX_AUTO_FETCH=0 ist der Abruf abgeschaltet.",
       inputSchema: {},
     },
     async (): Promise<Result> => {

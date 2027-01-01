@@ -38,7 +38,7 @@ export function registerOnlinePaymentTools(server: McpServer, ctx: McpToolsConte
     "get_online_payment_settings",
     {
       title: "Einstellungen der Online-Zahlung lesen",
-      description: "Liefert Standardanbieter, Anzeigeoptionen und je Anbieter Einschalter, Modus, ob Schluessel und Signaturschluessel hinterlegt sind (hasApiKey, hasWebhookSecret) und das letzte Testergebnis. Nie einen Schluessel.",
+      description: "Liefert Standardanbieter, Anzeigeoptionen und je Anbieter Einschalter, Modus, ob Schlüssel und Signaturschlüssel hinterlegt sind (hasApiKey, hasWebhookSecret) und das letzte Testergebnis. Nie einen Schlüssel.",
       inputSchema: {},
     },
     async (): Promise<Result> => {
@@ -56,7 +56,7 @@ export function registerOnlinePaymentTools(server: McpServer, ctx: McpToolsConte
     {
       title: "Anzeigeoptionen der Online-Zahlung setzen",
       description:
-        "Teil-Update von defaultProvider (NONE|MOLLIE|STRIPE), showOnPdf, showInMail, showInPortal. Schluessel, Signaturschluessel, Einschalter, Methoden und Waehrungen lassen sich nur in der Oberflaeche aendern.",
+        "Teil-Update von defaultProvider (NONE|MOLLIE|STRIPE), showOnPdf, showInMail, showInPortal. Schlüssel, Signaturschlüssel, Einschalter, Methoden und Währungen lassen sich nur in der Oberfläche ändern.",
       // Verbotene Felder muessen im Schema stehen, sonst entfernt das SDK sie vor dem Handler still.
       inputSchema: {
         ...onlinePaymentSettingsInputSchema.shape,
@@ -77,8 +77,8 @@ export function registerOnlinePaymentTools(server: McpServer, ctx: McpToolsConte
   server.registerTool(
     "test_online_payment_connection",
     {
-      title: "Verbindung zum Zahlungsanbieter pruefen",
-      description: "Baut mit dem hinterlegten Schluessel eine echte Verbindung zum Anbieter auf und speichert das Ergebnis. Ohne hinterlegten Schluessel Fehler (NO_KEY).",
+      title: "Verbindung zum Zahlungsanbieter prüfen",
+      description: "Baut mit dem hinterlegten Schlüssel eine echte Verbindung zum Anbieter auf und speichert das Ergebnis. Ohne hinterlegten Schlüssel Fehler (NO_KEY).",
       inputSchema: { provider: onlineProviderSchema.describe("Anbieter, MOLLIE oder STRIPE") },
     },
     async ({ provider }): Promise<Result> => {
@@ -113,9 +113,9 @@ export function registerOnlinePaymentTools(server: McpServer, ctx: McpToolsConte
   server.registerTool(
     "create_invoice_pay_link",
     {
-      title: "Bezahllink fuer eine Rechnung anlegen",
+      title: "Bezahllink für eine Rechnung anlegen",
       description:
-        "Legt den Bezahllink an bzw. reaktiviert einen deaktivierten und liefert die Bezahladresse. Nicht fuer Entwuerfe, stornierte Rechnungen, Gutschriften, Lastschrift oder ohne eingeschaltete Anbindung.",
+        "Legt den Bezahllink an bzw. reaktiviert einen deaktivierten und liefert die Bezahladresse. Nicht für Entwürfe, stornierte Rechnungen, Gutschriften, Lastschrift oder ohne eingeschaltete Anbindung.",
       inputSchema: { invoice: invoiceRef },
     },
     async ({ invoice }): Promise<Result> => {
@@ -151,8 +151,8 @@ export function registerOnlinePaymentTools(server: McpServer, ctx: McpToolsConte
   server.registerTool(
     "refresh_invoice_pay_link",
     {
-      title: "Offene Bezahlvorgaenge einer Rechnung abgleichen",
-      description: "Ruft die juengsten offenen Bezahlvorgaenge beim Anbieter ab und bucht Zahlungen ueber die Zahlungs-Domain (Testmodus bucht nie). Liefert nie die Adresse.",
+      title: "Offene Bezahlvorgänge einer Rechnung abgleichen",
+      description: "Ruft die jüngsten offenen Bezahlvorgänge beim Anbieter ab und bucht Zahlungen über die Zahlungs-Domain (Testmodus bucht nie). Liefert nie die Adresse.",
       inputSchema: { invoice: invoiceRef },
     },
     async ({ invoice }): Promise<Result> => {

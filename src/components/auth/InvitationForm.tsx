@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Einladung annehmen: eigenes Passwort festlegen, danach normal anmelden. */
 export function InvitationForm({ token, email, roleLabel, totpRequired }: { token: string; email: string; roleLabel: string; totpRequired: boolean }) {
@@ -65,7 +66,7 @@ export function InvitationForm({ token, email, roleLabel, totpRequired }: { toke
               <input className={input} type="password" autoComplete="new-password" value={newPasswordRepeat} onChange={(e) => setNewPasswordRepeat(e.target.value)} required />
             </label>
             {totpRequired && <p className="text-xs text-ink-muted">Nach der ersten Anmeldung richtest du noch die Zwei-Faktor-Anmeldung ein.</p>}
-            <button type="submit" disabled={busy} className="w-full rounded-md bg-pen-fill px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+            <button type="submit" disabled={busy} className={`${buttonClass("primary")} w-full`}>
               {busy ? "…" : "Passwort festlegen"}
             </button>
           </>

@@ -97,7 +97,7 @@ describe("Stripe-Zugang", () => {
     const org2 = (await dbInternal.organization.create({ data: { legalName: "Stripe Einschalten GmbH", addressLine1: "Weg 1", postalCode: "21339", city: "Lüneburg" } })).id;
     await setProviderApiKey(org2, "STRIPE", FAKE_STRIPE_TEST_KEY, "tester");
     expect((await testProviderConnection(org2, "STRIPE", "tester", { transport: okFake().transport })).ok).toBe(true);
-    await expect(setProviderEnabled(org2, "STRIPE", true, "tester")).rejects.toMatchObject({ code: "NO_WEBHOOK_SECRET", message: "Zum Einschalten fehlt der Signaturschluessel." });
+    await expect(setProviderEnabled(org2, "STRIPE", true, "tester")).rejects.toMatchObject({ code: "NO_WEBHOOK_SECRET", message: "Zum Einschalten fehlt der Signaturschlüssel." });
     await setProviderWebhookSecret(org2, "STRIPE", FAKE_STRIPE_SIGNING_SECRET, "tester");
     expect((await setProviderEnabled(org2, "STRIPE", true, "tester")).accounts.find((a) => a.provider === "STRIPE")?.enabled).toBe(true);
     // Wechsel des Signaturschluessels schaltet aus (wie beim API-Schluessel)

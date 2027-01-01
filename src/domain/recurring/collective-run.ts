@@ -155,7 +155,7 @@ export async function emitCollective(
       await lockRows(tx, orgId, fresh.map((id) => ({ table: "RecurringInvoice" as const, id })));
       for (const id of fresh) locked.add(id);
     }
-    if (members.some((id) => !locked.has(id))) throw new RecurringError("Sammelrechnung: Gruppe hat sich waehrend des Laufs geaendert, bitte erneut versuchen.");
+    if (members.some((id) => !locked.has(id))) throw new RecurringError("Sammelrechnung: Gruppe hat sich während des Laufs geändert, bitte erneut versuchen.");
     opts.onMembers?.(members);
 
     const rows = await tx.recurringInvoice.findMany({

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { BrandingSettingsInput, PrintSettingsInput } from "@/schemas";
 import { parseClampedNumberInput } from "@/lib/forms/clamped-number-input";
+import { buttonClass } from "@/components/ui/Button";
 
 type PrintLines = Pick<PrintSettingsInput, "showSenderLine" | "showFooter">;
 
@@ -139,6 +140,7 @@ export function BrandingForm({
             <span className="text-sm font-medium text-ink-soft">Logo (PNG/JPEG, max. 2 MB)</span>
             <input
               ref={logoInputRef}
+              aria-label="Logo auswählen"
               type="file"
               accept="image/png,image/jpeg"
               onChange={(e) => {
@@ -202,6 +204,7 @@ export function BrandingForm({
             <span className="text-sm font-medium text-ink-soft">Hintergrundbild (PNG/JPEG, max. 5 MB)</span>
             <input
               ref={bgInputRef}
+              aria-label="Hintergrundbild auswählen"
               type="file"
               accept="image/png,image/jpeg"
               onChange={(e) => {
@@ -324,13 +327,13 @@ export function BrandingForm({
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={save} disabled={saving} className="rounded-md bg-pen-fill px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+        <button type="button" onClick={save} disabled={saving} className={buttonClass("primary")}>
           {saving ? "Speichern…" : "Einstellungen speichern"}
         </button>
 
         <Link
           href="/einstellungen/briefpapier?tab=layouts"
-          className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper"
+          className={buttonClass("secondary")}
         >
           Layout &amp; Live-Vorschau →
         </Link>

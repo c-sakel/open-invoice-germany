@@ -89,7 +89,7 @@ export const spec = {
   create: {
     path: "/api/v1/Invoice",
     method: "POST",
-    summary: "Rechnung anlegen (Entwurf) oder mit finalize: true atomar festschreiben und optional Zahlung erfassen — Idempotency-Key Pflicht bei finalize. Zeilen: Netto in Cent oder tausendstel Cent, alternativ Bruttopreise (Antwort mit grossTargetCents/grossDeviationCents; eine Abweichung von hoechstens 1 Cent je Steuersatz gleicht der Rundungsbetrag roundingCents (BT-114) aus, payableTotalCents = Bruttoziel; 400 GROSS_DEVIATION, wenn die Zahlung nicht zum Zahlbetrag passt)",
+    summary: "Rechnung anlegen (Entwurf) oder mit finalize: true atomar festschreiben und optional Zahlung erfassen — Idempotency-Key Pflicht bei finalize. Zeilen: Netto in Cent oder tausendstel Cent, alternativ Bruttopreise (Antwort mit grossTargetCents/grossDeviationCents; eine Abweichung von höchstens 1 Cent je Steuersatz gleicht der Rundungsbetrag roundingCents (BT-114) aus, payableTotalCents = Bruttoziel; 400 GROSS_DEVIATION, wenn die Zahlung nicht zum Zahlbetrag passt)",
     scope: "write",
     request: { body: apiInvoiceBodyDocSchema },
     response: apiDataResponseSchema(z.unknown()),

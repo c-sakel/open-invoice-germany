@@ -85,7 +85,7 @@ export async function assignDebtorAccountsWithinTx(
     let next = Math.max(top._max.datevAccount ?? 0, (settings.debtorRangeStart ?? debtorMin) - 1) + 1;
     if (next < debtorMin) next = debtorMin;
     for (const c of missing) {
-      if (next > debtorMax) throw new DatevError("DEBTOR_RANGE_EXHAUSTED", `Der Debitorenbereich bis ${debtorMax} ist erschoepft.`);
+      if (next > debtorMax) throw new DatevError("DEBTOR_RANGE_EXHAUSTED", `Der Debitorenbereich bis ${debtorMax} ist erschöpft.`);
       await tx.customer.update({ where: { id: c.id }, data: { datevAccount: next }, select: { id: true } });
       result.set(c.id, next);
       next += 1;

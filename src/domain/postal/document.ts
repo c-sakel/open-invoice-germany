@@ -69,7 +69,7 @@ export function addressLines(a: AddressSource): { lines: string[]; problems: str
   if (!city) problems.push("Ort fehlt");
   if (!cc) problems.push("Land fehlt");
   const lines = [name, street, a.addressLine2?.trim() ?? "", `${zip} ${city}`.trim(), cc && cc !== "DE" ? cc : ""].filter((l) => l.length > 0);
-  return { lines, problems: problems.length > 0 ? ["Anschrift unvollstaendig: " + problems.join(", ")] : [] };
+  return { lines, problems: problems.length > 0 ? ["Anschrift unvollständig: " + problems.join(", ")] : [] };
 }
 
 function finish(
@@ -106,7 +106,7 @@ export async function loadPostalDocument(orgId: string, docType: PostalDocType, 
       select: { id: true, status: true, number: true, buyerSnapshotJson: true, customer: { select: CUSTOMER_SELECT } },
     });
     if (!inv) throw new NotFoundError("Rechnung nicht gefunden.");
-    if (inv.status === "DRAFT" || !inv.number) throw new InvalidOperationError("Entwuerfe werden nicht per Post versendet. Zuerst finalisieren.");
+    if (inv.status === "DRAFT" || !inv.number) throw new InvalidOperationError("Entwürfe werden nicht per Post versendet. Zuerst finalisieren.");
     const pdf = await getArchivedInvoiceFile(orgId, inv.id, "PDF");
     return finish(
       { docType, docId: inv.id, docNumber: inv.number, invoiceId: inv.id },

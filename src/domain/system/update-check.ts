@@ -93,7 +93,7 @@ async function attempt(what: string, fn: () => Promise<void>): Promise<void> {
     await fn();
   } catch (e) {
     // Zod-Meldungen koennen Inhalte der Antwort tragen: nur die Art des Fehlers.
-    console.warn(`Update-Pruefung (${what}) fehlgeschlagen:`, e instanceof z.ZodError ? "unerwartete Antwort" : describeError(e));
+    console.warn(`Update-Prüfung (${what}) fehlgeschlagen:`, e instanceof z.ZodError ? "unerwartete Antwort" : describeError(e));
   }
 }
 

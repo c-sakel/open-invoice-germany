@@ -29,15 +29,15 @@ export type FintsErrorCode =
 
 const MESSAGES: Record<FintsErrorCode, string> = {
   NETWORK_BLOCKED: "Der Netzzugriff ist in dieser Umgebung gesperrt.",
-  URL_INVALID: "Die Adresse des Bankservers ist ungueltig.",
+  URL_INVALID: "Die Adresse des Bankservers ist ungültig.",
   HOST_NOT_ALLOWED: "Der Server ist nicht freigegeben.",
   HOST_BLOCKED: "Der Server liegt in einem gesperrten Adressbereich.",
-  DNS_FAILED: "Der Servername konnte nicht aufgeloest werden.",
+  DNS_FAILED: "Der Servername konnte nicht aufgelöst werden.",
   CONNECT_FAILED: "Keine Verbindung zum Server.",
-  TLS_FAILED: "Die verschluesselte Verbindung konnte nicht aufgebaut werden.",
-  TIMEOUT: "Zeitueberschreitung bei der Verbindung.",
+  TLS_FAILED: "Die verschlüsselte Verbindung konnte nicht aufgebaut werden.",
+  TIMEOUT: "Zeitüberschreitung bei der Verbindung.",
   HTTP_STATUS: "Der Server hat die Anfrage nicht angenommen.",
-  TOO_LARGE: "Die Antwort der Bank ist zu gross.",
+  TOO_LARGE: "Die Antwort der Bank ist zu groß.",
   PROTOCOL_ERROR: "Unerwartete Antwort der Bank.",
   DECODE_FAILED: "Die Antwort der Bank konnte nicht gelesen werden.",
   SEGMENT_NOT_ALLOWED: "Es werden nur lesende Abfragen gesendet.",
@@ -45,12 +45,12 @@ const MESSAGES: Record<FintsErrorCode, string> = {
   AUTH_UNCLEAR: "Die Anmeldung ist fehlgeschlagen, der Grund ist unklar.",
   ACCESS_LOCKED: "Die Bank hat den Zugang gesperrt.",
   BANK_ERROR: "Die Bank hat die Abfrage abgelehnt.",
-  NO_CAMT: "Die Bank liefert keine Umsaetze im CAMT-Format.",
-  CAMT_UNSAFE: "Ein Umsatzdokument der Bank ist nicht zulaessig.",
-  ACCOUNT_MISMATCH: "Ein Umsatzdokument gehoert nicht zum abgefragten Konto.",
+  NO_CAMT: "Die Bank liefert keine Umsätze im CAMT-Format.",
+  CAMT_UNSAFE: "Ein Umsatzdokument der Bank ist nicht zulässig.",
+  ACCOUNT_MISMATCH: "Ein Umsatzdokument gehört nicht zum abgefragten Konto.",
   SCA_TIMEOUT: "Die Freigabe wurde nicht rechtzeitig erteilt.",
   SCA_REJECTED: "Die Freigabe wurde abgelehnt.",
-  TAN_FORMAT: "Die TAN hat ein ungueltiges Format.",
+  TAN_FORMAT: "Die TAN hat ein ungültiges Format.",
 };
 
 export class FintsError extends Error {

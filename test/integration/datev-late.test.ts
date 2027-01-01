@@ -46,7 +46,7 @@ afterAll(async () => {
 
 const lateNotifications = () => dbInternal.notification.findMany({ where: { orgId: org.orgId, type: "DATEV_LATE_ITEMS" }, select: { title: true } });
 
-describe.skipIf(!have("unzip", "-v"))("Nachtraege", () => {
+describe.skipIf(!have("unzip", "-v"))("Nachträge", () => {
   it("Maerz exportiert, danach nichts offen", async () => {
     await runDatevExport(org.orgId, { from: "2096-03", to: "2096-03", mode: "PERIOD" }, "tester", EXPORT_NOW);
     const st = await datevStatus(org.orgId, LATE);

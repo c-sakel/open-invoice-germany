@@ -35,7 +35,7 @@ export function moneyAccount(
     const row = ctx.mapping.get("MONEY", `PROVIDER:${provider}`);
     return row
       ? { account: row.account, buKey: row.buKey }
-      : { code: "MISSING_TRANSIT", message: `Kein Geldtransitkonto fuer ${provider} (${p.invoiceNumber})`, key: `MONEY PROVIDER:${provider}`, documents: [p.invoiceNumber] };
+      : { code: "MISSING_TRANSIT", message: `Kein Geldtransitkonto für ${provider} (${p.invoiceNumber})`, key: `MONEY PROVIDER:${provider}`, documents: [p.invoiceNumber] };
   }
   const row = /^[A-Z0-9_]{1,32}$/.test(p.method) ? ctx.mapping.get("MONEY", `METHOD:${p.method}`) : undefined;
   if (p.method === "CASH") {

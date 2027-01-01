@@ -131,7 +131,7 @@ export async function createContactFromIncoming(
   // Das Land wird nie geraten: fehlt es in der Datei, muss es angegeben werden.
   if (candidate.countryCode === undefined) missing.add("countryCode");
   if (missing.size > 0 || !parsed.success) {
-    throw new IncomingWorkflowError("Fuer den Kontakt fehlen Angaben.", "CONTACT_INCOMPLETE", { fields: [...missing], prefill: candidate });
+    throw new IncomingWorkflowError("Für den Kontakt fehlen Angaben.", "CONTACT_INCOMPLETE", { fields: [...missing], prefill: candidate });
   }
   assertCustomerCreatable(parsed.data);
 
@@ -142,7 +142,7 @@ export async function createContactFromIncoming(
         where: { id, orgId, status: row.status, supplierContactId: null, bookedEntryId: null },
         data: { supplierContactId: c.id },
       });
-      if (res.count !== 1) throw new IncomingWorkflowError("Die Rechnung wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");
+      if (res.count !== 1) throw new IncomingWorkflowError("Die Rechnung wurde zwischenzeitlich geändert.", "STATUS_CONFLICT");
       await appendChangeLog(tx, {
         orgId,
         entity: "INCOMING_INVOICE",

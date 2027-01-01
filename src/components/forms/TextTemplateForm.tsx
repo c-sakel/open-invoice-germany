@@ -8,6 +8,7 @@ import { DOC_LANGUAGES, DOC_LANGUAGE_LABEL, type DocLanguage } from "@/lib/i18n/
 import { DOC_TYPE_LABEL } from "@/lib/email/doc-type-labels";
 import type { EmailDocType } from "@/schemas/email";
 import { TextField, SelectField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
+import { buttonClass } from "@/components/ui/Button";
 
 const DOC_TYPES: EmailDocType[] = ["ANGEBOT", "AUFTRAGSBESTAETIGUNG", "PROFORMA", "DELIVERY_NOTE", "INVOICE"];
 const POSITIONS = [
@@ -132,7 +133,7 @@ export function TextTemplateForm({
 
         <div className="flex items-center gap-3">
           <SubmitButton>Vorlage speichern</SubmitButton>
-          <button type="button" onClick={loadPreview} disabled={previewBusy} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60">
+          <button type="button" onClick={loadPreview} disabled={previewBusy} className={buttonClass("secondary", "sm")}>
             {previewBusy ? "…" : "Vorschau"}
           </button>
         </div>

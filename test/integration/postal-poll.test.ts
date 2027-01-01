@@ -315,7 +315,7 @@ describe("Status-Abgleich", () => {
     expect(r.failed).toBe(1);
     const row = await dbInternal.postalJob.findUniqueOrThrow({ where: { id: stale.id }, select: { status: true, error: true, finishedAt: true } });
     expect(row.status).toBe("FAILED");
-    expect(row.error).toContain("nicht uebertragen");
+    expect(row.error).toContain("nicht übertragen");
     expect(row.finishedAt).not.toBeNull();
     expect((await events(stale.id)).map((e) => e.kind)).toContain("FAILED");
     expect((await dbInternal.postalJob.findUniqueOrThrow({ where: { id: young.id }, select: { status: true } })).status).toBe("PENDING");

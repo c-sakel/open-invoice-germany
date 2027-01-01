@@ -307,7 +307,7 @@ describe("Fehlertexte, Trockenlauf-Ehrlichkeit, Aenderungen", () => {
   });
 });
 
-describe("Laeufe", () => {
+describe("Läufe", () => {
   it("Liste nach invoiceId gefiltert; retry FAILED -> PENDING, DONE -> 422", async () => {
     const ruleId = await createRule({ name: "Laufregel" });
     const invA = await mkInvoice(org, ISSUE);
@@ -357,7 +357,7 @@ describe("MCP", () => {
     const id = /"id": "([^"]+)"/.exec(text(created))?.[1];
     expect(id).toBeTruthy();
     const changed = await callTool("upsert_payment_rule", { id, active: false });
-    expect(text(changed)).toContain("geaendert");
+    expect(text(changed)).toContain("geändert");
     expect(text(changed)).toContain("inaktiv");
     expect(text(await callTool("list_payment_rules", {}))).toContain("MCP-Regel");
     const invalid = await callTool("upsert_payment_rule", { name: "Ohne Aktion", trigger: "PAID_FULL" });

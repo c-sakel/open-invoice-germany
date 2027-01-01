@@ -93,7 +93,7 @@ export async function runArchiveJob(now: Date, opts: { batch?: number; maxAttemp
     failed += backlog.failed;
   } catch (e) {
     failed++;
-    console.error("archive-job: Nachpruefung der Eingangsrechnungen fehlgeschlagen", e instanceof Error ? e.name : "unbekannt");
+    console.error("archive-job: Nachprüfung der Eingangsrechnungen fehlgeschlagen", e instanceof Error ? e.name : "unbekannt");
   }
   return { archived, failed };
 }

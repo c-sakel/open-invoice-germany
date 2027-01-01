@@ -1,5 +1,6 @@
 import type { PortalDocument, PortalPublicStatus } from "@/domain/portal/view";
 import { docStrings, formatDocDate, formatDocMoney, type DocLanguage } from "@/lib/i18n/doc";
+import { buttonClass } from "@/components/ui/Button";
 
 const TONE: Record<PortalPublicStatus, string> = {
   OPEN: "text-pen ring-pen/30",
@@ -21,7 +22,7 @@ export function PortalDocumentTable({ documents, token, lang }: { documents: Por
         key="pay"
         href={d.payUrl}
         rel="noreferrer"
-        className="whitespace-nowrap rounded-md bg-pen-fill px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-fill-hover"
+        className={buttonClass("primary", "sm")}
       >
         {t.payNow}
       </a>
@@ -33,7 +34,7 @@ export function PortalDocumentTable({ documents, token, lang }: { documents: Por
         href={`${base}/${d.docType}/${d.id}/${f}`}
         title={f === "PDF" ? t.downloadPdf : t.downloadXml}
         aria-label={f === "PDF" ? t.downloadPdf : t.downloadXml}
-        className="whitespace-nowrap rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper"
+        className={buttonClass("secondary", "sm")}
       >
         {f === "PDF" ? "PDF" : "XML"}
       </a>

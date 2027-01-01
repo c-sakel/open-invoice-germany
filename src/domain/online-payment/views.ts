@@ -44,7 +44,7 @@ export function parseOnlinePaymentSettingsInput(raw: unknown): OnlinePaymentSett
   const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   for (const k of ONLINE_PAYMENT_UI_ONLY_KEYS) {
     if (k in obj) {
-      throw new ZodError([{ code: "custom", path: [k], message: "Dieses Feld kann nur in der Oberflaeche geaendert werden." }]);
+      throw new ZodError([{ code: "custom", path: [k], message: "Dieses Feld kann nur in der Oberfläche geändert werden." }]);
     }
   }
   const input = onlinePaymentSettingsInputSchema.parse(obj);
@@ -57,7 +57,7 @@ async function overpaidByAttempt(orgId: string, attemptIds: string[]): Promise<M
   const out = new Map<string, number>();
   if (attemptIds.length === 0) return out;
   const events = await dbInternal.paymentProviderEvent.findMany({
-    where: { orgId, attemptId: { in: attemptIds }, detail: { contains: "Ueberzahlung" } },
+    where: { orgId, attemptId: { in: attemptIds }, detail: { contains: "Überzahlung" } },
     orderBy: { receivedAt: "asc" },
     select: { attemptId: true, detail: true },
   });

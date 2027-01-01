@@ -52,7 +52,7 @@ export interface StoreFileResult {
 export async function storeFile(orgId: string, buffer: Buffer, mime: string, filename: string): Promise<StoreFileResult> {
   if (buffer.length === 0) throw new AttachmentValidationError("Datei ist leer.");
   if (buffer.length > MAX_ATTACHMENT_FILE_BYTES) {
-    throw new AttachmentValidationError(`Datei ueberschreitet die Groesse von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
+    throw new AttachmentValidationError(`Datei überschreitet die Größe von ${MAX_ATTACHMENT_FILE_BYTES / (1024 * 1024)} MB.`);
   }
   if (!extensionMatchesMime(filename, mime)) {
     throw new AttachmentValidationError(`Dateiendung von "${filename}" passt nicht zum Typ "${mime}".`);

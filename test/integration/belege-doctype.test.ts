@@ -220,7 +220,7 @@ describe("Liste und Exporte", () => {
   });
 
   it("Uebergabe-CSV: belegtyp ist die letzte Spalte", async () => {
-    const org = await mkOrg("Uebergabe");
+    const org = await mkOrg("Übergabe");
     const id = await rcv(org, "OWN_RECEIPT");
     await updateIncomingInvoice(org, id, { manual: manual() }, actor, NOW);
     const r = await buildIncomingHandoverFile(org, { from: "2411-05-04", to: "2411-05-04" });

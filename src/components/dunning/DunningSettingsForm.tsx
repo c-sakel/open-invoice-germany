@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 interface Settings {
   autoCreate: boolean;
@@ -51,11 +52,11 @@ export function DunningSettingsForm({ initial }: { initial: Settings }) {
     <form onSubmit={submit} className="space-y-3 card p-5">
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={settings.autoCreate} onChange={(e) => setSettings((s) => ({ ...s, autoCreate: e.target.checked }))} className="h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" />
-        <span className="font-medium text-ink-soft">Mahnungen automatisch erstellen (Scheduler)</span>
+        <span className="font-medium text-ink-soft">Mahnungen automatisch erstellen</span>
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={settings.autoSend} onChange={(e) => setSettings((s) => ({ ...s, autoSend: e.target.checked }))} className="h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" />
-        <span className="font-medium text-ink-soft">Mahnungen automatisch versenden (§26, zusätzlich je Stufe erforderlich)</span>
+        <span className="font-medium text-ink-soft">Mahnungen automatisch versenden (zusätzlich je Stufe einschalten)</span>
       </label>
       <label className="flex flex-col gap-1 text-sm sm:w-64">
         <span className="font-medium text-ink-soft">Karenztage (nur erste Stufe)</span>
@@ -68,7 +69,7 @@ export function DunningSettingsForm({ initial }: { initial: Settings }) {
       </label>
       {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{error}</div>}
       <div className="flex items-center gap-3 pt-1">
-        <button type="submit" disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+        <button type="submit" disabled={busy} className={buttonClass("primary")}>
           {busy ? "…" : "Speichern"}
         </button>
         {saved && <span className="text-xs text-ledger">Gespeichert.</span>}

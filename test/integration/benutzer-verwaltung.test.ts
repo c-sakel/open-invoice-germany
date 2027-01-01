@@ -157,7 +157,7 @@ describe("letzter Inhaber", () => {
   });
 });
 
-describe("Aenderungen", () => {
+describe("Änderungen", () => {
   it("Rollenwechsel und Sperre beenden Sitzungen sofort und stehen im Protokoll", async () => {
     const id = await user("m@example.com", "MITARBEIT");
     const t0 = await createSessionToken(id, null, 0);

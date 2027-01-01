@@ -36,7 +36,7 @@ describe("POST /api/emails/send: Content-Length-Pruefung", () => {
     const res = await POST(req);
     expect(res.status).toBe(413);
     const json = await res.json();
-    expect(json.error).toBe("Anfrage zu gross");
+    expect(json.error).toBe("Anfrage zu groß");
     expect(req.bodyUsed).toBe(false);
   });
 
@@ -48,7 +48,7 @@ describe("POST /api/emails/send: Content-Length-Pruefung", () => {
     const res = await POST(req);
     expect(res.status).toBe(413);
     const json = await res.json();
-    expect(json.error).toBe("Anfrage zu gross");
+    expect(json.error).toBe("Anfrage zu groß");
     expect(req.bodyUsed).toBe(false);
   });
 });

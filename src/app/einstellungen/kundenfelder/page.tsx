@@ -14,7 +14,7 @@ export default async function KundenfelderSettingsPage() {
       <SettingsTabs active="kundenfelder" />
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kundenfelder</h1>
       <p className="text-sm text-ink-soft">
-        Benutzerdefinierte Felder je Kunde (§31) — als Platzhalter <code>customField.&lt;Schlüssel&gt;</code> in Vorlagen verfügbar.
+        Eigene Felder je Kunde, zum Beispiel eine Vertragsnummer. In Textvorlagen setzt du sie mit <code>customField.&lt;Schlüssel&gt;</code> ein.
       </p>
       <CustomFieldsEditor
         initialDefinitions={definitions.map((d) => ({ ...d, type: d.type as "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT" }))}

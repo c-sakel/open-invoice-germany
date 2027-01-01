@@ -20,17 +20,17 @@ export function stagingRoot(): string {
 }
 
 export function stagingRelPath(orgId: string, sha256: string, ext: "xml" | "pdf" | "png" | "jpg"): string {
-  if (!/^[0-9a-f]{64}$/.test(sha256) || !/^[A-Za-z0-9_-]{1,64}$/.test(orgId)) throw new Error("Ungueltiger Pfadbestandteil");
+  if (!/^[0-9a-f]{64}$/.test(sha256) || !/^[A-Za-z0-9_-]{1,64}$/.test(orgId)) throw new Error("Ungültiger Pfadbestandteil");
   return `${STAGING_DIR}/${orgId}/${sha256}.${ext}`;
 }
 
 /** Loest einen relativen Pfad auf; wirft, wenn er nicht innerhalb der Zwischenablage liegt. */
 function resolveInside(rel: string): string {
   const root = stagingRoot();
-  if (!rel.startsWith(`${STAGING_DIR}/`) || path.isAbsolute(rel)) throw new Error("Pfad ausserhalb der Zwischenablage");
+  if (!rel.startsWith(`${STAGING_DIR}/`) || path.isAbsolute(rel)) throw new Error("Pfad außerhalb der Zwischenablage");
   const abs = path.resolve(attachmentsRoot(), ...rel.split("/"));
   const r = path.relative(root, abs);
-  if (r === "" || r === ".." || r.startsWith(`..${path.sep}`) || path.isAbsolute(r)) throw new Error("Pfad ausserhalb der Zwischenablage");
+  if (r === "" || r === ".." || r.startsWith(`..${path.sep}`) || path.isAbsolute(r)) throw new Error("Pfad außerhalb der Zwischenablage");
   return abs;
 }
 

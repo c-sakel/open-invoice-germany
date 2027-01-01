@@ -299,7 +299,7 @@ describe("Debitorenzeile", () => {
     expect(eu.line).toContain('"DE";"123456789"');
     const nonEu = row("CHE123456789");
     expect(nonEu.line).not.toContain("CHE");
-    expect(nonEu.notes.some((n) => /nicht uebernommen/.test(n))).toBe(true);
+    expect(nonEu.notes.some((n) => /nicht übernommen/.test(n))).toBe(true);
   });
 });
 

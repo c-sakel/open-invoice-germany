@@ -52,7 +52,7 @@ export async function saveTextTemplate(orgId: string, rawInput: unknown): Promis
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      throw new TemplateNameConflictError("Es gibt bereits eine Vorlage dieses Namens fuer Dokumenttyp und Position.");
+      throw new TemplateNameConflictError("Es gibt bereits eine Vorlage dieses Namens für Dokumenttyp und Position.");
     }
     throw e;
   }
@@ -73,7 +73,7 @@ export async function deleteTextTemplate(orgId: string, id: string): Promise<voi
       });
       if (otherDefault === 0) {
         throw new SystemTemplateProtectedError(
-          "Systemvorlage kann nicht geloescht werden: keine andere Standardvorlage fuer diesen Dokumenttyp/diese Position vorhanden.",
+          "Systemvorlage kann nicht gelöscht werden: keine andere Standardvorlage für diesen Dokumenttyp/diese Position vorhanden.",
         );
       }
     }

@@ -21,7 +21,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 
 export class SecretsUnavailableError extends Error {
   constructor() {
-    super("AUTH_SECRET ist nicht gesetzt — Zugangsdaten koennen nicht verschluesselt gespeichert werden.");
+    super("AUTH_SECRET ist nicht gesetzt — Zugangsdaten können nicht verschlüsselt gespeichert werden.");
     this.name = "SecretsUnavailableError";
   }
 }

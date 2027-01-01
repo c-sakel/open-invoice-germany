@@ -23,7 +23,7 @@ import type { LxpCredentials } from "@/lib/postal/letterxpress";
 
 export class PostalNotConfiguredError extends Error {
   constructor() {
-    super("Postversand ist nicht eingerichtet (Benutzername oder API-Schluessel fehlt).");
+    super("Postversand ist nicht eingerichtet (Benutzername oder API-Schlüssel fehlt).");
     this.name = "PostalNotConfiguredError";
   }
 }
@@ -37,7 +37,7 @@ export class PostalDisabledError extends Error {
 
 export class PostalKeyUnreadableError extends Error {
   constructor() {
-    super("Schluessel nicht lesbar (AUTH_SECRET gewechselt?)");
+    super("Schlüssel nicht lesbar (AUTH_SECRET gewechselt?)");
     this.name = "PostalKeyUnreadableError";
   }
 }
@@ -182,7 +182,7 @@ function costsError(): ZodError {
     {
       code: "custom",
       path: ["acknowledgeCosts"],
-      message: "Der Versand uebertraegt Daten an einen Dritten und kann Kosten verursachen; er muss bestaetigt werden.",
+      message: "Der Versand überträgt Daten an einen Dritten und kann Kosten verursachen; er muss bestätigt werden.",
     },
   ]);
 }

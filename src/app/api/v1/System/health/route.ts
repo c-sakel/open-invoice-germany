@@ -25,7 +25,7 @@ export const spec = {
   get: {
     path: "/api/v1/System/health",
     method: "GET",
-    summary: "Systemstatus: Datenbank, Scheduler, Belegarchiv, Kettenpruefung, Sicherung",
+    summary: "Systemstatus: Datenbank, Scheduler, Belegarchiv, Kettenprüfung, Sicherung",
     scope: "admin",
     response: apiDataResponseSchema(systemHealthSchema),
     errors: [401, 403, 429],

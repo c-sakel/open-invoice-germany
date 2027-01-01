@@ -597,7 +597,7 @@ describe("Parallele Zugriffe unter PostgreSQL", () => {
     for (let i = 0; i < 3; i++) tasks.push(runDueRecurring({ now: s.now, orgId: s.orgId, actor: "race" }));
     tasks.push(emitRecurringNow(s.a.id, { now: s.now, actor: "race" }), emitRecurringNow(s.b.id, { now: s.now, actor: "race" }));
     const rs = await Promise.allSettled(tasks);
-    for (const f of rejected(rs)) expect(f.reason instanceof RecurringNotDueError || /nicht aktiv|zurueckgestellt/.test(String(f.reason)), String(f.reason)).toBe(true);
+    for (const f of rejected(rs)) expect(f.reason instanceof RecurringNotDueError || /nicht aktiv|zurückgestellt/.test(String(f.reason)), String(f.reason)).toBe(true);
     for (const rec of [s.a, s.b]) {
       const rels = await dbInternal.documentRelation.findMany({ where: { orgId: s.orgId, toId: rec.id, relationType: "GENERATED_BY" }, select: { fromId: true } });
       const after = await dbInternal.recurringInvoice.findUniqueOrThrow({ where: { id: rec.id }, select: { issuedCount: true } });

@@ -59,7 +59,7 @@ export function serializeBankFetchRun(r: BankFetchRunRow) {
 // ── OpenAPI-Schemas ──────────────────────────────────────────────────────────────
 export const bankFetchStatusSchema = z.object({
   productIdConfigured: z.boolean().describe("Die Produkt-ID selbst wird nie ausgegeben"),
-  autoHour: z.number().int().describe("Stunde (Berliner Zeit) des taeglichen Abrufs"),
+  autoHour: z.number().int().describe("Stunde (Berliner Zeit) des täglichen Abrufs"),
   connections: z.array(
     z.object({
       id: z.string(),
@@ -72,7 +72,7 @@ export const bankFetchStatusSchema = z.object({
       lastAttemptAt: z.string().nullable(),
       lastSuccessAt: z.string().nullable(),
       lastErrorCode: z.string().nullable().describe("Fester Fehlercode"),
-      scaRenewBy: z.string().nullable().describe("Spaetestens bis dahin ist eine neue Freigabe noetig"),
+      scaRenewBy: z.string().nullable().describe("Spätestens bis dahin ist eine neue Freigabe nötig"),
       accounts: z.array(
         z.object({
           id: z.string(),
@@ -97,7 +97,7 @@ export const bankFetchRunSchema = z.object({
   startedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
   result: z.string().describe("OK oder ein fester Code"),
-  bankCodes: z.array(z.string()).describe("Nur vierstellige Rueckmeldecodes"),
+  bankCodes: z.array(z.string()).describe("Nur vierstellige Rückmeldecodes"),
   from: z.string().nullable(),
   to: z.string().nullable(),
   documents: z.number().int(),

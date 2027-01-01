@@ -7,6 +7,7 @@ import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/Confirm
 import { inputCls } from "@/components/forms/fields";
 import { tagColorClass } from "@/components/tags/TagChips";
 import { TagColor } from "@/schemas/tag";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface TagManagerItem {
   id: string;
@@ -202,7 +203,7 @@ export function TagManager({ tags }: { tags: TagManagerItem[] }) {
           type="button"
           onClick={() => void create()}
           disabled={!newName.trim() || busy === "new"}
-          className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60"
+          className={buttonClass("primary")}
         >
           {busy === "new" ? "…" : "Tag anlegen"}
         </button>

@@ -42,7 +42,7 @@ describe("Aktivitaetsprotokoll nach Versand", () => {
     await saveMailSettings(o.orgId, { host: "localhost", port: 2525, security: "NONE", fromName: "Aktivitaet GmbH", fromEmail: "rechnung@example.org", copyToSelf: false, defaultCc: "", defaultBcc: "" });
     await dbInternal.customer.update({ where: { id: o.customerId }, data: { invoiceEmail: "rechnung@kunde.example.org" }, select: { id: true } });
     await dbInternal.paymentRule.create({
-      data: { orgId: o.orgId, name: "Bestaetigung", trigger: "PAID_FULL", delayMinutes: 0, actionsJson: JSON.stringify([{ type: "SEND_PAYMENT_CONFIRMATION", templateId: null }]) },
+      data: { orgId: o.orgId, name: "Bestätigung", trigger: "PAID_FULL", delayMinutes: 0, actionsJson: JSON.stringify([{ type: "SEND_PAYMENT_CONFIRMATION", templateId: null }]) },
       select: { id: true },
     });
     const inv = await mkInvoice(o, ISSUE);

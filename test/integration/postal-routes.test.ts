@@ -334,7 +334,7 @@ describe("PostalJob", () => {
     expect(f1.status).toBe(404);
     expect((await JobDelete(req(`http://x/api/v1/PostalJob/${jobId}?confirm=true`, { method: "DELETE", token: otherToken }), idCtx(jobId))).status).toBe(404);
     expect(
-      (await JobResolve(req(`http://x/api/v1/PostalJob/${jobId}/resolve`, { method: "POST", token: otherToken, body: { outcome: "SENT", note: "geprueft" } }), idCtx(jobId))).status,
+      (await JobResolve(req(`http://x/api/v1/PostalJob/${jobId}/resolve`, { method: "POST", token: otherToken, body: { outcome: "SENT", note: "geprüft" } }), idCtx(jobId))).status,
     ).toBe(404);
     expect((await JobGet(req("http://x/api/v1/PostalJob/gibt-es-nicht", { token: readToken }), idCtx("gibt-es-nicht"))).status).toBe(404);
 

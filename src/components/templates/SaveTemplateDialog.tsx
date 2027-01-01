@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { saveTemplateFromDocumentAction } from "@/app/actions/templates-doc";
 import { inputCls } from "@/components/forms/fields";
 import type { TagDocType } from "@/schemas/tag";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * "Als Vorlage speichern" (Phase 13d, Task 4) — natives `<dialog>` mit Namensfeld, im
@@ -79,7 +80,7 @@ export function SaveTemplateDialog({
             <>
               <p className="text-sm text-ledger">Vorlage „{name.trim()}“ gespeichert.</p>
               <div className="flex justify-end">
-                <button type="button" onClick={close} className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+                <button type="button" onClick={close} className={buttonClass("primary", "sm")}>
                   Schließen
                 </button>
               </div>
@@ -113,7 +114,7 @@ export function SaveTemplateDialog({
                   type="button"
                   onClick={() => void submit()}
                   disabled={busy}
-                  className="rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  className={buttonClass("primary", "sm")}
                 >
                   {busy ? "Speichert…" : "Speichern"}
                 </button>

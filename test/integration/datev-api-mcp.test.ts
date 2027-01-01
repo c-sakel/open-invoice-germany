@@ -140,7 +140,7 @@ describe("Einstellungen und Zuordnung", () => {
     for (const body of [{ confirmedNote: "ok ok" }, { confirmed: true }]) {
       const res = await SettingsPut(req("http://x/api/v1/Settings/datev", { method: "PUT", token: adminToken, body }));
       expect(res.status).toBe(400);
-      expect(JSON.stringify(await json(res))).toContain("nur in der Oberflaeche");
+      expect(JSON.stringify(await json(res))).toContain("nur in der Oberfläche");
     }
   });
 
@@ -373,7 +373,7 @@ describe("MCP", () => {
       for (const field of ["confirmed", "confirmedHash", "confirmedNote"]) {
         const refused = await callTool(tool, { ...extra, [field]: field === "confirmed" ? true : "x" });
         expect(refused.isError, `${tool} ${field}`).toBe(true);
-        expect(text(refused)).toContain("nur in der Oberflaeche");
+        expect(text(refused)).toContain("nur in der Oberfläche");
       }
     }
     expect((await callTool("apply_datev_template", { chart: "SKR03" })).isError).toBeFalsy();

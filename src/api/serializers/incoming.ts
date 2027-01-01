@@ -175,7 +175,7 @@ export const incomingHeaderSchema = z.object({
   docType: incomingDocTypeSchema.describe("Belegtyp (Rechnung, Quittung, Gutschrift, Eigenbeleg, Sonstiges)"),
   syntax: z.string().nullable(),
   profile: z.string().nullable(),
-  isEInvoice: z.boolean().describe("EN-16931-Format; keine Aussage ueber inhaltliche Richtigkeit"),
+  isEInvoice: z.boolean().describe("EN-16931-Format; keine Aussage über inhaltliche Richtigkeit"),
   typeCode: z.string().nullable(),
   number: z.string().nullable(),
   issueDate: z.string().nullable(),
@@ -194,7 +194,7 @@ export const incomingHeaderSchema = z.object({
   validationStatus: z.enum(INCOMING_VALIDATION_STATUSES),
   duplicateOfId: z.string().nullable(),
   status: z.enum(INCOMING_STATUSES),
-  dueAt: z.string().nullable().describe("Wirksame Faelligkeit (Datei, sonst von Hand), Kalendertag"),
+  dueAt: z.string().nullable().describe("Wirksame Fälligkeit (Datei, sonst von Hand), Kalendertag"),
   supplierContactId: z.string().nullable().describe("Zugeordneter Kontakt"),
   costCenterId: z.string().nullable().describe("Kostenstelle; Ids unter /api/v1/CostCenter"),
   manual: incomingManualSchema.nullable().describe("Kopfdaten von Hand (nur wenn die Datei keine liefert)"),
@@ -249,7 +249,7 @@ export const incomingDetailSchema = incomingHeaderSchema.extend({
     rejectReason: z.string().nullable(),
     paidMarkedAt: z.string().nullable(),
   }),
-  allowedActions: z.array(z.enum(INCOMING_ACTIONS)).describe("Im aktuellen Status moegliche Aktionen"),
+  allowedActions: z.array(z.enum(INCOMING_ACTIONS)).describe("Im aktuellen Status mögliche Aktionen"),
   mailSource: z
     .object({ internalDate: z.string().nullable(), fetchedAt: z.string().nullable(), senderDomain: z.string().nullable() })
     .nullable()
@@ -272,7 +272,7 @@ export const incomingDetailSchema = incomingHeaderSchema.extend({
       remittance: z.string().nullable(),
       amountCents: z.number().int().nullable(),
       currency: z.string().nullable(),
-      girocodes: z.array(girocodeSchema).describe("In REST und MCP immer leer (die Payload enthaelt die volle IBAN)"),
+      girocodes: z.array(girocodeSchema).describe("In REST und MCP immer leer (die Payload enthält die volle IBAN)"),
       blockedBy: z.string().nullable(),
     })
     .nullable(),

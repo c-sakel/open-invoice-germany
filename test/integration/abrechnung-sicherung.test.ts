@@ -100,7 +100,7 @@ describe("Lieferschein aus einer Rechnung zum Angebot, die Rechnung ist stornier
     const { q, dn } = await setup();
     const p = await finalize((await dn.bill()).id);
     await expect(toInvoice(q.id)).rejects.toThrow(new RegExp(`bereits berechnet.*${p.number}`));
-    await expect(partial(q.id, { mode: "PERCENT", permille: 100 })).rejects.toThrow(/uebersteigen/);
+    await expect(partial(q.id, { mode: "PERCENT", permille: 100 })).rejects.toThrow(/übersteigen/);
     await expect(downpayment(q.id, { mode: "PERCENT", permille: 100 })).rejects.toThrow(/bereits berechnet/);
     await cancel(p.id);
     await finalize(await toInvoice(q.id));
@@ -134,7 +134,7 @@ describe("Lieferschein aus einer Rechnung zum Angebot, die Rechnung ist stornier
     await cancel(inv.id);
     expect((await finalize((await dn.bill()).id)).netTotalCents).toBe(45_000);
     const rest = { sourceLineId: q.lines[0].id };
-    await expect(partial(q.id, { mode: "QUANTITIES", quantities: [{ ...rest, quantityMilli: 6001 }] })).rejects.toThrow(/uebersteigen|statt/);
+    await expect(partial(q.id, { mode: "QUANTITIES", quantities: [{ ...rest, quantityMilli: 6001 }] })).rejects.toThrow(/übersteigen|statt/);
     expect((await finalize((await partial(q.id, { mode: "QUANTITIES", quantities: [{ ...rest, quantityMilli: 6000 }] })).id)).netTotalCents).toBe(60_000);
   });
 
@@ -143,7 +143,7 @@ describe("Lieferschein aus einer Rechnung zum Angebot, die Rechnung ist stornier
     const converted = await toInvoice(q.id);
     const dn = await deliver("INVOICE", converted);
     await finalize((await dn.bill()).id);
-    await expect(finalize(converted)).rejects.toThrow(/ueber den Lieferschein/);
+    await expect(finalize(converted)).rejects.toThrow(/über den Lieferschein/);
   });
 
   it("Lieferschein aus einer Teilrechnung ueber einen Anteil", async () => {
@@ -154,7 +154,7 @@ describe("Lieferschein aus einer Rechnung zum Angebot, die Rechnung ist stornier
     await finalize((await dn.bill()).id);
     await expect(toInvoice(q.id)).rejects.toThrow(/bereits berechnet/);
     await finalize((await partial(q.id, { mode: "NET_AMOUNT", amountCents: 70_000 })).id);
-    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 100 })).rejects.toThrow(/uebersteig/);
+    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 100 })).rejects.toThrow(/übersteig/);
   });
 
   it.each(["Abschlag", "Teilrechnung aus dem Bestand"])("umbenannter Anteil: %s zaehlt auch ueber den Lieferschein zum Angebot", async (kind) => {
@@ -166,10 +166,10 @@ describe("Lieferschein aus einer Rechnung zum Angebot, die Rechnung ist stornier
     const dn = await deliver("INVOICE", share.id);
     await cancel(share.id);
     const viaNote = await dn.bill();
-    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 80_000 })).rejects.toThrow(/uebersteig/);
+    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 80_000 })).rejects.toThrow(/übersteig/);
     const old = await beside(viaNote.id, () => partial(q.id, { mode: "NET_AMOUNT", amountCents: 80_000 }));
     await finalize(viaNote.id);
-    await expect(finalize(old.id)).rejects.toThrow(/uebersteigen/);
+    await expect(finalize(old.id)).rejects.toThrow(/übersteigen/);
   });
 });
 
@@ -180,9 +180,9 @@ describe("Grenze je Steuersatz", () => {
     const old = await downpayment(q.id, { mode: "PERCENT", permille: 100 });
     await updateDraftInvoice(orgId, old.id, { lines: old.lines.map((l) => ({ ...item(), description: l.description, unit: "C62", quantityMilli: 1000, taxRate: l.taxRate, unitNetPriceCents: 40_000 })) }, "test");
     await createPartialCreditNote(down.id, { lines: [{ description: "Nachlass", quantityMilli: 1000, unitNetPriceCents: 90_000, taxRate: 7 }] }, { orgId, now: FIX });
-    await expect(finalize(old.id)).rejects.toThrow(/zu 19.*130000 Cent.*uebersteigen/);
+    await expect(finalize(old.id)).rejects.toThrow(/zu 19.*130000 Cent.*übersteigen/);
     await setStatus(old.id, "CANCELLED");
-    await expect(downpayment(q.id, { mode: "PERCENT", permille: 400 })).rejects.toThrow(/zu 19.*130000 Cent.*uebersteigen.*festen Betrag/);
+    await expect(downpayment(q.id, { mode: "PERCENT", permille: 400 })).rejects.toThrow(/zu 19.*130000 Cent.*übersteigen.*festen Betrag/);
     // Ein fester Betrag geht auf die offenen Saetze.
     const rest = await finalize((await downpayment(q.id, { mode: "AMOUNT", amountCents: 80_000, amountIsGross: false })).id);
     expect(rest.lines.map((l) => [l.taxRate, l.lineNetCents]).sort()).toEqual([[19, 7273], [7, 72_727]]);
@@ -197,10 +197,10 @@ describe("Grenze je Steuersatz", () => {
     // Zwei alte Entwuerfe: nur einer laesst sich festschreiben.
     const viaNote = await beside(half.id, () => dn.bill());
     await finalize(half.id);
-    await expect(finalize(viaNote.id)).rejects.toThrow(/zu 7.*uebersteigen/);
+    await expect(finalize(viaNote.id)).rejects.toThrow(/zu 7.*übersteigen/);
     await cancel(half.id);
     await finalize(viaNote.id);
-    await expect(partial(q.id, { mode: "PERCENT", permille: 500 })).rejects.toThrow(/zu 7.*Lieferscheine.*uebersteigen/);
+    await expect(partial(q.id, { mode: "PERCENT", permille: 500 })).rejects.toThrow(/zu 7.*Lieferscheine.*übersteigen/);
     // Der Rest gehoert ganz zu 19 %: zusammen genau die Steuer des Angebots.
     const rest = await finalize((await partial(q.id, { mode: "NET_AMOUNT", amountCents: 100_000 })).id);
     expect(rest.taxTotalCents + 7000).toBe(q.taxTotalCents);
@@ -213,7 +213,7 @@ describe("Grenze je Steuersatz", () => {
     await updateDraftInvoice(orgId, p.id, { lines: [{ ...input[0], description: "Schlussrate" }, input[1], item({ description: "Versand", unitNetPriceCents: 500, quantityMilli: 1000 })] }, "test");
     await finalize(p.id);
     const dn = await deliver("QUOTE", q.id, [{ sourceLineId: q.lines[0].id, quantityMilli: 1000 }]);
-    await expect(dn.bill()).rejects.toThrow(/zu 19.*uebersteigen/);
+    await expect(dn.bill()).rejects.toThrow(/zu 19.*übersteigen/);
   });
 });
 

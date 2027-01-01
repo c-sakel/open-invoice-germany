@@ -33,7 +33,7 @@ const MAX_REDIRECTS = 3;
 async function readLimitedBytes(res: Response, maxBytes: number): Promise<Buffer> {
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
-    throw new ExternalHttpError(`Antwort zu gross (${declared} Bytes, erlaubt ${maxBytes}).`);
+    throw new ExternalHttpError(`Antwort zu groß (${declared} Bytes, erlaubt ${maxBytes}).`);
   }
   if (!res.body) return Buffer.alloc(0);
   const reader = res.body.getReader();
@@ -45,7 +45,7 @@ async function readLimitedBytes(res: Response, maxBytes: number): Promise<Buffer
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new ExternalHttpError(`Antwort zu gross (mehr als ${maxBytes} Bytes).`);
+      throw new ExternalHttpError(`Antwort zu groß (mehr als ${maxBytes} Bytes).`);
     }
     chunks.push(value);
   }

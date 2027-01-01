@@ -155,11 +155,11 @@ export function downpaymentExcess(totals: ReturnType<typeof quoteTotals>, rows: 
   for (const b of totals.breakdown) {
     const netCents = rows.reduce((s, r) => s + (rateKey(r) === rateKey(b) ? r.netCents : 0), 0);
     if (netCents > b.netCents + count) {
-      return `Die Summe der Abschlaege zu ${formatTaxPercent(b.taxRate)} (${netCents} Cent netto, auch nicht festgeschriebene) wuerde die Gesamtleistung zu diesem Steuersatz (${b.netCents} Cent netto) uebersteigen. Bitte einen festen Betrag waehlen: er wird auf die offenen Steuersaetze verteilt.`;
+      return `Die Summe der Abschläge zu ${formatTaxPercent(b.taxRate)} (${netCents} Cent netto, auch nicht festgeschriebene) würde die Gesamtleistung zu diesem Steuersatz (${b.netCents} Cent netto) übersteigen. Bitte einen festen Betrag wählen: er wird auf die offenen Steuersätze verteilt.`;
     }
   }
   const netCents = rows.reduce((s, r) => s + r.netCents, 0);
   const grossCents = netCents + rows.reduce((s, r) => s + r.taxCents, 0);
   if (netCents <= totals.netTotalCents && grossCents <= totals.grossTotalCents + count * totals.breakdown.length) return null;
-  return `Die Summe der Abschlaege (${grossCents} Cent, auch nicht festgeschriebene) wuerde die Gesamtleistung (${totals.grossTotalCents} Cent) uebersteigen.`;
+  return `Die Summe der Abschläge (${grossCents} Cent, auch nicht festgeschriebene) würde die Gesamtleistung (${totals.grossTotalCents} Cent) übersteigen.`;
 }

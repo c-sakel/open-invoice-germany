@@ -43,7 +43,7 @@ describe("customerAddressInputSchema (§29)", () => {
     expect(customerAddressInputSchema.safeParse({ ...valid, city: "x".repeat(81) }).success).toBe(false);
   });
 
-  it("lehnt eine kleingeschriebene oder zu lange countryCode ab (2 Grossbuchstaben)", () => {
+  it("lehnt eine kleingeschriebene oder zu lange countryCode ab (2 Großbuchstaben)", () => {
     expect(customerAddressInputSchema.safeParse({ ...valid, countryCode: "de" }).success).toBe(false);
     expect(customerAddressInputSchema.safeParse({ ...valid, countryCode: "DEU" }).success).toBe(false);
   });

@@ -29,9 +29,9 @@ export interface DebtorRow {
 function fit(value: string, max: number, label: string, notes: string[]): string {
   if (startsWithFormula(value)) notes.push(`${label} beginnt mit einem Formelzeichen, Apostroph vorangestellt`);
   const cleaned = text(value, Number.MAX_SAFE_INTEGER);
-  if (Array.from(cleaned).length > max) notes.push(`${label} auf ${max} Zeichen gekuerzt`);
+  if (Array.from(cleaned).length > max) notes.push(`${label} auf ${max} Zeichen gekürzt`);
   const lost = unmappableChars(value);
-  if (lost.length > 0) notes.push(`${label} enthaelt Zeichen ausserhalb Windows-1252 (${lost.join(" ")}), als ? ausgegeben`);
+  if (lost.length > 0) notes.push(`${label} enthält Zeichen außerhalb Windows-1252 (${lost.join(" ")}), als ? ausgegeben`);
   return text(cleaned, max);
 }
 
@@ -54,13 +54,13 @@ export function debtorRow(c: DebtorCustomer, account: number): DebtorRow {
   if (m) {
     // Wie im Buchungsstapel: nur geprueftes EU-Format; Drittland-Nummern bleiben leer.
     const problem = vatIdFormatProblem(vat);
-    if (problem) notes.push(`USt-IdNr. nicht uebernommen (${problem})`);
+    if (problem) notes.push(`USt-IdNr. nicht übernommen (${problem})`);
     else {
       cells.set(9, m[1]);
       cells.set(10, fit(m[2], 13, "USt-IdNr.", notes));
     }
   } else if (vat !== "") {
-    notes.push("USt-IdNr. ohne Laenderkuerzel nicht uebernommen");
+    notes.push("USt-IdNr. ohne Länderkürzel nicht übernommen");
   }
   cells.set(15, "STR");
   cells.set(16, fit(c.addressLine1, 36, "Strasse", notes));

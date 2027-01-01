@@ -115,7 +115,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
     "upsert_product",
     {
       title: "Produkt/Leistung speichern",
-      description: "Speichert eine wiederkehrende Leistung/ein Produkt im Katalog (Match per exaktem Namen; dabei bleiben nicht angegebene Felder unverändert). Ohne Angabe gilt bei der Anlage: 19 %, Einheit C62, keine Differenzbesteuerung. ossCategory (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE) steuert die Zaehlung in der OSS-Schwelle (Modus BY_PRODUCT).",
+      description: "Speichert eine wiederkehrende Leistung/ein Produkt im Katalog (Match per exaktem Namen; dabei bleiben nicht angegebene Felder unverändert). Ohne Angabe gilt bei der Anlage: 19 %, Einheit C62, keine Differenzbesteuerung. ossCategory (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE) steuert die Zählung in der OSS-Schwelle (Modus BY_PRODUCT).",
       // Fix-Welle Punkt 8: Feldliste aus productSchema komponiert statt handgepflegtem
       // inline-Zod (analog update_product) — sonst driften upsert_product und productSchema
       // auseinander. netPriceCents/taxRate/taxCategory bleiben ausgenommen: der MCP-
@@ -173,7 +173,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Produkt/Leistung bearbeiten (per ID/Name)",
       description:
-        "Aktualisiert ein bestehendes Produkt gezielt per ID oder Name (anders als upsert_product KEIN Anlegen). Nicht angegebene Felder bleiben unveraendert.",
+        "Aktualisiert ein bestehendes Produkt gezielt per ID oder Name (anders als upsert_product KEIN Anlegen). Nicht angegebene Felder bleiben unverändert.",
       inputSchema: {
         product: z.string().describe("Produkt-ID oder -Name"),
         ...partialInputShape(productSchema.omit({ netPriceCents: true, taxRate: true, taxCategory: true })),

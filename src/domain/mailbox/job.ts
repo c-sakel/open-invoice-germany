@@ -37,7 +37,7 @@ export async function runMailboxJob(now: Date, client?: MailboxClient): Promise<
       await purgeMailboxStaging(orgId, now);
     } catch (e) {
       summary.errors += 1;
-      console.error("Postfach-Aufraeumen fehlgeschlagen", e instanceof Error ? e.name : "unbekannt");
+      console.error("Postfach-Aufräumen fehlgeschlagen", e instanceof Error ? e.name : "unbekannt");
     }
   }
   return summary;

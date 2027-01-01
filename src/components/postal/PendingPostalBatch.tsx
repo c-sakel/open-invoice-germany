@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { quotePendingBatchAction, sendPendingBatchAction, type PendingBatchItemDto, type PendingBatchResultDto, type PendingBatchSummary } from "@/app/actions/postal";
 import { formatCents } from "@/lib/money";
 import { STATUS_LABEL } from "./format";
+import { buttonClass } from "@/components/ui/Button";
 
 interface Preview {
   items: PendingBatchItemDto[];
@@ -70,7 +71,7 @@ export function PendingPostalBatch() {
           type="button"
           onClick={loadPreview}
           disabled={pending}
-          className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+          className={buttonClass("secondary")}
         >
           {pending ? "Lade…" : "Vorschau"}
         </button>
@@ -119,7 +120,7 @@ export function PendingPostalBatch() {
               type="button"
               onClick={send}
               disabled={pending || !confirmed || sendable.length === 0 || priceMissing}
-              className={`rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-60 ${eff === "LIVE" ? "bg-stamp-fill" : "bg-pen-fill hover:bg-pen-fill-hover"}`}
+              className={buttonClass(eff === "LIVE" ? "danger" : "primary")}
             >
               {pending
                 ? "Sende…"

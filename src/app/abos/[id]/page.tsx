@@ -17,6 +17,7 @@ import { listUsage } from "@/domain/recurring/usage";
 import { listCollectivePartners, listRecurringInvoices } from "@/domain/recurring/list";
 import { CollectiveCard } from "./_parts/CollectiveCard";
 import { UsageSection, USAGE_PAGE_SIZE } from "./_parts/UsageSection";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -152,7 +153,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <IfAllowed>
-            <Link href={`/abos/${rec.id}/bearbeiten`} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+            <Link href={`/abos/${rec.id}/bearbeiten`} className={buttonClass("secondary", "sm")}>
               Bearbeiten
             </Link>
           </IfAllowed>

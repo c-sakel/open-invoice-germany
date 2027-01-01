@@ -33,7 +33,7 @@ export const spec = {
   remove: {
     path: "/api/v1/BaseInterestRate/{id}",
     method: "DELETE",
-    summary: "Basiszinssatz loeschen (nicht der letzte verbleibende Eintrag)",
+    summary: "Basiszinssatz löschen (nicht der letzte verbleibende Eintrag)",
     scope: "admin",
     response: apiDataResponseSchema(z.object({ deleted: z.boolean() })),
     errors: [400, 401, 403, 404, 429],

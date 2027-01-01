@@ -100,7 +100,7 @@ export function dunningScheduleFor<S extends StageLike>(input: DunningScheduleIn
     throw new Error("dunningScheduleFor: alle Mahnstufen brauchen eine id (reachedStageIds-Vertrag).");
   }
   if (!Array.isArray(input.reachedStageIds)) {
-    throw new Error("dunningScheduleFor: reachedStageIds ist Pflicht (reachedStageIds(dunnings) uebergeben).");
+    throw new Error("dunningScheduleFor: reachedStageIds ist Pflicht (reachedStageIds(dunnings) übergeben).");
   }
   const afterOrder = input.lastDunning?.order ?? -1;
   // Nach einem Umsortieren (S3) zaehlt neben `order` auch, welche Stufen schon erreicht

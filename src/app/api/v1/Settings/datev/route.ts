@@ -29,7 +29,7 @@ export const spec = {
   get: {
     path: "/api/v1/Settings/datev",
     method: "GET",
-    summary: "DATEV-Einstellungen und Bestaetigungsstand lesen",
+    summary: "DATEV-Einstellungen und Bestätigungsstand lesen",
     scope: "admin",
     response: apiDataResponseSchema(datevSettingsSchema),
     errors: [401, 403, 429],
@@ -37,11 +37,11 @@ export const spec = {
   update: {
     path: "/api/v1/Settings/datev",
     method: "PUT",
-    summary: "DATEV-Einstellungen setzen (Teil-Update); macht eine bestehende Bestaetigung der Kontenzuordnung hinfaellig",
+    summary: "DATEV-Einstellungen setzen (Teil-Update); macht eine bestehende Bestätigung der Kontenzuordnung hinfällig",
     scope: "admin",
     request: { body: datevSettingsInputSchema },
     response: apiDataResponseSchema(datevSettingsSchema),
     errors: [400, 401, 403, 422, 429],
-    errorNotes: { 400: "Bestaetigungsfelder (confirmed, confirmedNote) werden abgelehnt: die Bestaetigung gibt es nur in der Oberflaeche." },
+    errorNotes: { 400: "Bestätigungsfelder (confirmed, confirmedNote) werden abgelehnt: die Bestätigung gibt es nur in der Oberfläche." },
   },
 } satisfies Record<string, RouteSpec>;

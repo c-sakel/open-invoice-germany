@@ -108,7 +108,7 @@ export async function performDbAction(input: ActionInput): Promise<ActionOutcome
   switch (action.type) {
     case "ADD_TAG": {
       const tag = await tx.tag.findFirst({ where: { id: action.tagId, orgId: run.orgId }, select: { id: true, name: true } });
-      if (!tag) return { status: "SKIPPED", note: "Tag geloescht" };
+      if (!tag) return { status: "SKIPPED", note: "Tag gelöscht" };
       const existing = await tx.documentTag.findFirst({
         where: { orgId: run.orgId, tagId: tag.id, docType: "INVOICE", docId: run.invoiceId },
         select: { id: true },
@@ -196,6 +196,6 @@ export async function performDbAction(input: ActionInput): Promise<ActionOutcome
       return { status: skipped ? "SKIPPED" : "DONE", note: notes.join("; ").slice(0, 300) };
     }
     case "SEND_PAYMENT_CONFIRMATION":
-      return { status: "SKIPPED", note: "nicht als Datenbankaktion ausfuehrbar" };
+      return { status: "SKIPPED", note: "nicht als Datenbankaktion ausführbar" };
   }
 }
