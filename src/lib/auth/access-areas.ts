@@ -16,6 +16,7 @@ const PATH_SCOPE: Readonly<Record<string, Scope>> = {
   "/": ANY_AREA,
   "/aufgaben": ANY_AREA,
   "/benachrichtigungen": ANY_AREA,
+  "/funktionen": ANY_AREA,
   "/api/notifications": ANY_AREA,
   "/api/search": ANY_AREA,
   "/api/pdf-assets": ANY_AREA,

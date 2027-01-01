@@ -61,7 +61,9 @@ Die Seitenleiste hat elf Bereiche: **Start**, **Rechnungen**, **Angebote & Auftr
 
 **Am Handy** führt eine Leiste am unteren Rand zu Start, Belegen, Bank und Rechnungen; „Menü“ öffnet alles andere.
 
-**Suche (⌘K / Strg+K oder die Lupe):** findet neben Belegen, Kunden und Produkten auch jede Seite und jede Einstellung, auch unter früheren oder fachlichen Namen („Bankabgleich“ führt zu „Bank“, „Voranmeldung“ zu „Umsatzsteuer“).
+**Suche (⌘K / Strg+K oder die Lupe):** findet neben Belegen, Kunden und Produkten auch jede Seite und jede Einstellung, auch unter früheren oder fachlichen Namen („Bankabgleich“ führt zu „Bank“, „Voranmeldung“ zu „Umsatzsteuer“). Auch Funktionen, die in einer Seite stecken, stehen dort mit dem Weg dorthin („Abschlagsrechnung“, „Storno“).
+
+**Alle Funktionen (unter „Start“):** ein Verzeichnis von A bis Z mit eigener Suche. Jede Karte sagt in einem Satz, was die Funktion tut, und führt direkt hin. Namen aus Lexware und sevDesk funktionieren auch. Ganz unten steht, was es nicht gibt. Jedes Konto sieht nur, was es öffnen darf.
 
 **Neue Version:** Neben der Versionsnummer unten in der Seitenleiste erscheint „Neu: 1.4.0“, sobald es auf GitHub ein neueres Release gibt, bei Images vom Entwicklungsstand „Neuerer Stand verfügbar“. Der Klick öffnet die Hinweise dazu; installiert wird nichts von selbst. Der eingebaute Scheduler (oder der Sammel-Cron `run-all`) fragt höchstens einmal am Tag nach. `UPDATE_CHECK=off` in der `.env` schaltet die Abfrage ab.
 

@@ -17,10 +17,9 @@ const CREATE_ACTIONS: readonly { href: string; label: string; icon: NavIconName;
   { href: "/dokumente/neu", label: "Angebot schreiben", icon: "quote" },
   { href: "/eingang?scan=1", label: "Beleg scannen", icon: "mail", edit: "BELEGE" },
   { href: "/einnahmen/neu", label: "Einnahme erfassen", icon: "cash" },
-  { href: "/zeiten", label: "Zeit erfassen", icon: "recurring", edit: "PROJEKTE" },
   { href: "/kunden/neu", label: "Kunde anlegen", icon: "customer" },
   { href: "/projekte/neu", label: "Projekt anlegen", icon: "project" },
-  { href: "/zeiten?neu=1", label: "Zeit eintragen", icon: "clock" },
+  { href: "/zeiten?neu=1", label: "Zeit erfassen", icon: "clock", edit: "PROJEKTE" },
   { href: "/aufgaben", label: "Aufgabe merken", icon: "check" },
 ];
 

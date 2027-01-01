@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getFocusable } from "@/lib/focus";
+import { findFeatures } from "@/lib/features";
 import { findPages } from "@/lib/nav";
 import { useGrant } from "@/components/auth/RoleProvider";
 import { canAccess } from "@/lib/auth/access-routes";
@@ -61,7 +62,14 @@ export function CommandPalette() {
   const sections = useMemo<Group[]>(() => {
     if (q.trim().length < 2) return [{ key: "quick", label: "Schnellaktionen", hits: QUICK_ACTIONS.filter((a) => canAccess(grant, a.href)) }];
     const pages = findPages(q, 20).filter((p) => canAccess(grant, p.href)).slice(0, 6).map((p) => ({ id: `page:${p.href}`, title: p.label, subtitle: p.group, href: p.href }));
-    return pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }, ...groups] : groups;
+    // Funktionen, die in einer Seite stecken; steht die Seite selbst schon oben, reicht sie.
+    const shown = new Set(pages.map((p) => p.href));
+    const features = findFeatures(q).filter((f) => !shown.has(f.href) && canAccess(grant, f.href)).slice(0, 4).map((f) => ({ id: `feature:${f.label}`, title: f.label, subtitle: f.text, href: f.href }));
+    return [
+      ...(pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }] : []),
+      ...(features.length > 0 ? [{ key: "features", label: "Funktionen", hits: features }] : []),
+      ...groups,
+    ];
   }, [q, groups, grant]);
   const flat = useMemo<Hit[]>(() => sections.flatMap((g) => g.hits), [sections]);
 

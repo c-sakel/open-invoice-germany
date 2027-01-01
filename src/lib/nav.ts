@@ -91,6 +91,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { href: "/", label: "Start", icon: "home", exact: true, keywords: "startseite dashboard übersicht aufgaben zu erledigen" },
       { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
+      { href: "/funktionen", label: "Alle Funktionen", icon: "more", keywords: "hilfe anleitung was kann wo finde ich suchen a-z verzeichnis" },
     ],
   },
   {
@@ -248,40 +249,40 @@ export const MOBILE_NAV: readonly NavItem[] = [
  * sie bleibt bewusst aussen vor, um keinen zweiten, sofort weiterleitenden Reiter zu zeigen.
  */
 export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
-  { href: "/einstellungen", label: "Stammdaten", key: "stammdaten", exact: true },
-  { href: "/einstellungen/belege", label: "Belege", key: "belege" },
-  { href: "/einstellungen/nummernkreise", label: "Nummernkreise", key: "nummernkreise" },
-  { href: "/einstellungen/kurse", label: "Wechselkurse", key: "kurse" },
-  { href: "/einstellungen/briefpapier", label: "Briefpapier", key: "briefpapier" },
-  { href: "/einstellungen/marke", label: "Marke", key: "marke" },
-  { href: "/einstellungen/email", label: "E-Mail-Versand", key: "email" },
-  { href: "/einstellungen/post", label: "Postversand", key: "post" },
-  { href: "/einstellungen/postfach", label: "Rechnungs-Postfach", key: "postfach" },
-  { href: "/einstellungen/kundenportal", label: "Kundenportal", key: "kundenportal" },
-  { href: "/einstellungen/vorlagen", label: "Textvorlagen", key: "vorlagen" },
-  { href: "/einstellungen/textvorlagen", label: "Dokumenttexte", key: "textvorlagen" },
-  { href: "/einstellungen/zahlungsmethoden", label: "Zahlungsmethoden", key: "zahlungsmethoden" },
-  { href: "/einstellungen/online-zahlung", label: "Online-Zahlung", key: "online-zahlung" },
-  { href: "/einstellungen/mahnwesen", label: "Mahnwesen", key: "mahnwesen" },
-  { href: "/einstellungen/kundenfelder", label: "Kundenfelder", key: "kundenfelder" },
-  { href: "/einstellungen/tags", label: "Tags", key: "tags" },
+  { href: "/einstellungen", label: "Stammdaten", key: "stammdaten", exact: true, keywords: "firma adresse iban logo steuernummer kleinunternehmer geschäftsführer" },
+  { href: "/einstellungen/belege", label: "Belege", key: "belege", keywords: "standardwerte zahlungsziel rabatt steuersatz ländersätze rundung" },
+  { href: "/einstellungen/nummernkreise", label: "Nummernkreise", key: "nummernkreise", keywords: "rechnungsnummer nummerierung" },
+  { href: "/einstellungen/kurse", label: "Wechselkurse", key: "kurse", keywords: "währung fremdwährung dollar umrechnung" },
+  { href: "/einstellungen/briefpapier", label: "Briefpapier", key: "briefpapier", keywords: "layout designer logo gestaltung druckoptionen din 5008" },
+  { href: "/einstellungen/marke", label: "Marke", key: "marke", keywords: "logo farbe name erscheinungsbild" },
+  { href: "/einstellungen/email", label: "E-Mail-Versand", key: "email", keywords: "smtp mailserver absender signatur html" },
+  { href: "/einstellungen/post", label: "Postversand", key: "post", keywords: "brief briefdienst porto" },
+  { href: "/einstellungen/postfach", label: "Rechnungs-Postfach", key: "postfach", keywords: "digitaler rechnungseingang imap belege per mail absender erlauben weiterleiten" },
+  { href: "/einstellungen/kundenportal", label: "Kundenportal", key: "kundenportal", keywords: "kundencenter kundenlink angebot annehmen postleitzahl" },
+  { href: "/einstellungen/vorlagen", label: "Textvorlagen", key: "vorlagen", keywords: "textbausteine mailtext anschreiben" },
+  { href: "/einstellungen/textvorlagen", label: "Dokumenttexte", key: "textvorlagen", keywords: "einleitung schlusstext fußtext" },
+  { href: "/einstellungen/zahlungsmethoden", label: "Zahlungsmethoden", key: "zahlungsmethoden", keywords: "überweisung lastschrift sepa bar karte" },
+  { href: "/einstellungen/online-zahlung", label: "Online-Zahlung", key: "online-zahlung", keywords: "zahlungslink mollie stripe paypal kreditkarte online bezahlen" },
+  { href: "/einstellungen/mahnwesen", label: "Mahnwesen", key: "mahnwesen", keywords: "mahnstufen mahngebühren verzugszinsen zahlungserinnerung" },
+  { href: "/einstellungen/kundenfelder", label: "Kundenfelder", key: "kundenfelder", keywords: "eigene felder zusatzfelder" },
+  { href: "/einstellungen/tags", label: "Tags", key: "tags", keywords: "schlagworte etiketten markierungen" },
   { href: "/einstellungen/kostenstellen", label: "Kostenstellen", key: "kostenstellen", keywords: "kost1 bereich projekt abteilung" },
-  { href: "/einstellungen/benachrichtigungen", label: "Benachrichtigungen", key: "benachrichtigungen" },
-  { href: "/einstellungen/automatisierung", label: "Automatisierung", key: "automatisierung" },
-  { href: "/einstellungen/zahlungsregeln", label: "Nach Zahlungseingang", key: "zahlungsregeln" },
+  { href: "/einstellungen/benachrichtigungen", label: "Benachrichtigungen", key: "benachrichtigungen", keywords: "meldungen alarm e-mail" },
+  { href: "/einstellungen/automatisierung", label: "Automatisierung", key: "automatisierung", keywords: "zeitplan automatik scheduler" },
+  { href: "/einstellungen/zahlungsregeln", label: "Nach Zahlungseingang", key: "zahlungsregeln", keywords: "bezahlt dankesmail webhook" },
   { href: "/einstellungen/api", label: "API & Verbindungen", key: "api", keywords: "schnittstelle api schlüssel key token webhooks webhook protokoll dokumentation swagger openapi ki assistent claude chatgpt mcp connector zapier make n8n shop anbinden verknüpfen lexware public api sevdesk api token" },
-  { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung" },
-  { href: "/einstellungen/datev", label: "DATEV", key: "datev" },
-  { href: "/einstellungen/buchhaltung", label: "Buchhaltung", key: "buchhaltung" },
-  { href: "/einstellungen/buchhaltung/geldkonten", label: "Geldkonten", key: "geldkonten" },
-  { href: "/einstellungen/buchhaltung/bankregeln", label: "Bankregeln", key: "bankregeln" },
-  { href: "/einstellungen/kontoabruf", label: "Kontoabruf", key: "kontoabruf" },
-  { href: "/einstellungen/auslesen", label: "Belege auslesen", key: "auslesen" },
-  { href: "/einstellungen/plugins", label: "Plugins", key: "plugins" },
+  { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung", keywords: "gobd export betriebsprüfung sicherung backup protokoll finanzamt archiv" },
+  { href: "/einstellungen/datev", label: "DATEV", key: "datev", keywords: "kanzlei konten kontenzuordnung steuerberater" },
+  { href: "/einstellungen/buchhaltung", label: "Buchhaltung", key: "buchhaltung", keywords: "skr03 skr04 kontenrahmen geschäftsjahr buchführungsbeginn eür oss" },
+  { href: "/einstellungen/buchhaltung/geldkonten", label: "Geldkonten", key: "geldkonten", keywords: "bankkonto kasse paypal konto" },
+  { href: "/einstellungen/buchhaltung/bankregeln", label: "Bankregeln", key: "bankregeln", keywords: "buchungsregel automatisch buchen" },
+  { href: "/einstellungen/kontoabruf", label: "Kontoabruf", key: "kontoabruf", keywords: "bank verbinden fints psd2 onlinebanking" },
+  { href: "/einstellungen/auslesen", label: "Belege auslesen", key: "auslesen", keywords: "ocr ki texterkennung scan" },
+  { href: "/einstellungen/plugins", label: "Plugins", key: "plugins", keywords: "erweiterung amazon tesla cloudflare" },
   { href: "/einstellungen/benutzer", label: "Benutzer", key: "benutzer", keywords: "rechte berechtigungen benutzerverwaltung nutzer team kollegen zugriff 2fa sperren rollen mitarbeiter steuerberater steuerbüro einladen zugang" },
   // Task 9 (R12): einzige Einstellungsseite OHNE Organisationsbezug — das eigene
   // Anmeldekonto (Passwort). `SettingsTabs` rueckt sie deshalb optisch nach rechts ab.
-  { href: "/einstellungen/konto", label: "Konto", key: "konto" },
+  { href: "/einstellungen/konto", label: "Konto", key: "konto", keywords: "passwort passkey 2fa zwei-faktor sicherheit geräte abmelden anmeldung" },
 ];
 
 /**
@@ -346,7 +347,7 @@ export interface PageHit {
 }
 
 /** Klein, ohne Akzente; Umlaute auch in der Schreibweise ae/oe/ue/ss. */
-function searchText(s: string): string {
+export function searchText(s: string): string {
   const low = s.toLowerCase();
   const plain = low.replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const spelled = low.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
@@ -358,9 +359,14 @@ const PAGES: readonly (PageHit & { text: string })[] = [
   ...SETTINGS_ITEMS.map((i) => ({ i, group: "Einstellungen" })),
 ].map(({ i, group }) => ({ href: i.href, label: i.label, group, text: searchText(`${i.label} ${group} ${i.keywords ?? ""}`) }));
 
+/** Eingabe in Suchwoerter zerlegt, passend zu `searchText`. */
+export function searchWords(query: string): string[] {
+  return query.trim().toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+}
+
 /** Seiten zur Eingabe der Befehlspalette (alle Woerter muessen vorkommen); Treffer am Wortanfang zuerst, sonst Menuereihenfolge. */
 export function findPages(query: string, limit = 6): PageHit[] {
-  const words = query.trim().toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+  const words = searchWords(query);
   if (words.length === 0) return [];
   // Wortanfang vor Wortmitte ("euer" meint die EÜR, nicht die Umsatzst-euer).
   const rank = (p: { text: string }): number => (` ${p.text}`.includes(` ${words[0]}`) ? 0 : 1);

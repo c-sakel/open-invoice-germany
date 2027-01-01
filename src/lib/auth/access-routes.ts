@@ -66,6 +66,7 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   "/vorlagen": "work",
   "/emails/[id]": "work",
   "/benachrichtigungen": "work",
+  "/funktionen": "read",
   "/kunden": "read",
   "/kunden/[id]": "read",
   "/kunden/neu": "work",
