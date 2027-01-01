@@ -22,4 +22,7 @@ restore_sqlite_client() {
 }
 trap restore_sqlite_client EXIT
 
+# Prisma baut Tabellen um und aendert Bestand: den Manipulationsschutz dafuer ausschalten (der Programmstart richtet ihn wieder ein).
+npx prisma db execute --url "$DATABASE_URL" --file scripts/db-guards-aus.postgres.sql
+
 npx prisma migrate dev --config prisma.postgres.config.ts "$@"

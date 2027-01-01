@@ -738,8 +738,25 @@ model ChainVerification {
   lastHash      String
   durationMs    Int
   trigger       String
+  reason        String? // Art der Abweichung: JOURNAL_MISMATCH | DATABASE_OLDER | ANCHOR_MISMATCH; NULL = gueltig oder Bruch in der Kette
 
   @@index([orgId, checkedAt])
+}
+
+/// Lauf der Archivpruefung: alle archivierten Dateien einer Firma gegen ihre Pruefsumme, in Haeppchen (cursor).
+/// Nach dem Ende (finishedAt) unveraenderlich.
+model ArchiveCheckRun {
+  id           String    @id @default(cuid())
+  orgId        String
+  trigger      String // SCHEDULER | UI
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  files        Int       @default(0) // bisher gepruefte Dateien
+  problems     Int       @default(0) // davon fehlend oder veraendert
+  problemsJson String    @default("[]") // hoechstens 200 Befunde: [{source, id, kind, problem}]
+  cursor       String? // Fortsetzung des laufenden Durchgangs: <Quelle>:<letzte Id>
+
+  @@index([orgId, startedAt])
 }
 
 /// Phase 16a: Systemmarken (z. B. archive-epoch = Grenze fuer BACKFILL-Altbelege).
@@ -1907,7 +1924,7 @@ model ApiKey {
   allowedIpsJson String?
   lastUsedIp     String?
   /// Bei einem erneuerten Schluessel: der Vorgaenger, der in der Uebergangszeit weiter gilt (ohne FK).
-  replacesId     String? @unique
+  replacesId     String?   @unique
 
   @@index([orgId])
 }

@@ -18,4 +18,8 @@ export default function setup() {
     stdio: "inherit",
     env: { ...process.env, DATABASE_URL: `file:./${TEMPLATE_DB}` },
   });
+  // Manipulationsschutz wie im Betrieb (test/helpers/db-guard-bypass.ts); TEST_DB_GUARDS=0 laesst ihn weg.
+  if (process.env.TEST_DB_GUARDS !== "0") {
+    execSync("npx tsx scripts/db-guards.ts ein", { stdio: "inherit", env: { ...process.env, DATABASE_URL: `file:./${TEMPLATE_DB}` } });
+  }
 }
