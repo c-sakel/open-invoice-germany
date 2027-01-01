@@ -1332,7 +1332,7 @@ Für alles Geld, dessen Rechnung nicht in diesem Programm entstanden ist. Geht a
 | Art | Umsatzsteuer |
 |---|---|
 | Rechnung aus einem anderen Programm, Korrektur dazu | wie auf der Rechnung |
-| Verkauf über einen Marktplatz | voller Verkaufspreis mit Steuer, nicht die gekürzte Auszahlung; die Gebühr erfasst du getrennt unter `Belege` (siehe [Grenzen](LIMITATIONEN.md#einnahmen-ohne-eigene-rechnung)) |
+| Verkauf über einen Onlineshop oder Marktplatz | voller Verkaufspreis mit Steuer, nicht die gekürzte Auszahlung; die Gebühr erfasst du getrennt unter `Belege` (siehe [Grenzen](LIMITATIONEN.md#einnahmen-ohne-eigene-rechnung)) |
 | Zinsen | keine |
 | Erstattung, Zuschuss, sonstige Einnahme | meist keine; im Zweifel die Kanzlei fragen |
 

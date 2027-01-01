@@ -105,6 +105,8 @@ export interface PostingContext {
   mapping: MappingLookup;
   bank: number | null;
   cash: number | null;
+  /** Geldtransit: Zahlungen ueber einen Shop, die gesammelt ausgezahlt werden (nur Journal). */
+  transit?: number | null;
   debtorOf(customerId: string): number | null;
   /**
    * Geldkonto je normalisierter IBAN (nur Journal). Nicht leer: Bankzahlungen mit IBAN buchen auf das zugeordnete Konto,

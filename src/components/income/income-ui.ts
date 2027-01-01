@@ -20,7 +20,7 @@ export const TAB_LABEL = { all: "Alle", draft: "Zu prüfen", open: "Offen", over
 
 export const kindShort = (kind: string): string => (isIncomeKind(kind) ? INCOME_KIND_SHORT[kind] : kind);
 
-export const PAY_METHOD_LABEL: Readonly<Record<string, string>> = { TRANSFER: "Überweisung", CASH: "Bar", CARD: "Karte", SEPA: "Lastschrift" };
+export const PAY_METHOD_LABEL: Readonly<Record<string, string>> = { TRANSFER: "Überweisung", CASH: "Bar", CARD: "Karte", SEPA: "Lastschrift", ONLINE: "Shop oder Zahlungsdienst" };
 
 export function incomeTitle(i: { kind: string; number: string | null }): string {
   return i.number ? `${kindShort(i.kind)} ${i.number}` : kindShort(i.kind);

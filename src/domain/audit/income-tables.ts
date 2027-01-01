@@ -24,7 +24,7 @@ export const INCOME_TABLES: readonly { file: string; name: string; description: 
     name: "Einnahmen",
     description: "Einnahmen ohne eigene Rechnung aus diesem Programm mit Belegdatum im Zeitraum (ohne Belegdatum: Erfassung im Zeitraum), auch Entwuerfe und verworfene; Originale im Ordner einnahmen/",
     columns: [
-      t("einnahme_id"), t("art"), t("status"), t("fremde_nummer"), date("belegdatum"), date("leistung_von"), date("leistung_bis"), date("faellig"), t("kunde_id"), t("kunde"), t("kunde_ust_id"),
+      t("einnahme_id"), t("art"), t("status"), t("fremde_nummer"), date("belegdatum"), date("leistung_von"), date("leistung_bis"), date("faellig"), t("kunde_id"), t("kunde"), t("kunde_ust_id"), t("kunde_land"), t("oss_art"),
       t("steuerschema"), amount("netto"), amount("steuer"), amount("brutto"), t("beschreibung"), t("korrigiert_einnahme"), t("kanal"), t("datei_im_export"), t("original_dateiname"), t("mime"),
       int("groesse"), t("sha256"), dt("bestaetigt_am"), t("bestaetigt_von"), t("erfasst_von"), dt("erfasst_am"),
     ],
@@ -81,7 +81,7 @@ export async function writeIncomeTables(
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       // Interne Notizen (note) werden bewusst nicht gelesen.
       select: {
-        id: true, kind: true, status: true, number: true, issueDate: true, deliveryDate: true, deliveryEnd: true, dueDate: true, customerId: true, buyerName: true, buyerVatId: true, taxScheme: true,
+        id: true, kind: true, status: true, number: true, issueDate: true, deliveryDate: true, deliveryEnd: true, dueDate: true, customerId: true, buyerName: true, buyerVatId: true, buyerCountry: true, ossKind: true, taxScheme: true,
         netCents: true, taxCents: true, grossCents: true, description: true, correctsId: true, channel: true, originalFileName: true, originalMime: true, originalSize: true, originalSha256: true,
         confirmedAt: true, confirmedBy: true, createdBy: true, createdAt: true,
         lines: { orderBy: { position: "asc" }, select: { position: true, taxCategory: true, taxRate: true, netCents: true, taxCents: true } },
@@ -96,7 +96,7 @@ export async function writeIncomeTables(
         await addFile(rel, (await getIncomeFile(orgId, r.id)).bytes);
       }
       await add("einnahmen.csv", [
-        r.id, r.kind, r.status, r.number, day(r.issueDate), day(r.deliveryDate), day(r.deliveryEnd), day(r.dueDate), r.customerId, r.buyerName, r.buyerVatId,
+        r.id, r.kind, r.status, r.number, day(r.issueDate), day(r.deliveryDate), day(r.deliveryEnd), day(r.dueDate), r.customerId, r.buyerName, r.buyerVatId, r.buyerCountry, r.ossKind,
         r.taxScheme, formatCentsDe(r.netCents), formatCentsDe(r.taxCents), formatCentsDe(r.grossCents), r.description, r.correctsId, r.channel, rel, r.originalFileName, r.originalMime,
         r.originalSize, r.originalSha256, r.confirmedAt ? formatDateTimeDe(r.confirmedAt) : null, r.confirmedBy, r.createdBy, formatDateTimeDe(r.createdAt),
       ]);

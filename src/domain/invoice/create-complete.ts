@@ -38,6 +38,10 @@ export interface InvoiceCompleteOptions {
   now?: Date;
   /** Brutto-Eingabe: Zielbrutto fuer den Rundungsbetrag BT-114 (siehe `CreateOptions.grossTargetCents`). */
   grossTargetCents?: number;
+  /** Zulaessige Saetze ausserhalb der Steuersatz-Liste (Saetze des Ziellands aus einer Shop-Bestellung). */
+  inheritedTaxRates?: readonly number[];
+  /** Anbieter und Kennung der Zahlung (zusammen eindeutig). */
+  paymentProvider?: { provider: string; providerPaymentId: string };
   fetchImpl?: typeof fetch;
   /** Laeuft in der Transaktion nach allen Schreibvorgaengen (z. B. Idempotenz-Antwort speichern); Wurf = Rollback. */
   beforeCommit?: (tx: Prisma.TransactionClient, result: InvoiceCompleteResult) => Promise<void>;
@@ -58,7 +62,7 @@ export async function createInvoiceComplete(
   const result = await withChangeLogRetry(() => dbInternal.$transaction(
     async (tx): Promise<InvoiceCompleteResult> => {
       await lockOrganization(tx, orgId);
-      const draft = await createDraftInvoiceWithinTx(tx, orgId, input, { actor, now, grossTargetCents: opts.grossTargetCents });
+      const draft = await createDraftInvoiceWithinTx(tx, orgId, input, { actor, now, grossTargetCents: opts.grossTargetCents, inheritedTaxRates: opts.inheritedTaxRates });
       // Karte/Lastschrift-Hinweise (18e) aus dem gespeicherten Entwurf, ueber dieselbe Entscheidungsstelle
       // wie beim Festschreiben (paymentMeansWarnings).
       const stored = await tx.invoice.findUniqueOrThrow({ where: { id: draft.id }, select: MEANS_WARNING_SELECT });
@@ -73,7 +77,7 @@ export async function createInvoiceComplete(
           tx,
           fin.id,
           recordPaymentSchema.parse({ ...payment, amountCents, isSkonto: false, applySkonto: false }),
-          { actor, now, orgId, createdBy },
+          { actor, now, orgId, createdBy, ...opts.paymentProvider },
         );
         paymentId = recorded.recorded.id;
       }

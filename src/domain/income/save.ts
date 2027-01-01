@@ -9,7 +9,7 @@ import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinDayStart } from "@/lib/berlin-time";
-import { EU_VAT_PREFIXES } from "@/lib/tax";
+import { EU_COUNTRY_CODES, EU_VAT_PREFIXES } from "@/lib/tax";
 import { taxOf } from "@/lib/tax-rate";
 import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
 import { appendChangeLog } from "@/domain/audit";
@@ -30,6 +30,8 @@ const NOT_FOUND = "Einnahme nicht gefunden.";
 
 export interface IncomeWriteOptions {
   now?: Date;
+  /** Laeuft in derselben Transaktion nach dem Anlegen (z. B. Bezug zur Shop-Bestellung merken); Wurf = nichts wird angelegt. */
+  withinTx?: (tx: Tx, id: string) => Promise<void>;
 }
 
 const toDay = (v: string | null): Date | null => (v === null ? null : berlinDayOfIso(v));
@@ -44,6 +46,8 @@ async function columnsOf(orgId: string, v: IncomeSaveData, id: string | null = n
   if (v.correctsId !== null && !(await dbInternal.externalIncome.findFirst({ where: { id: v.correctsId, orgId }, select: { id: true } }))) throw new IncomeError("CORRECTION_TARGET", "correctsId");
   const scheme: IncomeTaxScheme | null = v.kind === "INTEREST" ? "NONE" : v.taxScheme;
   if (scheme !== null && !schemesFor(v.kind).includes(scheme)) throw new IncomeError("SCHEME_NOT_ALLOWED", "taxScheme");
+  // Steuer des Kaeuferlands nur bei Privatkunden in einem anderen EU-Land (§ 18j UStG).
+  if (v.ossKind !== null && (scheme !== "REGULAR" || v.buyerCountry === null || v.buyerCountry === "DE" || !EU_COUNTRY_CODES.has(v.buyerCountry) || v.buyerVatId !== null)) throw new IncomeError("OSS_COUNTRY", "buyerCountry");
   if (v.deliveryDate !== null && v.deliveryEnd !== null && v.deliveryEnd < v.deliveryDate) throw new IncomeError("DELIVERY_INVALID", "deliveryEnd");
   if (v.issueDate !== null && v.dueDate !== null && v.dueDate < v.issueDate) throw new IncomeError("DUE_BEFORE_ISSUE", "dueDate");
   const lines = v.lines
@@ -63,6 +67,8 @@ async function columnsOf(orgId: string, v: IncomeSaveData, id: string | null = n
       customerId: v.customerId,
       buyerName: v.buyerName,
       buyerVatId: v.buyerVatId === null ? null : normalizeVatId(v.buyerVatId),
+      buyerCountry: v.buyerCountry,
+      ossKind: v.ossKind,
       taxScheme: scheme,
       netCents,
       taxCents,
@@ -101,6 +107,7 @@ export async function createIncome(orgId: string, raw: unknown, actor: string, o
       const row = await tx.externalIncome.create({ data: { ...c.data, orgId, channel: opts.channel ?? "FORM", createdBy: actor }, select: { id: true } });
       if (c.lines.length > 0) await tx.externalIncomeLine.createMany({ data: c.lines.map((l) => ({ ...l, orgId, incomeId: row.id })) });
       await appendChangeLog(tx, { orgId, entity: INCOME_ENTITY, entityId: row.id, action: "CREATE", actor, at: now, diff: diffOf(c) });
+      await opts.withinTx?.(tx, row.id);
       return row;
     }),
   );
@@ -132,7 +139,7 @@ export async function updateIncome(orgId: string, id: string, raw: unknown, acto
 }
 
 const CONFIRM_SELECT = {
-  id: true, kind: true, status: true, number: true, issueDate: true, customerId: true, buyerName: true, buyerVatId: true, taxScheme: true,
+  id: true, kind: true, status: true, number: true, issueDate: true, customerId: true, buyerName: true, buyerVatId: true, buyerCountry: true, ossKind: true, taxScheme: true,
   netCents: true, taxCents: true, grossCents: true, description: true, correctsId: true, customer: { select: { name: true, vatId: true } },
   lines: { select: { taxRate: true, taxCategory: true, netCents: true, taxCents: true } },
 } as const satisfies Prisma.ExternalIncomeSelect;
@@ -144,7 +151,7 @@ function assertComplete(r: ConfirmRow, vatId: string | null, now: Date): void {
   if ((r.kind === "INVOICE" || r.kind === "CREDIT_NOTE") && r.number === null) throw new IncomeError("FIELD_MISSING", "number");
   if (r.issueDate === null) throw new IncomeError("FIELD_MISSING", "issueDate");
   if (r.issueDate.getTime() > berlinDayStart(now, 1).getTime()) throw new IncomeError("DATE_INVALID", "issueDate");
-  if ((r.kind === "INVOICE" || r.kind === "CREDIT_NOTE") && r.customerId === null) throw new IncomeError("FIELD_MISSING", "customerId");
+  if ((r.kind === "INVOICE" || (r.kind === "CREDIT_NOTE" && r.buyerName === null)) && r.customerId === null) throw new IncomeError("FIELD_MISSING", "customerId");
   if (r.customerId === null && r.buyerName === null && r.description === null) throw new IncomeError("FIELD_MISSING", "description");
   if (r.taxScheme === null) throw new IncomeError("FIELD_MISSING", "taxScheme");
   const scheme = r.taxScheme as IncomeTaxScheme;
@@ -167,9 +174,11 @@ function assertComplete(r: ConfirmRow, vatId: string | null, now: Date): void {
 /** Korrektur: gebuchtes Original derselben Firma, gleicher Steuerfall, hoechstens dessen offener Betrag. */
 async function assertCorrection(tx: Tx, orgId: string, r: ConfirmRow): Promise<void> {
   if (r.kind !== "CREDIT_NOTE") return;
-  const orig = r.correctsId === null ? null : await tx.externalIncome.findFirst({ where: { id: r.correctsId, orgId, status: "CONFIRMED", kind: { not: "CREDIT_NOTE" } }, select: { ...INCOME_OPEN_SELECT, taxScheme: true, lines: { select: { taxRate: true, netCents: true } } } });
+  const orig = r.correctsId === null ? null : await tx.externalIncome.findFirst({ where: { id: r.correctsId, orgId, status: "CONFIRMED", kind: { not: "CREDIT_NOTE" } }, select: { ...INCOME_OPEN_SELECT, taxScheme: true, buyerCountry: true, ossKind: true, lines: { select: { taxRate: true, netCents: true } } } });
   if (!orig || orig.taxScheme === "NONE") throw new IncomeError("CORRECTION_TARGET", "correctsId");
-  if (orig.taxScheme !== r.taxScheme) throw new IncomeError("SCHEME_NOT_ALLOWED", "taxScheme");
+  // Ohne Kundenstamm gibt es nur Verkaeufe ueber Shop und Marktplatz; jede Rechnung nennt ihren Kunden.
+  if (r.customerId === null && orig.kind !== "MARKETPLACE") throw new IncomeError("FIELD_MISSING", "customerId");
+  if (orig.taxScheme !== r.taxScheme || orig.ossKind !== r.ossKind || (orig.ossKind !== null && orig.buyerCountry !== r.buyerCountry)) throw new IncomeError("SCHEME_NOT_ALLOWED", "taxScheme");
   // Teilzahlungen haben bei Ist-Versteuerung schon Steuer ausgeloest: Korrektur nur, solange nichts bezahlt ist.
   if (orig.payments.length > 0 || r.grossCents > openOf(orig)) throw new IncomeError("CORRECTION_TOO_HIGH", "lines");
   // Je Steuersatz hoechstens so viel, wie die Rechnung enthielt: sonst wuerde die falsche Steuer gemindert.

@@ -132,7 +132,7 @@ export async function incomeSummary(orgId: string, now: Date = new Date()): Prom
 }
 
 const DETAIL_SELECT = {
-  id: true, kind: true, status: true, number: true, issueDate: true, deliveryDate: true, deliveryEnd: true, dueDate: true, customerId: true, buyerName: true, buyerVatId: true,
+  id: true, kind: true, status: true, number: true, issueDate: true, deliveryDate: true, deliveryEnd: true, dueDate: true, customerId: true, buyerName: true, buyerVatId: true, buyerCountry: true, ossKind: true,
   taxScheme: true, netCents: true, taxCents: true, grossCents: true, description: true, note: true, costCenterId: true, correctsId: true, channel: true, originalFileName: true, originalMime: true, originalSize: true,
   originalSha256: true, suggestionJson: true, confirmedAt: true, confirmedBy: true, createdAt: true, createdBy: true, updatedAt: true,
   customer: { select: { id: true, name: true, city: true, vatId: true } },
@@ -185,13 +185,13 @@ export async function nextIncomeDraft(orgId: string, afterId: string | null): Pr
 }
 
 /** Gebuchte Rechnungen, die sich noch korrigieren lassen: offen, ohne Zahlung, keine Einnahme ohne Umsatzsteuer. */
-export async function correctableIncomes(orgId: string): Promise<{ id: string; number: string | null; partner: string | null; issueDate: Date | null; openCents: number; taxScheme: string; customerId: string | null }[]> {
+export async function correctableIncomes(orgId: string): Promise<{ id: string; number: string | null; partner: string | null; issueDate: Date | null; openCents: number; taxScheme: string; customerId: string | null; buyerCountry: string | null; ossKind: string | null }[]> {
   const rows = await dbInternal.externalIncome.findMany({
     where: { orgId, status: "CONFIRMED", kind: { not: "CREDIT_NOTE" }, taxScheme: { not: "NONE" } },
-    select: LIST_SELECT,
+    select: { ...LIST_SELECT, buyerCountry: true, ossKind: true },
     orderBy: [...ORDER],
   });
-  return rows.flatMap((r) => (r.taxScheme === null || r.payments.length > 0 || openOf(r) <= 0 ? [] : [{ id: r.id, number: r.number, partner: r.buyerName ?? r.customer?.name ?? null, issueDate: r.issueDate, openCents: openOf(r), taxScheme: r.taxScheme, customerId: r.customerId }])).slice(0, 100);
+  return rows.flatMap((r) => (r.taxScheme === null || r.payments.length > 0 || openOf(r) <= 0 ? [] : [{ id: r.id, number: r.number, partner: r.buyerName ?? r.customer?.name ?? null, issueDate: r.issueDate, openCents: openOf(r), taxScheme: r.taxScheme, customerId: r.customerId, buyerCountry: r.buyerCountry, ossKind: r.ossKind }])).slice(0, 100);
 }
 
 export interface IncomeBankHit {

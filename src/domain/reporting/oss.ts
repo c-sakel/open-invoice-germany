@@ -7,8 +7,9 @@ import { dbInternal } from "@/lib/db";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { buyerSnapshotSchema } from "@/schemas";
 import { OSS_NOTICE, type OssCountMode } from "@/schemas/oss";
-import { aggregateOssYear, ossLevel, OSS_THRESHOLD_CENTS, type OssDoc, type OssLevel, type OssYearSum } from "./oss-calc";
-import { berlinDateKey, berlinYearStart } from "@/lib/berlin-time";
+import { aggregateOssYear, isOssBuyer, ossLevel, OSS_THRESHOLD_CENTS, type OssDoc, type OssLevel, type OssYearSum } from "./oss-calc";
+import { incomeSign } from "@/domain/income/types";
+import { berlinDateKey, berlinYear, berlinYearStart } from "@/lib/berlin-time";
 import { isOssActiveOn } from "@/domain/oss/classify";
 import { loadOssConfig } from "@/domain/oss/config";
 
@@ -97,6 +98,36 @@ function referencedIds(docs: Iterable<OssDoc>): Set<string> {
   return ids;
 }
 
+interface OssIncome {
+  year: number;
+  countryCode: string;
+  netCents: number;
+}
+
+/** Verkaeufe an EU-Privatkunden ohne eigene Rechnung (z. B. aus einem Onlineshop); Korrekturen mindern. */
+async function ossIncomes(orgId: string, range: { gte: Date; lt: Date }): Promise<OssIncome[]> {
+  const rows = await dbInternal.externalIncome.findMany({
+    where: { orgId, status: "CONFIRMED", taxScheme: "REGULAR", buyerCountry: { not: null }, issueDate: range },
+    select: { kind: true, issueDate: true, buyerCountry: true, buyerVatId: true, netCents: true },
+  });
+  return rows.flatMap((r) => (r.issueDate !== null && isOssBuyer({ countryCode: r.buyerCountry ?? "", vatId: r.buyerVatId }) ? [{ year: berlinYear(r.issueDate), countryCode: r.buyerCountry ?? "", netCents: incomeSign(r.kind) * r.netCents }] : []));
+}
+
+function withIncomes(sum: OssYearSum, incomes: readonly OssIncome[]): OssYearSum {
+  const own = incomes.filter((i) => i.year === sum.year);
+  if (own.length === 0) return sum;
+  const byCountry = new Map(sum.byCountry.map((c) => [c.countryCode, c.netEurCents]));
+  for (const i of own) byCountry.set(i.countryCode, (byCountry.get(i.countryCode) ?? 0) + i.netCents);
+  const netEurCents = sum.netEurCents + own.reduce((s, i) => s + i.netCents, 0);
+  return {
+    ...sum,
+    netEurCents,
+    percent: Math.floor((Math.max(0, netEurCents) * 100) / OSS_THRESHOLD_CENTS),
+    documentCount: sum.documentCount + own.length,
+    byCountry: [...byCountry].map(([countryCode, net]) => ({ countryCode, netEurCents: net })).filter((c) => c.netEurCents !== 0).sort((a, b) => b.netEurCents - a.netEurCents || a.countryCode.localeCompare(b.countryCode)),
+  };
+}
+
 export async function ossThreshold(orgId: string, year: number, now: Date = new Date()): Promise<OssThreshold> {
   const [settings, config] = await Promise.all([loadDocumentSettings(orgId), loadOssConfig(orgId)]);
   const mode = settings.ossCountMode;
@@ -123,8 +154,9 @@ export async function ossThreshold(orgId: string, year: number, now: Date = new 
     frontier = loaded;
   }
 
-  const current = aggregateOssYear(docs, related, mode, year);
-  const previous = aggregateOssYear(docs, related, mode, year - 1);
+  const incomes = await ossIncomes(orgId, range);
+  const current = withIncomes(aggregateOssYear(docs, related, mode, year), incomes);
+  const previous = withIncomes(aggregateOssYear(docs, related, mode, year - 1), incomes);
   return {
     thresholdCents: OSS_THRESHOLD_CENTS,
     warnPercent: settings.ossWarnPercent,

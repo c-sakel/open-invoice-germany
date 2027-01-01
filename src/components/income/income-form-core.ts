@@ -18,6 +18,8 @@ export async function loadIncomeFormBase(org: Awaited<ReturnType<typeof getActiv
       id: c.id,
       label: [c.number ?? "ohne Nummer", c.partner, c.issueDate ? formatIsoDay(berlinDateKey(c.issueDate)) : null, formatCents(c.openCents)].filter(Boolean).join(", "),
       taxScheme: c.taxScheme,
+      ossKind: c.ossKind === "GOODS" || c.ossKind === "SERVICE" ? c.ossKind : null,
+      buyerCountry: c.buyerCountry,
       customerId: c.customerId,
       customerName: c.partner,
     })),

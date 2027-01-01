@@ -49,6 +49,8 @@ export const incomeDetailSchema = z.object({
   customerId: z.string().nullable(),
   buyerName: z.string().nullable(),
   buyerVatId: z.string().nullable(),
+  buyerCountry: z.string().nullable().describe("Land des Käufers (ISO 3166-1 alpha-2)"),
+  ossKind: z.enum(["SERVICE", "GOODS"]).nullable().describe("Umsatz im One-Stop-Shop mit der Steuer des Käuferlands; null = deutsche Regeln"),
   taxScheme: z.enum(INCOME_TAX_SCHEMES).nullable().describe("Steuerfall wie bei Rechnungen; NONE = Ertrag ohne Umsatzsteuer"),
   lines: z.array(z.object({ taxCategory: z.string(), taxRate: z.number(), netCents: cents, taxCents: cents })),
   netCents: cents,
@@ -75,7 +77,7 @@ export const incomeDetailSchema = z.object({
 export function serializeIncome(i: IncomeDetail, conflicts: IncomeConflict[]) {
   return {
     id: i.id, objectName: "Income" as const, kind: i.kind, state: i.state, number: i.number, issueDate: toDay(i.issueDate), deliveryDate: toDay(i.deliveryDate), deliveryEnd: toDay(i.deliveryEnd), dueDate: toDay(i.dueDate),
-    customerId: i.customerId, buyerName: i.buyerName, buyerVatId: i.buyerVatId, taxScheme: i.taxScheme,
+    customerId: i.customerId, buyerName: i.buyerName, buyerVatId: i.buyerVatId, buyerCountry: i.buyerCountry, ossKind: i.ossKind === "GOODS" || i.ossKind === "SERVICE" ? i.ossKind : null, taxScheme: i.taxScheme,
     lines: i.lines.map((l) => ({ taxCategory: l.taxCategory, taxRate: l.taxRate, netCents: l.netCents, taxCents: l.taxCents })),
     netCents: i.netCents, taxCents: i.taxCents, grossCents: i.grossCents, openCents: i.openCents, description: i.description, note: i.note, correctsId: i.correctsId, costCenterId: i.costCenterId,
     correctionIds: i.corrections.filter((c) => c.status === "CONFIRMED").map((c) => c.id),

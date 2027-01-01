@@ -20,7 +20,7 @@ export default async function NeueEinnahmePage({ searchParams }: { searchParams:
       <IncomeForm
         id={null}
         initial={{
-          kind, number: "", issueDate: base.today, deliveryDate: "", deliveryEnd: "", dueDate: "", customerId: original?.customerId ?? null, customerName: original?.customerName ?? null, buyerName: "", buyerVatId: "",
+          kind, number: "", issueDate: base.today, deliveryDate: "", deliveryEnd: "", dueDate: "", customerId: original?.customerId ?? null, customerName: original?.customerName ?? null, buyerName: original && original.customerId === null ? (original.customerName ?? "") : "", buyerVatId: "", buyerCountry: original?.buyerCountry ?? null, ossKind: original?.ossKind ?? null,
           taxScheme: original ? (original.taxScheme as IncomeTaxScheme) : defaultScheme(kind, base.smallBusiness), lines: [], description: "", note: "", correctsId: original?.id ?? null, costCenterId: null,
         }}
         smallBusiness={base.smallBusiness}
