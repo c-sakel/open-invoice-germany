@@ -9,8 +9,8 @@
 #   3. http://localhost:3000 oeffnen und das Konto einrichten.
 #
 # Die App lauscht nur auf 127.0.0.1. Fuer den Zugriff von aussen einen TLS-Reverse-Proxy
-# davorsetzen (X-Forwarded-Proto weiterreichen, siehe README).
-# (Fuer den Solo-Betrieb ohne Server genuegt SQLite — siehe README, kein Docker noetig.)
+# davorsetzen (X-Forwarded-Proto weiterreichen, siehe docs/INSTALLATION.md).
+# (Fuer den Solo-Betrieb ohne Server genuegt SQLite — siehe README.md, kein Docker noetig.)
 
 # Containerprotokolle begrenzen (Docker schreibt sie sonst unbegrenzt in eine Datei): hoechstens 3 x 10 MB je Dienst.
 x-logging: &logging

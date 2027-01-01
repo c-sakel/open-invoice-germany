@@ -1,6 +1,6 @@
 # Bekannte Einschränkungen
 
-Damit niemand böse Überraschungen erlebt: Das hier ist (noch) **nicht** abgedeckt oder nur eingeschränkt. Stand: November 2026.
+Damit niemand böse Überraschungen erlebt: Das hier ist (noch) **nicht** abgedeckt oder nur eingeschränkt. Stand: Januar 2027.
 
 Die Liste ist nach Themen gegliedert: Betrieb und Sicherheit, E-Rechnung, Zahlung/Mahnwesen/Abos, E-Mail- und Postversand, Kundenportal, Bankabgleich, Daten und Recht, Belege und Dokumentworkflow, Teil-/Abschlags-/Schlussrechnungen, Editor und PDF-Layout, Stammdaten und Oberfläche, REST-API/Webhooks, Auswertungen, GoBD-Betrieb, CSV-Import/-Export, Preise und Verbrauch, Lager, Einnahmen ohne eigene Rechnung, Fahrten/Zeiten/Kundennotizen, Aufgaben/Jahreswechsel sowie der bewusst nicht umgesetzte Funktionsumfang am Ende.
 

@@ -20,7 +20,7 @@ if ! probe=$(npx prisma db execute --url "$DATABASE_URL" \
 FEHLER: Diese Datenbank wurde mit "prisma db push" angelegt und hat keine
 Migrationshistorie. Sie wird nicht automatisch uebernommen.
 
-Umstellung (vorher ein Backup ziehen, siehe README.md / README.de.md fuer den
+Umstellung (vorher ein Backup ziehen, siehe docs/INSTALLATION.md fuer den
 noetigen Verifikationsschritt VOR "migrate resolve"):
 
   docker compose run --rm app \

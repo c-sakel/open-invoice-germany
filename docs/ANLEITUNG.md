@@ -4,6 +4,44 @@ Diese Anleitung führt dich von der Installation bis zur ersten fertigen, rechts
 
 > ⚠️ Keine Steuer-/Rechtsberatung. Rechtliche Grundlagen mit Quellen: [COMPLIANCE.md](../COMPLIANCE.md).
 
+## Inhalt
+
+- [1. Installation (Solo, ohne Server)](#1-installation-solo-ohne-server)
+- [2. Erste Schritte in der App](#2-erste-schritte-in-der-app)
+- [2a. Postversand](#2a-postversand)
+- [2b. Export und Import (CSV)](#2b-export-und-import-csv)
+- [2c. Belege und Eingangsrechnungen (Belege)](#2c-belege-und-eingangsrechnungen-belege)
+- [2d. Konto verbinden (Bank → Konto verbinden)](#2d-konto-verbinden-bank--konto-verbinden)
+- [3. Wichtige Begriffe](#3-wichtige-begriffe)
+- [4. E-Rechnung — was du wissen musst](#4-e-rechnung--was-du-wissen-musst)
+- [5. Datensicherung & Betrieb](#5-datensicherung--betrieb)
+- [6. Briefpapier, Layouts, Nummernkreise, Druckoptionen & GiroCode](#6-briefpapier-layouts-nummernkreise-druckoptionen--girocode)
+- [6a. Kundenkomfort — Adressen, Ansprechpartner, Kundenfelder, Letztes Dokument übernehmen](#6a-kundenkomfort--adressen-ansprechpartner-kundenfelder-letztes-dokument-übernehmen)
+- [6b. Dashboard, Filter, Schnellaktionen, Benachrichtigungen & Abo-Bearbeiten](#6b-dashboard-filter-schnellaktionen-benachrichtigungen--abo-bearbeiten)
+- [6c. Marke & Steuersätze](#6c-marke--steuersätze)
+- [6d. API & Verbindungen (Einstellungen → API & Verbindungen)](#6d-api--verbindungen-einstellungen--api--verbindungen)
+- [6e. Belegvorlagen & Tags](#6e-belegvorlagen--tags)
+- [6f. Kundenportal](#6f-kundenportal)
+- [6g. Bankabgleich](#6g-bankabgleich)
+- [6h. Online-Zahlung (Mollie und Stripe)](#6h-online-zahlung-mollie-und-stripe)
+- [6i. DATEV-Export (Einstellungen → DATEV)](#6i-datev-export-einstellungen--datev)
+- [6j. Buchhaltung (Einstellungen → Buchhaltung)](#6j-buchhaltung-einstellungen--buchhaltung)
+- [6k. Bank mit Ausgängen, Regeln, fehlende Belege und Kassenbuch](#6k-bank-mit-ausgängen-regeln-fehlende-belege-und-kassenbuch)
+- [6m. Finanzübersicht (Auswertungen → Finanzübersicht)](#6m-finanzübersicht-auswertungen--finanzübersicht)
+- [6l. Anlagen, EÜR, Umsatzsteuer-Werte und ZM (Menü „Steuern“)](#6l-anlagen-eür-umsatzsteuer-werte-und-zm-menü-steuern)
+- [6n. Lager (Menü „Lager“)](#6n-lager-menü-lager)
+- [6o. Lieferanten bezahlen, regelmäßige Ausgaben und Geldvorschau (Menü „Bank“ und „Belege“)](#6o-lieferanten-bezahlen-regelmäßige-ausgaben-und-geldvorschau-menü-bank-und-belege)
+- [6p. Fahrten & Reisen (Belege → Fahrten & Reisen)](#6p-fahrten--reisen-belege--fahrten--reisen)
+- [6q. Projekte und Zeiten (Projekte)](#6q-projekte-und-zeiten-projekte)
+- [6r. Aufgaben (Start → Aufgaben oder Projekte → Aufgaben)](#6r-aufgaben-start--aufgaben-oder-projekte--aufgaben)
+- [6s. Jahreswechsel (Steuern → Jahreswechsel)](#6s-jahreswechsel-steuern--jahreswechsel)
+- [6t. Einnahmen ohne eigene Rechnung (Rechnungen → Andere Einnahmen)](#6t-einnahmen-ohne-eigene-rechnung-rechnungen--andere-einnahmen)
+- [6u. Onlineshops (Rechnungen → Onlineshops)](#6u-onlineshops-rechnungen--onlineshops)
+- [7. Per Sprache mit einem KI-Assistenten (MCP)](#7-per-sprache-mit-einem-ki-assistenten-mcp)
+- [8. Problembehebung](#8-problembehebung)
+
+Suchst du eine bestimmte Funktion? In der Software hilft **Start → Alle Funktionen**, hier die [Funktionsliste](FUNKTIONEN.md). Alle Firmen und Beträge in den Bildern sind erfunden.
+
 ---
 
 ## 1. Installation (Solo, ohne Server)
@@ -19,7 +57,7 @@ npm run db:migrate          # legt die Datenbank an
 npm run dev                 # startet http://localhost:3000
 ```
 
-Optional Demo-Daten: `npm run db:seed` (1 Beispiel-Unternehmen, 1 Kunde, Produkte, eine festgeschriebene Rechnung; Demo-Login `admin@example.com` / `demo1234`).
+**Zum Ausprobieren:** `npm run db:demo` legt in einer leeren Datenbank eine Musterfirma mit einem ganzen Jahr erfundener Rechnungen, Belege, Kontoumsätze, Projekte und Zeiten an (etwa eine Minute); so siehst du jede Seite gefüllt. Kleiner geht es mit `npm run db:seed` (1 Beispiel-Unternehmen, 1 Kunde, Produkte, eine festgeschriebene Rechnung). In beiden Fällen meldest du dich mit `admin@example.com` / `demo1234` an.
 
 Deine Daten liegen in `prisma/dev.db` — eine einzige Datei, die nur dir gehört. **Sichere sie regelmäßig** (kopieren genügt).
 
@@ -56,6 +94,8 @@ Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ei
 ---
 
 ## 2. Erste Schritte in der App
+
+![Startseite: was übrig blieb, was ansteht, offene Rechnungen](screenshots/startseite.png)
 
 Die Seitenleiste hat elf Bereiche: **Start**, **Rechnungen**, **Angebote & Aufträge**, **Belege**, **Bank**, **Kunden**, **Projekte**, **Produkte**, **Steuern**, **Auswertungen** und **Einstellungen**. Ein Klick öffnet die Hauptseite des Bereichs; seine übrigen Seiten stehen darunter, solange du dort bist (unter „Bank“ zum Beispiel Lieferanten bezahlen, Kasse und Geldvorschau). Zahlen am Bereich zeigen, dass dort etwas auf dich wartet. Das **Plus** neben der Suche legt von überall Neues an. Unten links stehen Abmelden, **Beträge verbergen** (macht alle Zahlen unscharf, wenn jemand mitschaut), **Hell/Dunkel** (wie das Gerät, hell oder dunkel) und der Pfeil, der die Leiste auf Symbole verkleinert. Diese Wahl gilt je Browser. „Beträge verbergen“ ist nur eine Anzeige, kein Zugriffsschutz: PDF-Vorschauen (außer der im Beleg-Editor) und Eingabefelder bleiben lesbar.
 
@@ -94,6 +134,9 @@ Viele Kunden auf einmal: `Kunden → Importieren` (siehe „Export und Import (C
 Ein Katalog spart Tipparbeit — du kannst Positionen aber auch direkt in der Rechnung eintippen. Die **Beschreibung** eines Artikels erscheint beim Auswählen als Langtext der Position (nicht im Lieferschein), zusammen mit Artikelnummer, Einheit, Preis und Steuersatz. Eine Produktliste lässt sich per `Produkte → Importieren` als CSV einlesen (siehe „Export und Import (CSV)“ unten). Die Produktliste zeigt 50 Einträge je Seite; das Suchfeld durchsucht Name, Artikelnummer und Beschreibung, „Archivierte anzeigen“ nimmt archivierte Produkte auf.
 
 ### Schritt 4 — Rechnung erstellen (`Neue Rechnung`)
+
+![Rechnung schreiben mit Live-Vorschau](screenshots/editor.png)
+
 Der Editor ist derselbe für Rechnung, Angebot/AB/Proforma und Lieferschein. Offen siehst du nur Kunde, Zahlungsziel, Positionen und Summe. Alles Weitere steht in zugeklappten Abschnitten; der Titel zeigt den gewählten Wert („Leistungsdatum: 31.12.2026“), und bei abweichenden Werten oder fehlenden Pflichtangaben öffnet sich der Abschnitt von selbst. Auf breiten Bildschirmen (ab 1280 px) läuft rechts die Vorschau mit, sonst öffnet sie der Knopf „**Vorschau**“. Summe und Knöpfe bleiben unten in einer festen Leiste. Du kannst: Kunde per Suche wählen (oder direkt im Editor über „+ Neuen Kunden anlegen“ anlegen, ohne die Seite zu verlassen), Steuerschema, **Rechnungsdatum** (leer = heute) und **Leistungsdatum** — ein Haken „entspricht dem Rechnungsdatum" koppelt das Leistungsdatum ans Rechnungsdatum, bis du ihn entfernst, dann bleibt dein zuletzt eingetragenes Leistungsdatum stehen. **„Fällig am"** ist ein gekoppeltes Paar aus Datum **und** Tageszahl: gibst du ein Datum ein, springt die Tageszahl (Abstand zum Rechnungsdatum) automatisch mit, gibst du stattdessen eine Tageszahl ein (z. B. „14"), berechnet sich das Datum daraus. Ein Feld **„Betreff"** erscheint als eigene fette Zeile über dem Kopftext im PDF **und** — sofern gefüllt — als Notiz in der E-Rechnung (XRechnung/ZUGFeRD).
 
 Positionen per Produktsuche (Link „Produkt auswählen" direkt in der Zeile) oder frei erfassen. Über das Zeilenmenü (⋯) lässt sich der Zeilentyp jederzeit zwischen Position, Überschrift, Textblock und Zwischensumme wechseln, Zeilen umsortieren (siehe „Positionen sortieren“ unten); `Enter` in der letzten Zeile legt eine neue an. **Tastenkürzel:** `Strg`/`Cmd`+`S` speichert den Entwurf, ohne den Editor zu verlassen (kurze Rückmeldung; bei offenem Dialog passiert nichts). Bei Rechnungsentwürfen gibt es zusätzlich „**Festschreiben**“: Der Entwurf wird gespeichert, danach folgt die Bestätigung „Rechnung festschreiben?“; erst „Festschreiben“ schreibt fest, Hinweise zu fehlenden Pflichtangaben zeigt die Rechnung danach an. Schlägt das Speichern fehl, wird nicht festgeschrieben; „Abbrechen“ lässt den gespeicherten Entwurf unverändert. Ein Segmentumschalter „Preise: netto/brutto" oberhalb der Positionstabelle zeigt zusätzlich den Bruttopreis je Position an — gespeichert wird immer netto. Unter jeder Position stehen in „**Mehr Angaben**“ Langtext, Artikelnummer und Positionsrabatt. Unter den Positionen enthält der Abschnitt „**Rabatt oder Aufschlag**“ vier Felder für einen Beleg-Rabatt/-Aufschlag (Prozent **und** Festbetrag, je addiert, plus Freitextgrund) — anders als der Positionsrabatt gilt er für den gesamten Beleg. Die Summe wird live berechnet; die Vorschau zeigt jederzeit das PDF des aktuellen, noch ungespeicherten Entwurfs (Platzhalter wie `{{contact.firstName}}` sind aufgelöst; mit dem Hinweis „ENTWURF"/Wasserzeichen „VORSCHAU", schreibt nichts in die Datenbank). „**Entwurf speichern**“ speichert die Rechnung als **Entwurf** — frei änder- und löschbar, noch **ohne Rechnungsnummer**.
@@ -143,6 +186,9 @@ Dasselbe „Mehr"-Menü bündelt außerdem Duplizieren, Teilgutschrift, Stornier
 Ein Lieferschein entsteht zunächst als **Entwurf**: ohne Nummer, ohne eingefrorene Kunden- und Lieferdaten, und er reserviert keine Restmenge des Quellbelegs. Solange er Entwurf ist, lässt er sich im Editor („Bearbeiten“ auf der Lieferschein-Seite) vollständig ändern — Positionen, Lieferanschrift, Ansprechpartner, Texte, Notizen und Daten; geleerte Felder werden tatsächlich geleert. Hat der Entwurf ein Quelldokument (Angebot/AB oder Rechnung), bleibt der Kunde der Quelle bindend; ein Kundenwechsel ist dann nicht möglich. Die PDF-Vorschau des Entwurfs zeigt bereits die gewählte Lieferanschrift und den gewählten Ansprechpartner. Mit **„Lieferschein erstellen“** wird der Entwurf wirksam: Die Nummer wird vergeben, Kunde, Anschrift und Ansprechpartner werden eingefroren, die Restmengen der Quelle werden hart geprüft, das PDF-Layout wird festgelegt und das Webhook-Ereignis `delivery_note.created` ausgelöst. Ab dann ist der Lieferschein nicht mehr bearbeitbar (nur Statuswechsel). Die Konvertierung aus Angebot/AB/Rechnung erzeugt direkt einen nummerierten Lieferschein.
 
 ### Schritt 7 — Zahlung & Mahnwesen (Rechnungs-Detailseite, `/mahnwesen`)
+
+![Mahnwesen mit überfälligen Rechnungen](screenshots/mahnwesen.png)
+
 Zahlung und Mahnwesen sind Teil der Statuskarte auf der Rechnungs-Detailseite (kein eigener Reiter):
 - **Zahlung buchen** — der Button „Zahlung erfassen" oben springt zum gleichnamigen, einklappbaren Abschnitt innerhalb der Statuskarte (bei offenem Betrag automatisch aufgeklappt); Teil- oder Vollzahlung, der Status springt auf *teilbezahlt* bzw. *bezahlt*.
 - **Nächste Mahnstufe** — erzeugt die nächste fällige Mahnung nach den unter „Einstellungen → Mahnwesen" konfigurierten **Mahnstufen** (frei editierbar: Name, Tage nach Fälligkeit, neue Zahlungsfrist, Mahnkosten, Zinsberechnung an/aus, 40-€-Pauschale an/aus — vier Standardstufen sind vorbelegt, entsprechen aber keiner gesetzlichen Vorgabe). Mahnkosten sind erst ab der 2. Stufe zulässig (§ 288 Abs. 5 BGB, siehe [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 12); **Verzugszins** (taggenau, 5 Pp B2C/9 Pp B2B über dem jeweils gültigen Basiszins — bei einem Halbjahreswechsel innerhalb der Verzugsperiode stückelt die Mahnung den Zins abschnittsweise und weist jeden Abschnitt einzeln aus) und **40-€-Pauschale** (nur B2B, einmalig je Rechnung) greifen, wenn die jeweilige Stufe das vorsieht. Die Zinsen laufen erst **ab Verzugseintritt**: nach einer versendeten Mahnung, die nach der Fälligkeit erstellt wurde (E-Mail: Zugang am Folgetag, Post: nach drei Tagen; die Zinsen beginnen am Tag danach), oder 30 Tage nach Fälligkeit und Zugang der Rechnung (Zinsen ab dem Tag nach Fristende; bei Verbrauchern nur mit Verzugshinweis in der Rechnung); Der Beginn steht in der Mahnansicht und im PDF, der Grund in der Mahnansicht, in der REST-API und im MCP. Fällt das Fristende der 30 Tage auf Samstag, Sonntag oder einen bundeseinheitlichen Feiertag, beginnen die Zinsen einen Werktag später (§ 193 BGB). 40-€-Pauschale und Mahnkosten werden nur gebucht, wenn der Verzug zum Zeitpunkt der Mahnung eingetreten ist. Ist noch kein Verzug eingetreten, beträgt der Zins 0 Cent. Jede Mahnung gibt es als PDF. Über **Mahnprozess pausieren/beenden** lässt sich eine Rechnung vorübergehend (mit Datum) oder dauerhaft von weiteren automatischen Mahnungen ausnehmen.
@@ -304,6 +350,8 @@ Spalten Produkte:
 Eine Kundennummer, die schon vergeben ist, oder ein Kunde mit gleicher E-Mail und gleichem Namen wird als Fehler gemeldet. Mehr Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md).
 
 ## 2c. Belege und Eingangsrechnungen (`Belege`)
+
+![Beleg prüfen und buchen: links das Dokument, rechts die Angaben](screenshots/beleg.png)
 
 Hier legst du Rechnungen deiner Lieferanten und sonstige Belege (Quittung, Gutschrift, Eigenbeleg, Sonstiger Beleg) ab, liest sie und prüfst sie gegen EN 16931 und XRechnung. Gebucht und kontiert wird hier nur bei eingeschalteter Buchhaltung (Abschnitt 6j, „Belege kontieren, buchen und bezahlen“); die Anwendung ersetzt weder den Posteingang noch die Prüfung durch deinen Steuerberater.
 
@@ -568,10 +616,13 @@ Im Beleg-Editor wählst du unter „Steuerschema" eine von **acht** Optionen —
 
 - **Backup**: Die SQLite-Datei `prisma/dev.db` (bzw. die PostgreSQL-Datenbank) regelmäßig sichern. Aufbewahrungsfrist beachten (siehe COMPLIANCE.md).
 - **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit Rechten je Person (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
-- **PostgreSQL/Docker**: `docker compose up -d` mit dem fertigen Image `ghcr.io/c-sakel/open-invoice-germany` (siehe README, Abschnitt „Mit Docker“).
+- **PostgreSQL/Docker**: `docker compose up -d` mit dem fertigen Image `ghcr.io/c-sakel/open-invoice-germany` (siehe [INSTALLATION.md](INSTALLATION.md)).
 - **API-Dokumentation im Container**: `/api/docs` (Swagger UI) und `GET /api/v1/openapi.json` lesen die committete Datei `openapi/openapi.json` zur Laufzeit relativ zu `process.cwd()`. Im Docker-Image legt das Next.js-Tracing sie im Standalone-Output ab; der Build bricht ab, wenn sie (oder eine andere zur Laufzeit gelesene Datei) dort fehlt.
 
 ### Prüfung & Export (`Einstellungen → Prüfung`)
+
+![Seite „Prüfung“ mit den Kontrollen](screenshots/pruefung.png)
+
 - **Auf einen Blick:** Die **Übersicht** sagt dir in einem Satz, ob etwas zu tun ist. Darunter steht alles Offene, ein Klick bringt dich hin. Grün ist in Ordnung, „Bitte ansehen“ hat Zeit, „Handeln“ solltest du bald erledigen. **Warum?** erklärt, was dahintersteckt.
 - **Nummer fehlt:** Unter **Nummern** klickst du auf **Erklären** und schreibst einen Satz dazu, zum Beispiel „im alten Programm als Test geschrieben“. Die Erklärung bleibt dauerhaft stehen.
 - **Kontrollberichte:** Zu Beginn jedes Monats hält das Programm den Stand fest. Klick auf **Gesehen**, gern mit einer Bemerkung. So kannst du später zeigen, dass du hingeschaut hast. Jeden Bericht gibt es als PDF und als Tabelle.
@@ -854,6 +905,8 @@ Tags sind ein freies Ordnungsmerkmal über Rechnungen, Angeboten/AB/Proforma und
 
 ## 6f. Kundenportal
 
+![So sieht dein Kunde seine Belege](screenshots/kundencenter.png)
+
 Mit dem Kundenportal sehen Kunden ihre Rechnungen und Angebote an einer Stelle, ohne Konto und ohne Anhänge in jeder Mail. Offene Angebote können sie dort gleich annehmen oder ablehnen. Das Portal ist **standardmäßig aus**.
 
 ### Einschalten (`Einstellungen → Kundenportal`)
@@ -887,6 +940,8 @@ Auf der Kundenkarte steht, wann der Kunde zuletzt geschaut hat, darunter die let
 ---
 
 ## 6g. Bankabgleich
+
+![Bankumsätze mit Zuordnungsvorschlag](screenshots/bank.png)
 
 Unter **Bank** liest die App Kontoauszüge deiner Bank und schlägt vor, welche Rechnung ein Zahlungseingang bezahlt. **Gebucht wird nie automatisch**: jede Zuordnung bestätigst du selbst, einzeln oder gesammelt für ausgewählte sichere Vorschläge.
 
@@ -1197,6 +1252,9 @@ Unter **Belege → Fehlende Belege** stehen Kategorie-Buchungen von Bank und Kas
 Auf der Bankabgleich-Seite vergleicht die Karte **Saldo-Abgleich** je Bankkonto den jüngsten Auszugssaldo mit dem Saldo des Journals zum selben Tag. Bei einer Differenz siehst du, ab wann sie besteht, und welche Umsätze noch offen oder nur zur Hälfte umgebucht sind. Konten ohne Geldkonto sind markiert.
 
 ### Kassenbuch (`Bank → Kassenbuch`)
+
+![Kassenbuch eines Monats](screenshots/kassenbuch.png)
+
 - **Starten:** Zähl das Geld, trag den Betrag ein, sag, ob es vom Geschäftskonto oder von dir privat kommt, fertig. Weitere Kassenbücher legst du unter „Kassenbücher verwalten“ an (je Kassenbuch ein eigenes Buchungskonto; ein Konto wird nie neu angelegt).
 - **Eintragen:** Oben steht groß, was in der Kasse ist, daneben **Einnahme** und **Ausgabe**. Du trägst Betrag, Wofür und Kategorie ein, bei Bedarf den Steuersatz. Die Nummer läuft je Kassenbuch lückenlos.
 - **Beleg:** am Handy scannen, am Computer hochladen. Kann das Programm den Beleg nicht lesen, fragt es nur nach dem Namen des Geschäfts (über 250 € auch nach der Nummer) und übernimmt Tag und Betrag aus dem Eintrag.
@@ -1252,6 +1310,9 @@ Für die private Nutzung oder Entnahme betrieblicher Gegenstände: Kategorie, Ta
 Je Geschäftsjahr: Voranmeldungszeitraum (monatlich oder vierteljährlich), Dauerfristverlängerung und die festgesetzte Sondervorauszahlung (nur in vollen Euro), jeweils mit einem Vorschlag (ein Elftel der Vorauszahlungen des Vorjahres) und dem Rundungshinweis. Nach dem ersten als übermittelt markierten Wert des Jahres sind Zeitraum und Dauerfrist gesperrt; die Sondervorauszahlung lässt sich nur mit Begründung ändern. Dazu der Meldezeitraum der ZM und „Neue Standardkonten übernehmen“ (legt fehlende Konten und Kategorien für Anlagen und Wertabgabe an).
 
 ### Umsatzsteuer vorbereiten (`Steuern → Umsatzsteuer`)
+
+![Umsatzsteuer vorbereiten, Schritt „Zahlen“](screenshots/umsatzsteuer.png)
+
 Die Seite führt in sechs Schritten durch die Voranmeldung und öffnet den Zeitraum mit der ältesten offenen Frist (ein anderer lässt sich oben wählen):
 
 1. **Belege buchen:** noch nicht gebuchte Rechnungen und Belege des Zeitraums und Buchungen, die eine Angabe von dir brauchen.
@@ -1278,6 +1339,9 @@ Für Verkäufe an Privatkunden in anderen EU-Ländern, wenn du beim One-Stop-Sho
 Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Abschnitt „One-Stop-Shop“.
 
 ### Auswertungen (`Auswertungen → Alle Auswertungen`)
+
+![BWA mit Zusammenfassung in Worten](screenshots/bwa.png)
+
 Alle Auswertungen stehen auf einer Seite, in drei Gruppen: **Wie läuft das Geschäft?**, **Für das Finanzamt** und **Für die Steuerberatung**. Jede Karte zeigt gleich die wichtigste Zahl. Oben suchst du nach dem Namen, den du kennst, zum Beispiel „BWA“, „GuV“, „OP-Liste“ oder „Kontenblatt“. Im Menü links stehen nur die häufigen Seiten, alte Lesezeichen gelten weiter.
 
 - **BWA:** Was blieb übrig, und wofür ging das Geld weg? Oben steht die Antwort in Sätzen, darunter ein Diagramm mit Umsatz und Ergebnis je Monat und die Tabelle: Zeitraum, aufgelaufen seit Jahresanfang, Vorjahr, Abweichung und Anteil an der Gesamtleistung. Du wählst Monat, Quartal oder Jahr. Tippe auf eine Zeile, dann auf ein Konto, dann auf eine Buchung, und du bist beim Beleg. Es zählt das Datum der Rechnung, nicht der Tag der Zahlung (bei Ist-Versteuerung auch). Unter der Tabelle steht, was noch fehlen kann, zum Beispiel nicht gebuchte Belege oder die Abschreibung. Konten ohne feste Zeile stehen unter „Noch nicht zugeordnet“ und zählen mit.
@@ -1354,6 +1418,9 @@ Am Beleg oder an einer Bankzahlung **„Kommt regelmäßig“** wählen, Rhythmu
 - **Kündigungsfrist merken:** eine freie Notiz mit Erinnerungsdatum. Das Programm rechnet keine Fristen aus.
 
 ### Geldvorschau
+
+![Geschätzter Kontostand je Woche](screenshots/geldvorschau.png)
+
 Eine **Schätzung** des Kontostands für die nächsten drei Monate, je Woche als Balken und in der Liste. Ein Klick auf eine Woche zeigt jede einzelne Zahl. Enthalten sind Bank und Kassenbuch, offene Rechnungen und Belege nach Fälligkeit (ohne Fälligkeit nach 14 Tagen), Abos, regelmäßige Ausgaben und, mit Buchhaltung, die Umsatzsteuer.
 - **Kontostand:** aus dem jüngsten Kontoauszug oder von dir eingetragen; der neuere gilt. Fehlt er, fragt die Seite danach.
 - **Überfällige Rechnungen** zählen nicht mit und stehen getrennt darunter, ebenso erwartete Umsatzsteuer-Erstattungen.
@@ -1381,6 +1448,8 @@ Für dich als Unternehmer, bei eingeschalteter Buchhaltung.
 - **Falsch gebucht?** Am Beleg stornieren, dann hier „Stornierte Einträge wieder freigeben“, ändern und neu buchen.
 
 ## 6q. Projekte und Zeiten (`Projekte`)
+
+![Projekt mit laufender Uhr, Budget und offenen Zeiten](screenshots/projekt.png)
 
 Ein Projekt ist ein Auftrag mit Anfang und Ende, zum Beispiel „Badsanierung“ oder „Neue Webseite“. Es sammelt alles, was dazugehört, und zeigt, ob es sich lohnt. Es steht auf keiner Rechnung, nur auf dem Stundennachweis.
 
