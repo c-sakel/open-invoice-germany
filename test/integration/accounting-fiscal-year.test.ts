@@ -1,12 +1,12 @@
 /**
- * Geschaeftsjahre: naechstes Jahr, Versteuerung, Vollstaendigkeit (E6), Erinnerung ab 01.12. Testjahr 2426.
+ * Geschaeftsjahre: naechstes Jahr, Versteuerung, Vollstaendigkeit (E6). Von selbst: `accounting-year-auto.test.ts`. Testjahr 2426.
  */
 import { describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { AccountingError } from "@/domain/accounting/errors";
-import { checkFiscalYearReminder, confirmFiscalYearComplete, createFiscalYear, listFiscalYears, setTaxation, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
+import { confirmFiscalYearComplete, createFiscalYear, listFiscalYears, setTaxation, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { setupAccountingOrg } from "../helpers/accounting";
 
@@ -102,22 +102,5 @@ describe("Geschaeftsjahre", () => {
     // bereits vollstaendig / fehlendes Jahr
     expect(await code(confirmFiscalYearComplete(org.orgId, YEAR, reason, "tester", { now: NOW }))).toBe("VALIDATION");
     expect(await code(confirmFiscalYearComplete(org.orgId, YEAR + 3, reason, "tester", { now: NOW }))).toBe("FISCAL_YEAR_MISSING");
-  });
-
-  it("Erinnerung ab 01.12. bei fehlendem Folgejahr, je Jahr einmal", async () => {
-    const org = await setupAccountingOrg({ year: YEAR, name: "FY Erinnerung" });
-    const november = new Date(Date.UTC(YEAR, 10, 30, 12));
-    const december = new Date(Date.UTC(YEAR, 11, 1, 12));
-    expect(await checkFiscalYearReminder(org.orgId, november)).toBe(0);
-    expect(await checkFiscalYearReminder(org.orgId, december)).toBe(1);
-    expect(await checkFiscalYearReminder(org.orgId, december)).toBe(0);
-    const n = await dbInternal.notification.findMany({ where: { orgId: org.orgId, type: "FISCAL_YEAR_MISSING" }, select: { dedupeKey: true, title: true, link: true } });
-    expect(n).toEqual([{ dedupeKey: `FISCAL_YEAR_MISSING:${YEAR + 1}`, title: `Geschäftsjahr ${YEAR + 1} fehlt`, link: "/einstellungen/buchhaltung" }]);
-    // Folgejahr angelegt: keine Meldung mehr (naechstes Jahr nach Jahreswechsel waere wieder faellig)
-    await createFiscalYear(org.orgId, { year: YEAR + 1, taxation: "SOLL", completeness: "COMPLETE" }, "tester", { now: NOW });
-    expect(await checkFiscalYearReminder(org.orgId, new Date(Date.UTC(YEAR, 11, 15, 12)))).toBe(0);
-    // ohne Einrichtung nie
-    const bare = (await dbInternal.organization.create({ data: { legalName: "FY ohne Setup 2", addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } })).id;
-    expect(await checkFiscalYearReminder(bare, december)).toBe(0);
   });
 });

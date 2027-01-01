@@ -14,6 +14,8 @@ export interface YearEndText {
   text: string;
   href: string;
   button: string;
+  /** Dieses Geschäftsjahr fehlt noch: Knopf zum Anlegen direkt am Punkt. */
+  createYear?: number;
 }
 
 const n = (count: number, one: string, many: string): string => (count === 1 ? `1 ${one}` : `${count} ${many}`);
@@ -160,7 +162,7 @@ export function yearEndText(item: YearEndItem, year: number, accounting: boolean
     case "EXTENSION": {
       const title = `Mehr Zeit für die Umsatzsteuer ${next}`;
       if (item.detail === "NEXT_YEAR_MISSING")
-        return { title, text: `Leg zuerst das Geschäftsjahr ${next} an. Dort steht die Dauerfristverlängerung.`, href: "/einstellungen/buchhaltung", button: "Zu den Einstellungen" };
+        return { title, text: `Leg zuerst das Geschäftsjahr ${next} an. Die Dauerfristverlängerung kommt aus ${year} mit.`, href: "/einstellungen/buchhaltung", button: "Zu den Einstellungen", createYear: next };
       if (item.detail === "EXTENSION_OFF")
         return {
           title,
@@ -188,9 +190,12 @@ export function yearEndText(item: YearEndItem, year: number, accounting: boolean
     case "NEW_YEAR":
       return {
         title: `Geschäftsjahr ${next} anlegen`,
-        text: clear ? `Das Geschäftsjahr ${next} ist da.` : `Ohne das neue Jahr kannst du nichts für ${next} buchen.`,
+        text: clear
+          ? `Das Geschäftsjahr ${next} ist da. Prüf kurz, ob die Versteuerung noch passt.`
+          : `Es entsteht ab Dezember von selbst, mit den Einstellungen von ${year}. Du kannst es auch gleich anlegen.`,
         href: "/einstellungen/buchhaltung",
         button: "Zu den Einstellungen",
+        ...(clear ? {} : { createYear: next }),
       };
     case "BACKUP":
       return {

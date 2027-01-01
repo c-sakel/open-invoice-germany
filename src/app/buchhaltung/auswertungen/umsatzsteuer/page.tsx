@@ -74,7 +74,7 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Umsatzsteuer-Voranmeldung</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
-      {error !== null && <ReportError text={error} />}
+      {error !== null && <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && vatPeriod === "NONE" && (
         <p role="status" className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Für dieses Jahr ist keine Voranmeldung eingestellt. Der Voranmeldungszeitraum wird unter Einstellungen → Buchhaltung festgelegt.

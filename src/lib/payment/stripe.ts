@@ -5,6 +5,7 @@ import { formEncode } from "./form-encode";
 import { verifyStripeSignature } from "./stripe-signature";
 import {
   PaymentProviderError,
+  paypalRefOf,
   type CheckoutRequest,
   type PaymentProviderAdapter,
   type PaymentTransport,
@@ -35,6 +36,8 @@ const chargeSchema = z.object({
   id: z.string().min(1).max(255),
   amount_refunded: z.number().int().nonnegative(),
   disputed: z.boolean().optional(),
+  // Bei PayPal steht die Vorgangsnummer in `paypal.transaction_id`; unerwartete Angaben stoeren nie.
+  payment_method_details: z.object({ paypal: z.object({ transaction_id: z.unknown() }).optional().catch(undefined) }).nullish().catch(undefined),
 });
 
 const paymentIntentSchema = z.object({
@@ -202,6 +205,7 @@ function toState(s: z.infer<typeof stripeSessionSchema>, chargedBackCents: numbe
     expiresAt: secondsToDate(s.expires_at),
     attemptId: s.client_reference_id ?? null,
     paymentRef: pi,
+    paypalRef: paypalRefOf(charge?.payment_method_details?.paypal?.transaction_id),
   };
 }
 

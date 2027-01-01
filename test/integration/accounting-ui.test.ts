@@ -13,11 +13,12 @@ import {
   backfillCore,
   completeSetupCore,
   confirmYearCore,
-  createYearCore,
+  createYearLikeLastCore,
   loadAccountingViewCore,
   previewSetupCore,
   runPostingCore,
   setEnabledCore,
+  setTaxationCore,
 } from "@/components/accounting/accounting-actions-core";
 import { JournalTable } from "@/components/accounting/JournalTable";
 import { mkPostingInvoice, mkPostingOrg, pay, type PostingTestOrg } from "../helpers/posting-fixtures";
@@ -113,16 +114,21 @@ describe("Einschalten", () => {
 });
 
 describe("Geschäftsjahre", () => {
-  it("Folgejahr nur mit Versteuerung; Vollständigkeit nur mit Begründung", async () => {
+  it("Folgejahr wie das Vorjahr, Versteuerung danach änderbar; Vollständigkeit nur mit Begründung", async () => {
     const o = await setupAccountingOrg({ year: YEAR, start: `${YEAR}-09-18`, name: "Oberfläche Jahre GmbH" });
     const view = await loadAccountingViewCore(o.orgId);
     const y = view.years.find((x) => x.year === YEAR);
     expect(y?.completeness).toBe("PARTIAL");
     expect(view.suggestion.year).toBe(Math.max(...view.years.map((v) => v.year)) + 1);
 
-    expect(await createYearCore(o.orgId, "tester", { year: view.suggestion.year, completeness: "COMPLETE" })).toMatchObject({ ok: false });
-    const created = await createYearCore(o.orgId, "tester", { year: view.suggestion.year, taxation: "IST", completeness: "COMPLETE" });
-    expect(created.ok && created.data.years.some((v) => v.year === view.suggestion.year && v.taxation === "IST")).toBe(true);
+    const next = view.suggestion.year;
+    const now = new Date(Date.UTC(YEAR, 10, 1, 12));
+    expect(await createYearLikeLastCore(o.orgId, "tester", { year: "2400" }, { now })).toMatchObject({ ok: false });
+    const created = await createYearLikeLastCore(o.orgId, "tester", { year: next }, { now });
+    expect(created.ok && created.data.years.find((v) => v.year === next)).toMatchObject({ taxation: "SOLL", taxationLocked: false });
+    expect(await setTaxationCore(o.orgId, "tester", { year: next, taxation: "" })).toMatchObject({ ok: false });
+    const changed = await setTaxationCore(o.orgId, "tester", { year: next, taxation: "IST" });
+    expect(changed.ok && changed.data.years.find((v) => v.year === next)?.taxation).toBe("IST");
 
     expect(await confirmYearCore(o.orgId, "tester", { year: YEAR, reason: "kurz" })).toMatchObject({ ok: false, error: expect.stringContaining("Begründung") });
     const ok = await confirmYearCore(o.orgId, "tester", { year: YEAR, reason: "Vorjahresdaten vollständig übernommen" });
@@ -201,7 +207,8 @@ describe("Actions verlangen eine Sitzung", () => {
       a.previewAccountingSetupAction({}),
       a.completeAccountingSetupAction({}),
       a.setAccountingEnabledAction({ on: false }),
-      a.createFiscalYearAction({}),
+      a.createYearLikeLastAction({}),
+      a.setTaxationAction({}),
       a.confirmFiscalYearCompleteAction({}),
       a.runPostingNowAction({}),
       a.runBackfillAction({}),

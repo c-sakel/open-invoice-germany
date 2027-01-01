@@ -24,6 +24,7 @@ import { fingerprintOf } from "./fingerprint";
 import type { DoubtfulTransaction } from "./doubtful";
 import { baseCounts, selectNewTransactions, type DoubtfulTx, type ImportSelection, type PlannedTx, type StoredByBase, type StoredFullTx, type StoredTx } from "./import-match";
 import { CamtFormatError, MAX_CAMT_BYTES, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
+import { linkRecordedPayments } from "./recorded";
 import { archiveStatementFile, type ArchivedStatement } from "./statement-archive";
 import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 
@@ -449,7 +450,14 @@ export async function importFeedStatement(orgId: string, transactions: ParsedTra
   });
 }
 
-async function importParsed(
+/** Import und danach, beim PayPal-Konto, die Verbindung mit schon eingetragenen Zahlungen (Onlineshop, Zahlungsanbieter). */
+async function importParsed(orgId: string, parsedList: readonly ParsedCamt[], fileSha256: string, opts: ImportMeta): Promise<BankImportResult> {
+  const result = await importParsedFiles(orgId, parsedList, fileSha256, opts);
+  if (!opts.dryRun && parsedList.some((p) => p.statements.some((st) => st.accountIban === PAYPAL_ACCOUNT_ID))) await linkRecordedPayments(orgId, { now: opts.now });
+  return result;
+}
+
+async function importParsedFiles(
   orgId: string,
   parsedList: readonly ParsedCamt[],
   fileSha256: string,

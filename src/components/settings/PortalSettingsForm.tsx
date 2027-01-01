@@ -16,6 +16,18 @@ const MAIL_PLACEHOLDERS: { path: string; label: string }[] = [
   { path: "company.phone", label: "Firmentelefon" },
 ];
 
+function Option({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  return (
+    <label className="flex min-h-8 items-start gap-2 text-sm">
+      <input type="checkbox" className="mt-0.5" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <span className="block text-ink">{label}</span>
+        {hint && <span className="block text-xs text-ink-muted">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
 export function PortalSettingsForm({ initial }: { initial: PortalSettingsView }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -23,6 +35,8 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
   const [linkDays, setLinkDays] = useState(String(initial.linkDays));
   const [showDunnings, setShowDunnings] = useState(initial.showDunnings);
   const [showEInvoice, setShowEInvoice] = useState(initial.showEInvoice);
+  const [showQuotes, setShowQuotes] = useState(initial.showQuotes);
+  const [requirePostalCode, setRequirePostalCode] = useState(initial.requirePostalCode);
   const [mailSubject, setMailSubject] = useState(initial.mailSubject ?? "");
   const [mailBody, setMailBody] = useState(initial.mailBody ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +56,8 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
       linkDays: days,
       showDunnings,
       showEInvoice,
+      showQuotes,
+      requirePostalCode,
       mailSubject: mailSubject.trim() === "" ? null : mailSubject,
       mailBody: mailBody.trim() === "" ? null : mailBody,
     };
@@ -64,8 +80,6 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
       >
         {enabled ? "Das Kundenportal ist eingeschaltet." : "Das Kundenportal ist ausgeschaltet. Bestehende Links zeigen nichts an."}
       </div>
-      <ErrorBanner message={error ?? undefined} />
-      {done && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
       <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Allgemein</h2>
@@ -78,14 +92,24 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
           <input className={inputCls} inputMode="numeric" value={linkDays} onChange={(e) => setLinkDays(e.target.value)} />
           <span className="text-xs text-ink-muted">1 bis 730 Tage, Standard 365.</span>
         </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={showDunnings} onChange={(e) => setShowDunnings(e.target.checked)} />
-          <span className="text-ink-soft">Versendete Mahnungen im Portal anzeigen</span>
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={showEInvoice} onChange={(e) => setShowEInvoice(e.target.checked)} />
-          <span className="text-ink-soft">E-Rechnung (XML) zum Download anbieten</span>
-        </label>
+      </section>
+
+      <section className="space-y-4 card p-5">
+        <h2 className="font-semibold text-ink">Was deine Kunden sehen</h2>
+        <p className="text-sm text-ink-soft">Rechnungen und Gutschriften sind immer dabei. Entwürfe und interne Notizen erscheinen nie.</p>
+        <Option checked={showQuotes} onChange={setShowQuotes} label="Angebote und Auftragsbestätigungen zeigen" hint="Nur verschickte. Offene Angebote kann der Kunde dort annehmen oder ablehnen." />
+        <Option checked={showDunnings} onChange={setShowDunnings} label="Verschickte Mahnungen zeigen" />
+        <Option checked={showEInvoice} onChange={setShowEInvoice} label="E-Rechnung (XML) zum Herunterladen anbieten" />
+      </section>
+
+      <section className="space-y-4 card p-5">
+        <h2 className="font-semibold text-ink">Schutz</h2>
+        <Option
+          checked={requirePostalCode}
+          onChange={setRequirePostalCode}
+          label="Nach der Postleitzahl fragen"
+          hint="Der Kunde gibt zuerst die Postleitzahl ein, die du bei ihm gespeichert hast. Gilt sofort für alle Links, auch für schon verschickte. Nach mehreren falschen Eingaben macht der Link eine Pause."
+        />
       </section>
 
       <section className="space-y-4 card p-5">
@@ -111,9 +135,13 @@ export function PortalSettingsForm({ initial }: { initial: PortalSettingsView })
         </div>
       </section>
 
-      <Button type="submit" variant="primary" disabled={pending}>
-        {pending ? "Speichern …" : "Speichern"}
-      </Button>
+      <ErrorBanner message={error ?? undefined} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Speichern …" : "Speichern"}
+        </Button>
+        {done && <p role="status" className="text-sm text-ledger">Einstellungen gespeichert.</p>}
+      </div>
     </form>
   );
 }

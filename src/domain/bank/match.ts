@@ -9,6 +9,8 @@ import { ONLINE_PROVIDERS } from "@/lib/payment/types";
 export interface OpenInvoiceForMatch {
   id: string;
   number: string;
+  /** Bestellnummer des Kunden oder des Shops (BT-13), falls an der Rechnung eingetragen. */
+  orderNumber?: string | null;
   customerId: string;
   customerName: string;
   currency: string;
@@ -42,7 +44,7 @@ export interface MatchContext {
   hints: Map<string, string>;
 }
 
-export type SuggestionReason = "NUMBER" | "NUMBER_DIGITS" | "AMOUNT" | "SKONTO" | "IBAN_HINT" | "MANDATE_IBAN" | "NAME" | "SPLIT";
+export type SuggestionReason = "NUMBER" | "NUMBER_DIGITS" | "ORDER_NUMBER" | "AMOUNT" | "SKONTO" | "IBAN_HINT" | "MANDATE_IBAN" | "NAME" | "SPLIT";
 
 export interface Suggestion {
   allocations: Array<{ invoiceId: string; number: string; amountCents: number; applySkonto: boolean }>;
@@ -54,6 +56,7 @@ export interface Suggestion {
 
 const SCORE_NUMBER = 100;
 const SCORE_DIGITS = 60;
+const SCORE_ORDER = 60;
 const SCORE_AMOUNT = 30;
 const SCORE_SKONTO = 25;
 const SCORE_IBAN = 30;
@@ -65,7 +68,7 @@ const MAX_SPLIT = 50;
 const NAME_THRESHOLD = 0.5;
 const NAME_STOPWORDS = new Set(["gmbh", "mbh", "ag", "kg", "ug", "ohg", "gbr", "se", "co", "und", "e", "v", "ev", "inc", "ltd", "the"]);
 
-const REASON_ORDER: readonly SuggestionReason[] = ["SPLIT", "NUMBER", "NUMBER_DIGITS", "AMOUNT", "SKONTO", "IBAN_HINT", "MANDATE_IBAN", "NAME"];
+const REASON_ORDER: readonly SuggestionReason[] = ["SPLIT", "NUMBER", "NUMBER_DIGITS", "ORDER_NUMBER", "AMOUNT", "SKONTO", "IBAN_HINT", "MANDATE_IBAN", "NAME"];
 
 /** Grossbuchstaben und Ziffern, alles andere faellt weg. */
 export function normalizeRef(s: string): string {
@@ -112,6 +115,25 @@ function digitsReference(text: string, number: string): boolean {
   return new RegExp(`(?<!\\d)${digits}(?!\\d)`).test(text.toUpperCase());
 }
 
+/** Bestellnummern mit weniger als vier Zeichen, ohne Ziffer („telefonisch“) oder aus lauter gleichen Ziffern sagen nichts aus. */
+export function usableOrderNumber(orderNumber: string | null | undefined): string | null {
+  const raw = orderNumber?.trim() ?? "";
+  const key = normalizeRef(raw);
+  if (key.length < MIN_DIGITS || !/\d/.test(key) || /^(\d)\1*$/.test(key)) return null;
+  return raw;
+}
+
+/**
+ * Bestellnummer im Text: EXACT = steht fuer sich allein (nicht Teil eines Betrags, Datums oder laengeren Worts) und ist keine
+ * blosse Jahreszahl, LOOSE = kommt nur irgendwie vor. Nur EXACT reicht fuer einen sicheren Vorschlag.
+ */
+export function orderNumberHit(text: string, orderNumber: string): "EXACT" | "LOOSE" | null {
+  const literal = orderNumber.toUpperCase().replace(/^#/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const alone = new RegExp(`(?<![\\p{L}\\p{N}])(?<!\\p{N}[.,/:-])${literal}(?![\\p{L}\\p{N}])(?![.,/:-]\\p{N})`, "u");
+  if (alone.test(text.toUpperCase()) && !/^(?:19|20)\d\d$/.test(normalizeRef(orderNumber))) return "EXACT";
+  return findInvoiceNumbers(text, [orderNumber]).length > 0 ? "LOOSE" : null;
+}
+
 function nameTokens(s: string | null): Set<string> {
   if (!s) return new Set();
   const tokens = s
@@ -133,6 +155,7 @@ export function nameMatches(a: string | null, b: string): boolean {
 interface Candidate {
   invoice: OpenInvoiceForMatch;
   level: "NUMBER" | "NUMBER_DIGITS" | null;
+  order: "EXACT" | "LOOSE" | null;
   amount: boolean;
   skonto: boolean;
   iban: "IBAN_HINT" | "MANDATE_IBAN" | null;
@@ -165,7 +188,8 @@ export function providerPayoutHint(tx: Pick<MatchTransaction, "counterpartyName"
 /**
  * Vorschlaege fuer einen Umsatz, bestes zuerst. Nur Gutschriften (CRDT) mit Restbetrag und nur offene
  * Rechnungen gleicher Waehrung. "SICHER" nur bei genau einer vollen Belegnummer mit passendem Betrag
- * (offener Rest oder Skontobetrag) oder bei einer Sammelzahlung aus lauter vollen Nummern.
+ * (offener Rest oder Skontobetrag), bei genau einer Bestellnummer mit passendem Betrag (sie steht an genau einer offenen
+ * Rechnung und der Text nennt keine andere Rechnung) oder bei einer Sammelzahlung aus lauter vollen Nummern.
  */
 export function suggestMatches(tx: MatchTransaction, ctx: MatchContext, max = 5): Suggestion[] {
   const txRest = tx.amountCents - tx.allocatedCents;
@@ -181,8 +205,16 @@ export function suggestMatches(tx: MatchTransaction, ctx: MatchContext, max = 5)
   const fullNumbers = new Set(findInvoiceNumbers(text, invoices.map((i) => i.number)));
   const hintCustomer = tx.counterpartyIbanHash ? ctx.hints.get(tx.counterpartyIbanHash) : undefined;
 
+  const orderUses = new Map<string, number>();
+  for (const i of invoices) {
+    const key = usableOrderNumber(i.orderNumber);
+    if (key) orderUses.set(normalizeRef(key), (orderUses.get(normalizeRef(key)) ?? 0) + 1);
+  }
+
   const candidates: Candidate[] = [];
   for (const invoice of invoices) {
+    const orderNumber = usableOrderNumber(invoice.orderNumber);
+    const order = orderNumber ? orderNumberHit(text, orderNumber) : null;
     const level = fullNumbers.has(invoice.number) ? "NUMBER" : digitsReference(text, invoice.number) ? "NUMBER_DIGITS" : null;
     const amount = txRest === invoice.openCents;
     const skonto = !amount && detectSkonto(invoice.skontoTerms, tx.bookingDate, txRest, invoice.openCents) !== null;
@@ -190,12 +222,14 @@ export function suggestMatches(tx: MatchTransaction, ctx: MatchContext, max = 5)
     if (hintCustomer !== undefined && hintCustomer === invoice.customerId) iban = "IBAN_HINT";
     else if (tx.counterpartyIbanHash && invoice.mandateIbanHash === tx.counterpartyIbanHash) iban = "MANDATE_IBAN";
     const name = nameMatches(tx.counterpartyName, invoice.customerName);
-    if (level === null && !((amount || skonto) && (iban !== null || name))) continue;
-    candidates.push({ invoice, level, amount, skonto, iban, name });
+    if (level === null && order === null && !((amount || skonto) && (iban !== null || name))) continue;
+    candidates.push({ invoice, level, order, amount, skonto, iban, name });
   }
 
   const result: Suggestion[] = [];
   const fullCount = candidates.filter((c) => c.level === "NUMBER").length;
+  const numberedCount = candidates.filter((c) => c.level !== null).length;
+  const orderCount = candidates.filter((c) => c.order !== null).length;
 
   for (const c of candidates) {
     const reasons = new Set<SuggestionReason>();
@@ -206,6 +240,11 @@ export function suggestMatches(tx: MatchTransaction, ctx: MatchContext, max = 5)
     } else if (c.level === "NUMBER_DIGITS") {
       reasons.add("NUMBER_DIGITS");
       score += SCORE_DIGITS;
+    }
+    if (c.order) {
+      reasons.add("ORDER_NUMBER");
+      // Neben der Rechnungsnummer ist die Bestellnummer nur ein weiterer Grund, kein eigener Treffer.
+      if (c.level === null) score += SCORE_ORDER;
     }
     if (c.amount) {
       reasons.add("AMOUNT");
@@ -223,7 +262,9 @@ export function suggestMatches(tx: MatchTransaction, ctx: MatchContext, max = 5)
       score += SCORE_NAME;
     }
     const amountCents = Math.min(c.invoice.openCents, txRest);
-    const sure = c.level === "NUMBER" && fullCount === 1 && (c.amount || c.skonto);
+    const byNumber = c.level === "NUMBER" && fullCount === 1;
+    const byOrder = c.order === "EXACT" && orderCount === 1 && orderUses.get(normalizeRef(c.invoice.orderNumber!)) === 1 && numberedCount === (c.level === null ? 0 : 1);
+    const sure = (byNumber || byOrder) && (c.amount || c.skonto);
     result.push({
       allocations: [{ invoiceId: c.invoice.id, number: c.invoice.number, amountCents, applySkonto: c.skonto }],
       score,

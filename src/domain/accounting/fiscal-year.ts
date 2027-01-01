@@ -1,7 +1,8 @@
 /**
  * Geschaeftsjahre: naechstes Jahr anlegen (Vorbelegung aus dem Vorjahr, Versteuerung als Pflichtwahl), Versteuerung
  * aendern (nur ohne Buchung im Jahr), Vollstaendigkeit bestaetigen, Umsatzsteuer-Einstellungen je Jahr
- * (Voranmeldungszeitraum, Dauerfristverlaengerung, festgesetzte Sondervorauszahlung) und die Pflicht-Benachrichtigung ab 01.12.
+ * (Voranmeldungszeitraum, Dauerfristverlaengerung, festgesetzte Sondervorauszahlung). Das neue Jahr entsteht sonst von selbst
+ * (`fiscal-year-auto.ts`).
  */
 import { ZodError } from "zod";
 import { dbInternal } from "@/lib/db";
@@ -9,13 +10,13 @@ import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinParts } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
-import { createNotification } from "@/domain/notifications/create";
 import { fiscalYearCompleteSchema, fiscalYearCreateSchema, ACCOUNTING_TAXATIONS, type AccountingTaxation, type FiscalCompleteness } from "@/schemas/accounting";
 import { FISCAL_VAT_PERIODS, fiscalYearVatSchema } from "@/schemas/accounting-report";
 import type { Prisma } from "@/generated/prisma/client";
 import { AccountingError } from "./errors";
+import { autoYearLimit, createYearsLikeLastWithinTx, ensureFiscalYearsWithinTx, FISCAL_YEAR_ENTITY } from "./fiscal-year-auto";
 
-export const FISCAL_YEAR_ENTITY = "FISCAL_YEAR";
+export { FISCAL_YEAR_ENTITY };
 
 export interface FiscalYearView {
   year: number;
@@ -163,28 +164,30 @@ export async function confirmFiscalYearComplete(orgId: string, year: number, rea
   );
 }
 
-/**
- * Pflicht-Benachrichtigung: ab 01.12. (Berliner Kalender) fehlt das Geschaeftsjahr des Folgejahres. Hoechstens eine
- * Meldung je Folgejahr (Dedupe). Liefert die Zahl neu angelegter Meldungen. Aufruf durch den Buchungslauf.
- */
-export async function checkFiscalYearReminder(orgId: string, now: Date): Promise<number> {
-  const { year, month } = berlinParts(now);
-  if (month < 12) return 0;
-  const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { setupCompletedAt: true } });
-  if (!settings?.setupCompletedAt) return 0;
-  const next = year + 1;
-  const exists = await dbInternal.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: next } }, select: { id: true } });
-  if (exists) return 0;
-  const created = await createNotification({
-    orgId,
-    type: "FISCAL_YEAR_MISSING",
-    title: `Geschäftsjahr ${next} fehlt`,
-    body: "Bitte das Geschäftsjahr anlegen und die Versteuerungsart wählen, sonst können Buchungen im neuen Jahr nicht gebucht werden.",
-    link: "/einstellungen/buchhaltung",
-    dedupeKey: `FISCAL_YEAR_MISSING:${next}`,
-    at: now,
-  });
-  return created ? 1 : 0;
+/** Fehlende Jahre von selbst anlegen (Buchungslauf, Bestandsaufbau); Regeln in `fiscal-year-auto.ts`. */
+export async function ensureFiscalYears(orgId: string, now: Date): Promise<number[]> {
+  const last = await dbInternal.fiscalYear.findFirst({ where: { orgId }, orderBy: { year: "desc" }, select: { year: true } });
+  if (!last || last.year >= autoYearLimit(now)) return [];
+  return withChangeLogRetry(() => dbInternal.$transaction((tx) => ensureFiscalYearsWithinTx(tx, orgId, now)));
+}
+
+/** Knopf „2027 anlegen, alles wie 2026“: das naechste Jahr mit den Einstellungen des letzten; schon vorhanden = ohne Wirkung. */
+export async function createYearLikeLast(orgId: string, rawYear: unknown, actor: string, options: Options = {}): Promise<number[]> {
+  const who = cleanActor(actor);
+  const now = options.now ?? new Date();
+  if (typeof rawYear !== "number" || !Number.isInteger(rawYear)) throw new AccountingError("VALIDATION");
+  const year = rawYear;
+  return withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      const last = await tx.fiscalYear.findFirst({ where: { orgId }, orderBy: { year: "desc" }, select: { year: true } });
+      if (!last) throw new AccountingError("NOT_SET_UP");
+      // Hoechstens das Jahr nach dem laufenden; Jahre vor dem letzten lassen sich nicht nachtraeglich anlegen.
+      if (year > berlinParts(now).year + 1) throw new AccountingError("VALIDATION");
+      const created = await createYearsLikeLastWithinTx(tx, orgId, year, who, now);
+      if (created.length === 0 && (await tx.fiscalYear.count({ where: { orgId, year } })) === 0) throw new AccountingError("FISCAL_YEAR_MISSING");
+      return created;
+    }),
+  );
 }
 
 export type FiscalVatPeriod = (typeof FISCAL_VAT_PERIODS)[number];

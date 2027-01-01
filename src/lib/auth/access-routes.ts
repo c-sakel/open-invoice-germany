@@ -22,6 +22,7 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   "/setup": "public",
   "/angebot/[token]": "public",
   "/portal/[token]": "public",
+  "/portal/[token]/angebot/[id]": "public",
   "/zahlen/[token]": "public",
 
   // Eigenes Konto

@@ -45,7 +45,7 @@ export default async function TenDayPage({ searchParams }: { searchParams: Promi
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {(!ctx.enabled || error !== null) && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">10-Tage-Regel</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
-      {error !== null && <ReportError text={error} />}
+      {error !== null && <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && error === null && (
         <>
           <ReportHeader

@@ -9,6 +9,7 @@ import { dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
 import { NotFoundError } from "@/domain/errors";
 import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
+import { RECORDED_TARGET } from "@/domain/bank/recorded";
 import { PaymentError } from "@/domain/invoice/payment";
 import { AccountingError } from "@/domain/accounting/errors";
 import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
@@ -153,7 +154,7 @@ export interface RowAccountingExtras {
 
 /**
  * Buchhaltungsdaten der Umsaetze einer Seite (je Art ein Aufruf, nie je Zeile): Art, Beleg- und Regelvorschlaege, Zuordnungen.
- * Buchhaltung aus -> nur die Art. Vorschlaege sind nur Vorschlaege; gebucht wird erst nach Bestaetigung.
+ * Buchhaltung aus -> nur die Art und die Verbindungen mit schon eingetragenen Zahlungen. Vorschlaege sind nur Vorschlaege; gebucht wird erst nach Bestaetigung.
  */
 export async function loadRowAccounting(orgId: string, txIds: readonly string[], enabled: boolean): Promise<RowAccountingExtras> {
   const ids = [...new Set(txIds)].slice(0, MAX_ROWS);
@@ -162,21 +163,27 @@ export async function loadRowAccounting(orgId: string, txIds: readonly string[],
   if (ids.length === 0) return out;
   const rows = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, kind: true } });
   for (const r of rows) kinds.set(r.id, r.kind === "OWN_RETURN" ? "OWN_RETURN" : "REGULAR");
-  if (!enabled) return out;
-
-  const [debit, rules, ctx, assigned] = await Promise.all([
-    suggestDebitMatches(orgId, ids),
-    ruleSuggestions(orgId, ids, { record: false }),
-    loadCategoryContext(dbInternal, orgId),
+  const assignmentsOf = (target?: string) =>
     dbInternal.bankAssignment.findMany({
-      where: { orgId, transactionId: { in: ids }, kind: "ASSIGN" },
+      where: { orgId, transactionId: { in: ids }, kind: "ASSIGN", ...(target ? { target } : {}) },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: 2000,
       select: {
         id: true, transactionId: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true,
         counterpartTransactionId: true, text: true, createdAt: true, undoneBy: { select: { id: true } },
       },
-    }),
+    });
+  // Verbindungen mit schon eingetragenen Zahlungen gibt es auch ohne Buchhaltung.
+  if (!enabled) {
+    addAssignments(out.assignments, await assignmentsOf(RECORDED_TARGET), new Map());
+    return out;
+  }
+
+  const [debit, rules, ctx, assigned] = await Promise.all([
+    suggestDebitMatches(orgId, ids),
+    ruleSuggestions(orgId, ids, { record: false }),
+    loadCategoryContext(dbInternal, orgId),
+    assignmentsOf(),
   ]);
   for (const [id, list] of debit) {
     out.debit.set(
@@ -197,8 +204,14 @@ export async function loadRowAccounting(orgId: string, txIds: readonly string[],
   }
   for (const [id, r] of rules) out.rules.set(id, r);
   out.learned = await learnedBankSuggestions(orgId, ids.filter((id) => !rules.has(id)), ctx);
-  const names = new Map(ctx.categories.map((c) => [c.key, c.name]));
-  for (const a of assigned) {
+  addAssignments(out.assignments, assigned, new Map(ctx.categories.map((c) => [c.key, c.name])));
+  return out;
+}
+
+type AssignedRow = Omit<BankAssignmentView, "categoryName" | "undone" | "createdAt"> & { transactionId: string; createdAt: Date; undoneBy: { id: string } | null };
+
+function addAssignments(out: Map<string, BankAssignmentView[]>, rows: readonly AssignedRow[], names: ReadonlyMap<string, string>): void {
+  for (const a of rows) {
     const view: BankAssignmentView = {
       id: a.id,
       target: a.target,
@@ -212,11 +225,10 @@ export async function loadRowAccounting(orgId: string, txIds: readonly string[],
       undone: a.undoneBy !== null,
       createdAt: a.createdAt.toISOString(),
     };
-    const list = out.assignments.get(a.transactionId);
+    const list = out.get(a.transactionId);
     if (list) list.push(view);
-    else out.assignments.set(a.transactionId, [view]);
+    else out.set(a.transactionId, [view]);
   }
-  return out;
 }
 
 // ---------- Schreiben ----------

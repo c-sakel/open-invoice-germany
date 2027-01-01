@@ -45,7 +45,7 @@ export const NOTIFICATION_TYPES = {
   DISK_LOW: "Speicherplatz knapp",
   WEBHOOK_DEAD: "Webhook endgültig nicht zugestellt",
   BASE_RATE_MISSING: "Basiszinssatz fehlt",
-  FISCAL_YEAR_MISSING: "Geschäftsjahr für das Folgejahr fehlt",
+  FISCAL_YEAR_MISSING: "Neues Geschäftsjahr angelegt",
   RECEIPT_MISSING: "Belege fehlen zu Bank- und Kassenbuchungen",
   VAT_RETURN_DUE: "Umsatzsteuer-Voranmeldung oder Sondervorauszahlung bald fällig",
   ZM_DUE: "Zusammenfassende Meldung bald fällig",

@@ -246,6 +246,20 @@ describe("Tabelle", () => {
     expect(aus).not.toContain("Doppelt erfasst");
   });
 
+  it("schon eingetragene Zahlung: Hinweis mit Grund statt Rechnungsweg; verbunden auch ohne Buchhaltung sichtbar", () => {
+    const open = row({ direction: "CRDT", allocatedCents: 0, recorded: { label: "Bestellung 1042, Rechnung RE-7", text: "Der Monat ist schon abgeschlossen." } });
+    const html = table([open], { catalog, direction: "ALL" });
+    expect(html).toContain("Schon eingetragen: Bestellung 1042, Rechnung RE-7");
+    expect(html).toContain("Der Monat ist schon abgeschlossen.");
+    expect(html).not.toContain("Kein Vorschlag");
+    expect(html).not.toContain("Kunde hat bezahlt");
+    expect(table([open], null)).not.toContain(">Zuordnen<");
+    const assignments = [{ id: "a1", target: "RECORDED", amountCents: 2380, categoryKey: null, categoryName: null, taxCode: null, incomingInvoiceId: null, counterpartTransactionId: null, text: "Bestellung 1042", undone: false, createdAt: "2472-05-11T10:00:00.000Z" }];
+    const linked = table([row({ direction: "CRDT", status: "MATCHED", assignments })], null);
+    expect(linked.match(/Schon eingetragen: Bestellung 1042/g)?.length).toBe(1);
+    expect(linked).toContain("Verbindung lösen");
+  });
+
   it("Rückgabe eigener Zahlung wird nie einer Kundenrechnung zugeordnet", () => {
     const html = table([row({ kind: "OWN_RETURN", direction: "CRDT", allocatedCents: 0 })], { catalog, direction: "ALL" });
     expect(html).toContain("Rückgabe einer eigenen Zahlung");

@@ -60,12 +60,13 @@ describe("A4: Fakturierung läuft unverändert", () => {
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8400, true);
   });
 
-  it("fehlendes Geschäftsjahr: Vorgänge im neuen Jahr gelingen, Aufgaben FISCAL_YEAR_MISSING", async () => {
+  it("neues Jahr ohne Geschäftsjahr: Vorgänge gelingen, der Lauf legt das Jahr an und bucht", async () => {
     const c = await billingCycle(o, NEXT, NEXT);
     const before = await billingSnapshot(o.orgId);
     await runPostingTasks({ orgId: o.orgId, now: NEXT });
     expect(await billingSnapshot(o.orgId)).toBe(before);
-    expect(await taskFor(o.orgId, "INVOICE", c.invoiceId)).toMatchObject({ status: "BLOCKED", reasonCode: "FISCAL_YEAR_MISSING" });
+    expect(await taskFor(o.orgId, "INVOICE", c.invoiceId)).toMatchObject({ status: "POSTED" });
+    expect(await dbInternal.fiscalYear.count({ where: { orgId: o.orgId, year: 2429 } })).toBe(1);
   });
 
   it("scheiternder Lauf: Fakturierung gelingt weiter, Aufgaben INTERNAL, Rechnungen unverändert", async () => {
@@ -100,7 +101,7 @@ describe("Scheduler-Job accounting", () => {
     expect(JOB_ORDER[i - 1]).toBe("payment-rules");
   });
 
-  it("Sperre des Runners: gesperrt bucht nichts; danach bucht der Job und erinnert an das fehlende Folgejahr", async () => {
+  it("Sperre des Runners: gesperrt bucht nichts; danach bucht der Job und legt das Folgejahr an", async () => {
     const y = await mkPostingOrg({ year: 2428, name: "A4 Scheduler GmbH" });
     const inv = await mkPostingInvoice(y, ISSUE);
     const now = new Date("2428-12-05T10:00:00.000Z");
@@ -117,6 +118,7 @@ describe("Scheduler-Job accounting", () => {
     expect(res.summary).toEqual(expect.objectContaining({ posted: expect.any(Number), blocked: expect.any(Number), skippedTasks: expect.any(Number) }));
     expect(res.summary.skipped).toBeUndefined();
     expect(await taskFor(y.orgId, "INVOICE", inv.id)).toMatchObject({ status: "POSTED" });
-    expect(await dbInternal.notification.count({ where: { orgId: y.orgId, type: "FISCAL_YEAR_MISSING", dedupeKey: "FISCAL_YEAR_MISSING:2429" } })).toBe(1);
+    expect(await dbInternal.notification.count({ where: { orgId: y.orgId, type: "FISCAL_YEAR_MISSING", dedupeKey: "FISCAL_YEAR_CREATED:2429" } })).toBe(1);
+    expect(res.summary.fiscalYearsCreated).toBeGreaterThanOrEqual(1);
   }, 60_000);
 });

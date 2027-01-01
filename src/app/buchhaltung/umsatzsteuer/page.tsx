@@ -88,7 +88,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   } catch (e) {
     return (
       <Notice>
-        <ReportError text={reportErrorText(e)} />
+        <ReportError text={reportErrorText(e)} year={year} />
       </Notice>
     );
   }
@@ -182,7 +182,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
               <StepButtons open={prep.missingReceipts > 0} action={{ label: "Belege ergänzen", href: "/buchhaltung/belege-fehlen" }} next={href(4)} />
             </>
           )}
-          {error !== null && <ReportError text={error} />}
+          {error !== null && <ReportError text={error} year={ctx.year} />}
           {current.key === "zahlen" && report !== null && <NumbersStep report={report} detail={`${DETAIL}?year=${year}&period=${period}`} next={href(5)} />}
           {current.key === "abgeben" && report !== null && (
             <SubmitStep report={report} detail={`${DETAIL}?year=${year}&period=${period}`} csv={`${DETAIL}/csv?year=${year}&period=${period}`} snapshot={snapshot} submitted={submitted} formYear={formYear} next={href(6)} />

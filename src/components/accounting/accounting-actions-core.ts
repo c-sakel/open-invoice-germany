@@ -10,7 +10,7 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { getAccountingSettings, getAccountingStatus, setAccountingEnabled, type EnvOptions } from "@/domain/accounting/settings";
 import { answerZeroRateQuestion } from "@/domain/accounting/zero-rate";
 import { changeBookkeepingStart, completeAccountingSetup, previewAccountingSetup, type AccountingSetupPreview, type AccountingSetupResult } from "@/domain/accounting/setup";
-import { confirmFiscalYearComplete, createFiscalYear, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
+import { confirmFiscalYearComplete, createYearLikeLast, setTaxation, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
 import { runAccountingBackfill } from "@/domain/accounting/backfill";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
 import {
@@ -29,10 +29,10 @@ import { logActivity } from "@/domain/activity/log";
 import { dbInternal } from "@/lib/db";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import {
+  ACCOUNTING_TAXATIONS,
   bookkeepingStartSchema,
   accountingSetupSchema,
   fiscalYearCompleteSchema,
-  fiscalYearCreateSchema,
   LEDGER_KINDS,
   manualEntrySchema,
   periodCloseSchema,
@@ -58,6 +58,8 @@ export interface AccountingYearDto {
   completeness: FiscalCompleteness;
   completenessConfirmedAt: string | null;
   completenessReason: string | null;
+  /** true: im Jahr ist schon gebucht, die Versteuerung bleibt. */
+  taxationLocked: boolean;
 }
 
 export interface AccountingViewDto {
@@ -89,12 +91,14 @@ function failure(e: unknown, what: string): { ok: false; error: string } {
 }
 
 export async function loadAccountingViewCore(orgId: string, options: EnvOptions = {}): Promise<AccountingViewDto> {
-  const [status, suggestion, datev, firstEntry] = await Promise.all([
+  const [status, suggestion, datev, firstEntry, booked] = await Promise.all([
     getAccountingStatus(orgId, options),
     suggestNextFiscalYear(orgId),
     getDatevSettings(orgId),
     dbInternal.journalEntry.findFirst({ where: { orgId }, orderBy: { bookingDate: "asc" }, select: { bookingDate: true } }),
+    dbInternal.journalEntry.findMany({ where: { orgId }, distinct: ["fiscalYear"], select: { fiscalYear: true } }),
   ]);
+  const bookedYears = new Set(booked.map((b) => b.fiscalYear));
   const s = status.settings;
   const m = status.missingAccounts;
   return {
@@ -112,6 +116,7 @@ export async function loadAccountingViewCore(orgId: string, options: EnvOptions 
       completeness: y.completeness,
       completenessConfirmedAt: y.completenessConfirmedAt ? y.completenessConfirmedAt.toISOString() : null,
       completenessReason: y.completenessReason,
+      taxationLocked: bookedYears.has(y.year),
     })),
     missingAccountCount: m.system.length + m.datev.length,
     tasks: status.tasks,
@@ -172,18 +177,33 @@ export async function setEnabledCore(orgId: string, actor: string, input: unknow
   }
 }
 
-export async function createYearCore(orgId: string, actor: string, input: unknown): Promise<UiResult<AccountingViewDto>> {
+const YEAR_TEXT = "Jahr: ganze Zahl von 2000 bis 2999";
+const yearField = z.number(YEAR_TEXT).int(YEAR_TEXT).min(2000, YEAR_TEXT).max(2999, YEAR_TEXT);
+const yearLikeLastSchema = z.object({ year: yearField }).strict();
+const taxationSchema = z.object({ year: yearField, taxation: z.enum(ACCOUNTING_TAXATIONS, "Versteuerung: bitte wählen") }).strict();
+
+/** „2027 anlegen, alles wie 2026“. */
+export async function createYearLikeLastCore(orgId: string, actor: string, input: unknown, options: { now?: Date } = {}): Promise<UiResult<AccountingViewDto>> {
   try {
-    await createFiscalYear(orgId, fiscalYearCreateSchema.parse(input), actor);
+    await createYearLikeLast(orgId, yearLikeLastSchema.parse(input).year, actor, options);
     return { ok: true, data: await loadAccountingViewCore(orgId) };
   } catch (e) {
     return failure(e, "Geschäftsjahr");
   }
 }
 
-const confirmYearSchema = fiscalYearCompleteSchema.extend({
-  year: z.number("Jahr: ganze Zahl von 2000 bis 2999").int("Jahr: ganze Zahl von 2000 bis 2999").min(2000, "Jahr: ganze Zahl von 2000 bis 2999").max(2999, "Jahr: ganze Zahl von 2000 bis 2999"),
-});
+/** Versteuerung eines Jahres ändern, solange darin nichts gebucht ist. */
+export async function setTaxationCore(orgId: string, actor: string, input: unknown): Promise<UiResult<AccountingViewDto>> {
+  try {
+    const p = taxationSchema.parse(input);
+    await setTaxation(orgId, p.year, p.taxation, actor);
+    return { ok: true, data: await loadAccountingViewCore(orgId) };
+  } catch (e) {
+    return failure(e, "Versteuerung");
+  }
+}
+
+const confirmYearSchema = fiscalYearCompleteSchema.extend({ year: yearField });
 
 export async function confirmYearCore(orgId: string, actor: string, input: unknown): Promise<UiResult<AccountingViewDto>> {
   try {

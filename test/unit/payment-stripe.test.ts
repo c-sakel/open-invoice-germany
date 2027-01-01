@@ -136,6 +136,7 @@ describe("Stripe-Adapter", () => {
       expiresAt: new Date(1794000000 * 1000),
       attemptId: "att_test_0001",
       paymentRef: "pi_FAKEaaaa0001",
+      paypalRef: null,
     });
     expect(paid.calls[0]!.url).toBe(`https://api.stripe.com/v1/checkout/sessions/${SID}?expand%5B%5D=payment_intent.latest_charge`);
     expect(paid.calls).toHaveLength(1);
@@ -152,6 +153,16 @@ describe("Stripe-Adapter", () => {
     }
     const open = createStripeFake({ [`GET /checkout/sessions/cs_test_FAKEsession0001`]: { status: 200, text: stripeFixture("session-open") } });
     expect(await stripeAdapter.fetchPayment(TEST, "cs_test_FAKEsession0001", open.transport)).toMatchObject({ status: "OPEN", testMode: true });
+  });
+  it("liest die Vorgangsnummer von PayPal, Unerwartetes stoert nie", async () => {
+    const withDetails = (details: unknown) => {
+      const body = JSON.parse(stripeFixture("session-paid")) as { payment_intent: { latest_charge: Record<string, unknown> } };
+      body.payment_intent.latest_charge.payment_method_details = details;
+      return createStripeFake({ [`GET /checkout/sessions/${SID}`]: { status: 200, text: JSON.stringify(body) } });
+    };
+    const ref = async (details: unknown) => (await stripeAdapter.fetchPayment(LIVE, SID, withDetails(details).transport))?.paypalRef;
+    expect(await ref({ type: "paypal", paypal: { transaction_id: "9AL35361CF606152E" } })).toBe("9AL35361CF606152E");
+    for (const odd of [{ type: "card", card: {} }, { paypal: null }, { paypal: { transaction_id: 7 } }, "x", null]) expect(await ref(odd)).toBeNull();
   });
   it("nicht expandierte Charge fuehrt zu Fehler statt Erstattung 0", async () => {
     const body = JSON.parse(stripeFixture("session-paid")) as { payment_intent: Record<string, unknown> };

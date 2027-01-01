@@ -24,6 +24,8 @@ export interface AccountingAssignmentView {
   incomingInvoiceId: string | null;
   /** Nur INCOME_PAYMENT: Einnahme ohne eigene Rechnung. */
   incomeId: string | null;
+  /** Nur RECORDED: schon eingetragene Zahlung (`order:<Bestellung>` oder `payment:<Zahlung>`). */
+  recordedKey: string | null;
   counterpartTransactionId: string | null;
   journalEntryId: string | null;
   refAssignmentId: string | null;
@@ -106,7 +108,7 @@ export async function getBankTransactionAccounting(orgId: string, txId: string):
       where: { orgId, transactionId: txId },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: {
-        id: true, kind: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true, incomeId: true, counterpartTransactionId: true,
+        id: true, kind: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true, incomeId: true, recordedKey: true, counterpartTransactionId: true,
         journalEntryId: true, refAssignmentId: true, reason: true, text: true, createdBy: true, createdAt: true, undoneBy: { select: { id: true } },
       },
     }),

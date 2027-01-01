@@ -43,7 +43,7 @@ const BUILT_IN: Record<DocLanguage, { subject: string; body: string }> = {
     body: [
       "Guten Tag {{customer.name}},",
       "",
-      "Ihre Rechnungen und weiteren Belege finden Sie in Ihrem Kundenportal:",
+      "Ihre Rechnungen, Angebote und weiteren Belege finden Sie in Ihrem Kundenportal:",
       "{{portal.url}}",
       "",
       "Der Link ist gültig bis {{portal.validUntil}}.",
@@ -57,7 +57,7 @@ const BUILT_IN: Record<DocLanguage, { subject: string; body: string }> = {
     body: [
       "Hello {{customer.name}},",
       "",
-      "You can find your invoices and other documents in your customer portal:",
+      "You can find your invoices, quotations and other documents in your customer portal:",
       "{{portal.url}}",
       "",
       "The link is valid until {{portal.validUntil}}.",

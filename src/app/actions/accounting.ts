@@ -23,7 +23,7 @@ import {
   confirmIstCreditCore,
   confirmYearCore,
   createManualEntryCore,
-  createYearCore,
+  createYearLikeLastCore,
   dismissTaskCore,
   handOverPeriodCore,
   previewIstCreditCore,
@@ -34,6 +34,7 @@ import {
   reverseEntryCore,
   runPostingCore,
   setEnabledCore,
+  setTaxationCore,
   type AccountingViewDto,
   type AddedAccountDto,
   type BackfillDto,
@@ -101,10 +102,18 @@ export async function setAccountingEnabledAction(input: unknown): Promise<UiResu
   return r;
 }
 
-export async function createFiscalYearAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
+export async function createYearLikeLastAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
   const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
-  const r = await createYearCore(g.orgId, g.actor, input);
+  const r = await createYearLikeLastCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function setTaxationAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
+  const g = await guard("owner");
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await setTaxationCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
   return r;
 }

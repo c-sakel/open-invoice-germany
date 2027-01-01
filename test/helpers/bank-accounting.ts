@@ -55,6 +55,7 @@ export interface MkAccountingTx {
   currency?: string;
   counterpartyIban?: string;
   remittance?: string;
+  endToEndId?: string;
 }
 
 export async function mkAccountingTx(o: { orgId: string; importId: string }, t: MkAccountingTx): Promise<string> {
@@ -73,6 +74,7 @@ export async function mkAccountingTx(o: { orgId: string; importId: string }, t: 
       counterpartyName: "Gegenpartei Muster",
       counterpartyIban: t.counterpartyIban ?? "GB82WEST12345698765432",
       remittance: t.remittance ?? "Verwendungszweck Muster",
+      endToEndId: t.endToEndId ?? null,
     },
     select: { id: true },
   });

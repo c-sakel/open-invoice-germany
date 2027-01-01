@@ -36,7 +36,7 @@ export default async function GuvPage({ searchParams }: { searchParams: Promise<
         {ctx.enabled ? <PeriodPicker base={BASE} years={ctx.years} year={ctx.year} period={ctx.period} /> : null}
       </div>
       {ctx.enabled ? null : <GateNotice setUp={ctx.setUp} what="Die GuV" />}
-      {error === null ? null : <ReportError text={error} />}
+      {error === null ? null : <ReportError text={error} year={ctx.year} />}
       {report === null ? null : (
         <>
           <section aria-label="Einordnung" className="max-w-3xl space-y-1 rounded-[var(--radius-card)] border border-rule-strong px-4 py-3 text-sm" data-result={report.resultCents}>

@@ -19,8 +19,10 @@ import { describeError } from "@/lib/safe-error";
 import type { Prisma } from "@/generated/prisma/client";
 import { BLOCKED_BUDGET, INCOME_BLOCKED_BUDGET, POSTING_BATCH, POSTING_REASON_TEXT, RETRY_BACKOFF_MINUTES, type PostingBlockedReason, type PostingSkippedReason } from "@/domain/accounting/constants";
 import { AccountingError } from "@/domain/accounting/errors";
-import { checkFiscalYearReminder } from "@/domain/accounting/fiscal-year";
+import { ensureFiscalYears } from "@/domain/accounting/fiscal-year";
+import { ensureFiscalYearsWithinTx } from "@/domain/accounting/fiscal-year-auto";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
+import { linkRecordedPayments } from "@/domain/bank/recorded";
 import { isBlocked, isSkipped } from "./journal-common";
 import { findActiveEntry, istTransferMissing, journalCoveredKeys, loadPostingEnvironment, planInvoiceTask, planPaymentTask, withBookingDateOverride } from "./inputs";
 import { markLegacyExportWithinTx } from "./legacy-export";
@@ -173,6 +175,7 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
     return { outcome: { kind: "POSTED", journalEntryId: existing }, recorded: true };
   }
 
+  await ensureFiscalYearsWithinTx(tx, orgId, now);
   const env = await loadPostingEnvironment(tx, orgId);
   const planned = await PLANNERS[origin](tx, orgId, task.originId, env);
   const plan = withBookingDateOverride(planned, task.bookingDateOverride);
@@ -335,6 +338,8 @@ export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promis
         }
       }
     }
+    // Zahlungen sind jetzt gebucht: PayPal-Umsaetze, die dazu gehoeren, verbinden und mit buchen.
+    await linkRecordedPayments(orgId, { now: fixedNow ?? new Date() });
     result.remaining += await dbInternal.postingTask.count({ where: { orgId, status: "PENDING" } });
     result.blockedOpen += await dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } });
   }
@@ -342,20 +347,20 @@ export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promis
 }
 
 /**
- * Scheduler-Job `accounting`: Erinnerung an das fehlende Folgejahr (ab 01.12.) und Buchungslauf fuer alle Firmen mit
+ * Scheduler-Job `accounting`: neues Geschaeftsjahr (ab 01.12. das naechste) und Buchungslauf fuer alle Firmen mit
  * eingeschalteter Buchhaltung. Die Sperre haelt der Scheduler-Runner (`SchedulerLock`). Der Schluessel `skipped` ist im
  * Runner fuer uebersprungene Jobs reserviert, daher heisst die Zahl der uebergangenen Aufgaben hier `skippedTasks`.
  */
 export async function runAccountingJob(now: Date): Promise<Record<string, unknown>> {
   const orgIds = await enabledOrgIds();
-  let fiscalYearReminders = 0;
+  let fiscalYearsCreated = 0;
   for (const orgId of orgIds) {
     try {
-      fiscalYearReminders += await checkFiscalYearReminder(orgId, now);
+      fiscalYearsCreated += (await ensureFiscalYears(orgId, now)).length;
     } catch (e) {
-      console.error("buchungslauf: Erinnerung Geschäftsjahr fehlgeschlagen", describeError(e));
+      console.error("buchungslauf: Geschäftsjahr nicht angelegt", describeError(e));
     }
   }
   const { posted, blocked, skipped, remaining, blockedOpen } = await runPostingTasks({ now });
-  return { orgs: orgIds.length, posted, blocked, skippedTasks: skipped, remaining, blockedOpen, fiscalYearReminders };
+  return { orgs: orgIds.length, posted, blocked, skippedTasks: skipped, remaining, blockedOpen, fiscalYearsCreated };
 }

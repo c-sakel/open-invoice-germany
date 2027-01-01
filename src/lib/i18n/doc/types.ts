@@ -261,6 +261,33 @@ export interface DocStrings {
     relatedTo: (number: string) => string;
     expiresNotice: (date: string) => string;
     privacy: string;
+    /** Angebote und Auftragsbestaetigungen im Kundenportal. */
+    offers: {
+      heading: string;
+      kinds: { QUOTE: string; ORDER_CONFIRMATION: string };
+      status: { OPEN: string; ACCEPTED: string; REJECTED: string; EXPIRED: string; CONFIRMED: string };
+      validUntil: string;
+      view: string;
+      answer: string;
+      back: string;
+      /** Hinweis auf der Angebotsseite, wenn nichts mehr zu entscheiden ist. */
+      accepted: (date: string) => string;
+      rejected: (date: string) => string;
+      expired: string;
+      closed: string;
+    };
+    /** Abfrage der Postleitzahl vor dem Kundenportal. */
+    postal: {
+      heading: string;
+      intro: (company: string) => string;
+      label: string;
+      submit: string;
+      checking: string;
+      wrong: string;
+      locked: (minutes: number) => string;
+      blocked: (company: string) => string;
+      noCode: (company: string) => string;
+    };
     rateLimit: { title: string; hint: string };
   };
   /** Oeffentliche Angebotsseite (Freigabelink) und ihre Entscheidungsmeldungen. */

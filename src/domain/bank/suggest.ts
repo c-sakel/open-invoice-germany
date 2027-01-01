@@ -7,6 +7,7 @@ import { normalizeIban } from "@/lib/iban";
 import { openAmountCents, skontoTermsForInvoice } from "@/domain/invoice/amounts";
 import { ACTIVE_INCOME_PAYMENT, openOf } from "@/domain/income/open";
 import { buyerSnapshotSchema } from "@/schemas";
+import { recordedHits } from "./recorded";
 import { returnHints, suggestMatches, type MatchContext, type MatchTransaction, type OpenInvoiceForMatch, type ReturnHint, type Suggestion } from "./match";
 
 export type { MatchContext, MatchTransaction, OpenInvoiceForMatch, Suggestion } from "./match";
@@ -49,6 +50,7 @@ export async function loadMatchContext(orgId: string): Promise<MatchContext> {
       select: {
         id: true,
         number: true,
+        orderNumber: true,
         customerId: true,
         currency: true,
         issueDate: true,
@@ -74,6 +76,7 @@ export async function loadMatchContext(orgId: string): Promise<MatchContext> {
       invoices.push({
         id: r.id,
         number: r.number,
+        orderNumber: r.orderNumber,
         customerId: r.customerId,
         customerName: snapshotName(r.buyerSnapshotJson, r.customer.name),
         currency: r.currency,
@@ -138,20 +141,22 @@ function invoiceSuggestable(t: { status: string; direction: string; kind: string
 
 /**
  * Vorschlaege fuer mehrere Umsaetze mit einmal geladenem Kontext; nur OPEN/PARTIAL-Gutschriften der Organisation
- * (Belastungen und Rueckgaben eigener Zahlungen erhalten eine leere Liste; die Sammelbestaetigung ueberspringt sie damit).
+ * (Belastungen, Rueckgaben eigener Zahlungen und schon eingetragene Zahlungen erhalten eine leere Liste; die
+ * Sammelbestaetigung ueberspringt sie damit).
  */
 export async function suggestionsForPage(orgId: string, transactionIds: string[]): Promise<Map<string, Suggestion[]>> {
   const out = new Map<string, Suggestion[]>();
   const ids = [...new Set(transactionIds)];
   if (ids.length === 0) return out;
   const ctx = await loadMatchContext(orgId);
+  const recorded = await recordedHits(orgId, ids);
   for (let i = 0; i < ids.length; i += INVOICE_BLOCK) {
     const rows = await dbInternal.bankTransaction.findMany({
       where: { orgId, id: { in: ids.slice(i, i + INVOICE_BLOCK) } },
       select: TX_SELECT,
     });
     for (const row of rows) {
-      out.set(row.id, invoiceSuggestable(row) ? suggestMatches(toMatchTransaction(row), ctx) : []);
+      out.set(row.id, invoiceSuggestable(row) && !recorded.has(row.id) ? suggestMatches(toMatchTransaction(row), ctx) : []);
     }
   }
   return out;
@@ -209,9 +214,10 @@ export async function incomeSuggestionsForPage(orgId: string, transactionIds: st
   const ctx = await loadIncomeMatchContext(orgId);
   const invoices = only === undefined ? ctx.invoices : ctx.invoices.filter((i) => i.id === only);
   if (invoices.length === 0) return out;
+  const recorded = await recordedHits(orgId, ids);
   for (let i = 0; i < ids.length; i += INVOICE_BLOCK) {
     const rows = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids.slice(i, i + INVOICE_BLOCK) } }, select: TX_SELECT });
-    for (const row of rows) if (invoiceSuggestable(row)) out.set(row.id, suggestMatches(toMatchTransaction(row), { ...ctx, invoices }));
+    for (const row of rows) if (invoiceSuggestable(row) && !recorded.has(row.id)) out.set(row.id, suggestMatches(toMatchTransaction(row), { ...ctx, invoices }));
   }
   return out;
 }
@@ -258,13 +264,13 @@ export interface OpenInvoiceHit {
 
 const SEARCH_MAX = 20;
 
-/** Manuelle Auswahl: offene Rechnungen der Organisation nach Belegnummer oder Kundenname (ohne Gross-/Kleinschreibung), hoechstens 20. */
+/** Manuelle Auswahl: offene Rechnungen der Organisation nach Belegnummer, Bestellnummer oder Kundenname (ohne Gross-/Kleinschreibung), hoechstens 20. */
 export async function searchOpenInvoices(orgId: string, query: string): Promise<OpenInvoiceHit[]> {
   const q = query.trim().toLowerCase();
   if (q.length === 0) return [];
   const ctx = await loadMatchContext(orgId);
   return ctx.invoices
-    .filter((i) => i.number.toLowerCase().includes(q) || i.customerName.toLowerCase().includes(q))
+    .filter((i) => i.number.toLowerCase().includes(q) || i.customerName.toLowerCase().includes(q) || (i.orderNumber ?? "").toLowerCase().includes(q))
     .slice(0, SEARCH_MAX)
     .map((i) => ({ id: i.id, number: i.number, customerName: i.customerName, currency: i.currency, openCents: i.openCents }));
 }

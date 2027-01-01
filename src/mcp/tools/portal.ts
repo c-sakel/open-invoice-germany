@@ -157,7 +157,7 @@ export function registerPortalTools(server: McpServer, ctx: McpToolsContext): vo
     "get_portal_settings",
     {
       title: "Kundenportal-Einstellungen lesen",
-      description: "Liefert die Einstellungen des Kundenportals (Schalter, Linkdauer, Sichtbarkeit Mahnungen/E-Rechnung, Mailtexte).",
+      description: "Liefert die Einstellungen des Kundenportals (Schalter, Linkdauer, Sichtbarkeit Angebote/Mahnungen/E-Rechnung, Abfrage der Postleitzahl, Mailtexte).",
       inputSchema: {},
     },
     async (): Promise<Result> => {
@@ -174,7 +174,7 @@ export function registerPortalTools(server: McpServer, ctx: McpToolsContext): vo
     "update_portal_settings",
     {
       title: "Kundenportal-Einstellungen setzen",
-      description: "Teil-Update: nur übergebene Felder ändern sich (enabled, linkDays 1..730, showDunnings, showEInvoice, mailSubject, mailBody; null/leer = eingebauter Text).",
+      description: "Teil-Update: nur übergebene Felder ändern sich (enabled, linkDays 1..730, showDunnings, showEInvoice, showQuotes (verschickte Angebote, dort annehmbar), requirePostalCode (Postleitzahl abfragen, gilt sofort für alle Links), mailSubject, mailBody; null/leer = eingebauter Text).",
       inputSchema: portalSettingsInputSchema.shape,
     },
     async (args): Promise<Result> => {

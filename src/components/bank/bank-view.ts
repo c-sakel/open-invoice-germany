@@ -5,6 +5,7 @@
 import { maskIban } from "@/lib/iban";
 import type { BankMatchRow, BankTransactionRow } from "@/domain/bank/list";
 import { providerPayoutHint, type Suggestion } from "@/domain/bank/match";
+import type { RecordedNote } from "@/domain/bank/recorded";
 import type { ReturnSuggestion } from "@/domain/bank/return";
 import { PAYPAL_ACCOUNT_ID } from "@/domain/bank/csv/paypal";
 import { formatCents, parseDecimalInput } from "@/lib/money";
@@ -117,7 +118,10 @@ export interface BankRowView {
   debitSuggestions?: DebitSuggestionView[];
   ruleSuggestion?: RuleSuggestionView | null;
   learnedSuggestion?: LearnedBankSuggestionView | null;
+  /** Mit Buchhaltung alle Zuordnungen, ohne sie nur die Verbindungen mit schon eingetragenen Zahlungen. */
   assignments?: BankAssignmentView[];
+  /** Offener Umsatz, dessen Zahlung der Onlineshop oder ein Zahlungsanbieter schon eingetragen hat. */
+  recorded?: RecordedNote | null;
   /** Der eine Vorschlag zum Uebernehmen (auch ohne Buchhaltung: Kundenrechnung). */
   proposal?: BankProposal | null;
 }
@@ -167,6 +171,7 @@ export function toBankRowView(
 export const REASON_LABELS: Record<string, string> = {
   NUMBER: "Rechnungsnummer im Verwendungszweck",
   NUMBER_DIGITS: "Rechnungsnummer (Ziffern) im Verwendungszweck",
+  ORDER_NUMBER: "Bestellnummer im Verwendungszweck",
   AMOUNT: "Betrag passt",
   SKONTO: "Skonto",
   IBAN_HINT: "Bekanntes Gegenkonto",
@@ -222,6 +227,7 @@ export const ASSIGN_TARGET_LABELS: Record<string, string> = {
   CATEGORY: "Kategorie",
   CASH: "Kasse",
   INCOME_PAYMENT: "Zahlung auf Einnahme",
+  RECORDED: "Schon eingetragen",
 };
 
 export function assignTargetLabel(target: string): string {
