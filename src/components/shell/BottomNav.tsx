@@ -28,7 +28,8 @@ export function mobileItemsFor(who: Role | Grant): NavItem[] {
       return own ? [head, own] : [head];
     });
   const [home, ...rest] = [...main, ...other.filter((i) => !main.some((m) => m.href === i.href))];
-  return [home!, ...rest.filter(edits), ...rest.filter((i) => !edits(i))].slice(0, MOBILE_NAV.length);
+  // Ein Konto ohne jede Freigabe sieht nur das Menue.
+  return [...(home ? [home] : []), ...rest.filter(edits), ...rest.filter((i) => !edits(i))].slice(0, MOBILE_NAV.length);
 }
 
 /** Untere Leiste am Handy: die vier wichtigsten Ziele und das Menue. Ihre Hoehe steht als `--bottom-nav` in globals.css. */

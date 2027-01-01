@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
@@ -46,7 +47,7 @@ export default async function UmsaetzePage({ searchParams }: { searchParams: Pro
   const columns: DataColumn<BreakdownRow>[] = [
     {
       key: "name", header: HEADER[b.by], mobile: "title",
-      cell: (r) => (r.href === null ? <span className={nameCellCls}>{r.name}</span> : <Link prefetch={false} href={r.href} className={`${nameCellCls} ${LINK}`}>{r.name}</Link>),
+      cell: (r) => (r.href === null ? <span className={nameCellCls}>{r.name}</span> : <AllowedLink prefetch={false} href={r.href} className={`${nameCellCls} ${LINK}`}>{r.name}</AllowedLink>),
     },
     {
       key: "count", header: countHeader, align: "right", mobile: "meta", cell: countOf,

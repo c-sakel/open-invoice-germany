@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -156,9 +157,9 @@ function Subtitle({ project: p }: { project: ProjectRow }) {
     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       <ProjectDot color={p.color} />
       {p.customerId ? (
-        <Link href={`/kunden/${p.customerId}`} className="font-medium text-pen hover:underline">
+        <AllowedLink href={`/kunden/${p.customerId}`} className="font-medium text-pen hover:underline">
           {p.customerName}
-        </Link>
+        </AllowedLink>
       ) : (
         <span>Ohne Kunden</span>
       )}
@@ -225,9 +226,9 @@ function Rows({ rows }: { rows: DocRow[] }) {
       {rows.map((r) => (
         <li key={r.id} className="flex items-center gap-3 py-2.5 first:pt-0">
           <div className="min-w-0 flex-1">
-            <Link href={r.href} className="font-medium text-ink hover:text-pen [overflow-wrap:anywhere]">
+            <AllowedLink href={r.href} className="font-medium text-ink hover:text-pen [overflow-wrap:anywhere]">
               {r.title}
-            </Link>
+            </AllowedLink>
             <p className="text-[0.8125rem] text-ink-muted [overflow-wrap:anywhere]">{[r.day && germanDay(r.day), r.note].filter(Boolean).join(" · ")}</p>
           </div>
           {r.status && <StatusBadge status={r.status} />}

@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { berlinYear } from "@/lib/berlin-time";
@@ -193,9 +194,9 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
           ) : (
             <>
               Die Anlage EÜR je Zeile entsteht aus Buchungen.{" "}
-              <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+              <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
                 Buchhaltung einrichten
-              </Link>
+              </AllowedLink>
             </>
           )}
         </p>

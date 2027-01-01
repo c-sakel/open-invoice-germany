@@ -4,7 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getFocusable } from "@/lib/focus";
-import { findFeatures } from "@/lib/features";
+import { findFeatures, findNotIncluded } from "@/lib/features";
 import { findPages } from "@/lib/nav";
 import { useGrant } from "@/components/auth/RoleProvider";
 import { canAccess } from "@/lib/auth/access-routes";
@@ -65,10 +65,12 @@ export function CommandPalette() {
     // Funktionen, die in einer Seite stecken; steht die Seite selbst schon oben, reicht sie.
     const shown = new Set(pages.map((p) => p.href));
     const features = findFeatures(q).filter((f) => !shown.has(f.href) && canAccess(grant, f.href)).slice(0, 4).map((f) => ({ id: `feature:${f.label}`, title: f.label, subtitle: f.text, href: f.href }));
+    const missing = findNotIncluded(q).map((n) => ({ id: `missing:${n.label}`, title: n.label, subtitle: n.text, href: "/funktionen" }));
     return [
       ...(pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }] : []),
       ...(features.length > 0 ? [{ key: "features", label: "Funktionen", hits: features }] : []),
       ...groups,
+      ...(missing.length > 0 ? [{ key: "missing", label: "Nicht enthalten", hits: missing }] : []),
     ];
   }, [q, groups, grant]);
   const flat = useMemo<Hit[]>(() => sections.flatMap((g) => g.hits), [sections]);

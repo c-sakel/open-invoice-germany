@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { creditShopRefundAction, dismissShopOrderAction, dismissShopRefundAction, draftShopOrderAction, retryShopOrderAction } from "@/app/actions/shop";
 import { useMayEdit } from "@/components/auth/RoleProvider";
@@ -21,9 +21,9 @@ function Why({ problem }: { problem: ShopProblem | null }) {
       {problem.link ? (
         <>
           {" "}
-          <Link href={problem.link.href} className="font-medium text-pen hover:underline">
+          <AllowedLink href={problem.link.href} className="font-medium text-pen hover:underline">
             {problem.link.label}
-          </Link>
+          </AllowedLink>
         </>
       ) : null}
     </p>
@@ -74,9 +74,9 @@ export function ShopReview({ order }: { order: ShopOrderItem }) {
             </Button>
           ) : null}
           {document ? (
-            <Link href={document.href} className={buttonClass("secondary", "sm")}>
+            <AllowedLink href={document.href} className={buttonClass("secondary", "sm")}>
               {document.label}
-            </Link>
+            </AllowedLink>
           ) : null}
           {waits ? (
             <Button variant="quiet" size="sm" disabled={pending} onClick={() => run(() => dismissShopOrderAction(order.id))}>

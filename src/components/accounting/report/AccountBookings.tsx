@@ -1,5 +1,6 @@
 "use client";
 
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { dayLabel } from "@/components/accounting/accounting-ui";
@@ -54,7 +55,7 @@ export function AccountBookings({ account, name, year, period, sign }: Props) {
                 <span className="flex flex-wrap gap-x-2 text-[0.8125rem] text-ink-muted">
                   {dayLabel(r.day)}
                   {r.document !== null ? (
-                    <Link href={r.document.href} className="-my-1.5 inline-flex min-h-8 items-center font-medium text-pen hover:underline">{r.document.label}</Link>
+                    <AllowedLink href={r.document.href} className="-my-1.5 inline-flex min-h-8 items-center font-medium text-pen hover:underline">{r.document.label}</AllowedLink>
                   ) : (
                     <span>Buchung {r.number}</span>
                   )}

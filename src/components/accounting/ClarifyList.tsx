@@ -1,5 +1,6 @@
 "use client";
 
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -232,9 +233,9 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
       {row.actions.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {owner && has("ADD_ACCOUNT") && row.reasonCode === "MISSING_MAPPING" && (
-            <Link href="/einstellungen/datev" className={buttonClass("secondary", "sm")}>
+            <AllowedLink hide href="/einstellungen/datev" className={buttonClass("secondary", "sm")}>
               Kontenzuordnung öffnen
-            </Link>
+            </AllowedLink>
           )}
           {owner && has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
           {owner && has("SET_OSS") && (
@@ -257,9 +258,9 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
           {gaps.length === 0 && !freeKindAllowed ? (
             <p className="text-sm text-ink-soft">
               Es fehlt kein Systemkonto im Kontenrahmen. Bitte die{" "}
-              <Link href="/einstellungen/datev" className="font-medium text-pen hover:underline">
+              <AllowedLink href="/einstellungen/datev" className="font-medium text-pen hover:underline">
                 Kontenzuordnung
-              </Link>{" "}
+              </AllowedLink>{" "}
               prüfen und danach erneut versuchen.
             </p>
           ) : (

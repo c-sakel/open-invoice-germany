@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { CHART_COLORS } from "@/components/charts/types";
 import { ResponsiveBarChart } from "@/components/dashboard/ResponsiveBarChart";
@@ -24,7 +25,7 @@ function Items({ rows, late = false }: { rows: ForecastItem[]; late?: boolean })
       {rows.map((i, n) => (
         <li key={`${i.href}|${i.day}|${n}`} className="flex items-start justify-between gap-3 py-2">
           <span className="min-w-0">
-            <Link href={i.href} className={LINK}>{i.label}</Link>
+            <AllowedLink href={i.href} className={LINK}>{i.label}</AllowedLink>
             <span className="block text-ink-muted">
               {late ? "fällig seit " : ""}{formatIsoDayDe(i.day)}
               {i.note ? ` · ${i.note}` : ""}

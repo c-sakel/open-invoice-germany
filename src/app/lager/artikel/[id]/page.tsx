@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageContainer } from "@/components/PageContainer";
@@ -36,9 +37,9 @@ export default async function LagerArtikelPage({ params, searchParams }: { param
               <Link href={`/lager/etiketten?artikel=${id}`} className={buttonClass("secondary", "sm")}>
                 Etikett drucken
               </Link>
-              <Link href={`/produkte/${id}`} className={buttonClass("quiet", "sm")}>
+              <AllowedLink hide href={`/produkte/${id}`} className={buttonClass("quiet", "sm")}>
                 Artikel bearbeiten
-              </Link>
+              </AllowedLink>
             </>
           }
         />

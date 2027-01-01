@@ -56,6 +56,8 @@ describe("eigene Rechte im Menü", () => {
     expect(mobileItemsFor("ZEITEN").map((i) => i.href)).toEqual(["/", "/zeiten", "/projekte"]);
     expect(hrefs({ PROJEKTE: "WRITE", KUNDEN: "READ" })).toEqual(["/", "/zeiten", "/projekte", "/kunden"]);
     expect(mobileItemsFor("MITARBEIT")).toEqual(mobileItemsFor("INHABER"));
+    // Ganz ohne Freigabe stuerzt die Leiste nicht ab.
+    expect(hrefs({})).toEqual([]);
   });
 
   it("gesperrte Bereiche fehlen im Menü, Einstellungen führen dann zum eigenen Konto", () => {

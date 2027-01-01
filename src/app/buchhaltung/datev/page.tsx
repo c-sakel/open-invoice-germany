@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey, berlinMonthKey } from "@/lib/berlin-time";
@@ -40,9 +41,9 @@ export default async function DatevBatchPage({ searchParams }: { searchParams: P
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">DATEV-Stapel</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Der Stapel enthält alle Buchungen des Journals eines Monats als Datei. Es gibt keine Verbindung zu DATEV. Beraternummer, Mandantennummer, Debitoren und Festschreibekennzeichen stehen unter{" "}
-        <Link href="/einstellungen/datev" className="font-medium text-pen hover:underline">
+        <AllowedLink href="/einstellungen/datev" className="font-medium text-pen hover:underline">
           Einstellungen, DATEV
-        </Link>
+        </AllowedLink>
         .
       </p>
       {gate.state !== "ON" ? <AssetGateNotice gate={gate} /> : page && <Content page={page} year={year} thisYear={y} startYear={Number(gate.bookkeepingStart.slice(0, 4))} defaultMonth={previous} />}

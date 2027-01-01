@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { loadIncomeRefs } from "@/domain/income/refs";
 import { getActiveOrg } from "@/lib/org";
@@ -101,9 +102,9 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       {!status.settings.setupCompletedAt && (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist noch nicht eingerichtet.{" "}
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zur Einrichtung
-          </Link>
+          </AllowedLink>
         </p>
       )}
       <PartialYearWarnings years={partial.map((y) => y.year)} />

@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
@@ -64,9 +65,9 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
     return (
       <Notice>
         <p>Dafür muss die Buchhaltung eingeschaltet sein. Dann führt dich diese Seite Schritt für Schritt zur Umsatzsteuer-Voranmeldung.</p>
-        <Link href="/einstellungen/buchhaltung" className={`${buttonClass("primary")} ${BIG}`}>
+        <AllowedLink hide href="/einstellungen/buchhaltung" className={`${buttonClass("primary")} ${BIG}`}>
           {ctx.setUp ? "Buchhaltung einschalten" : "Buchhaltung einrichten"}
-        </Link>
+        </AllowedLink>
         <p>
           Eine Schätzung ohne Buchhaltung steht in der{" "}
           <Link href="/buchhaltung/uebersicht" className="font-medium text-pen hover:underline">
@@ -97,9 +98,9 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
       <Notice>
         <YearNav base={BASE} years={ctx.years} year={year} />
         <p>Für {year} ist keine Umsatzsteuer-Voranmeldung eingestellt. Gibst du eine ab, stelle unter „Buchhaltung“ ein, ob monatlich oder vierteljährlich.</p>
-        <Link href="/einstellungen/buchhaltung" className={`${buttonClass("secondary")} ${BIG}`}>
+        <AllowedLink hide href="/einstellungen/buchhaltung" className={`${buttonClass("secondary")} ${BIG}`}>
           Zu den Einstellungen
-        </Link>
+        </AllowedLink>
       </Notice>
     );
   }
@@ -232,9 +233,9 @@ function StepButtons({ open, action, next }: { open: boolean; action: { label: s
   return (
     <div className="flex flex-col gap-2 sm:flex-row">
       {open && (
-        <Link href={action.href} className={`${buttonClass("primary")} ${BIG}`}>
+        <AllowedLink hide href={action.href} className={`${buttonClass("primary")} ${BIG}`}>
           {action.label}
-        </Link>
+        </AllowedLink>
       )}
       <Link href={next} className={`${buttonClass(open ? "secondary" : "primary")} ${BIG}`}>
         {open ? "Trotzdem weiter" : "Weiter"}

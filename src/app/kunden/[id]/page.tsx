@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { buttonClass } from "@/components/ui/Button";
 import { pageRights } from "@/lib/auth/viewer-access";
 import { IfAllowed } from "@/components/auth/RoleProvider";
@@ -380,9 +381,9 @@ function DocTable({ rows, caption, emptyText, dateHeader = "Datum", amountHeader
             header: "Nummer",
             mobile: "title",
             cell: (r) => (
-              <Link href={r.href} className="break-words font-medium text-pen hover:underline">
+              <AllowedLink href={r.href} className="break-words font-medium text-pen hover:underline">
                 {r.title}
-              </Link>
+              </AllowedLink>
             ),
           },
           { key: "date", header: dateHeader, mobile: "meta", cell: (r) => <span className="text-ink-muted">{r.date}</span> },

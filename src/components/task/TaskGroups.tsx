@@ -1,6 +1,7 @@
 "use client";
 
 /** Offene Aufgaben in Gruppen: abhaken mit einem Klick, zuruecknehmen, aendern, loeschen. */
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { completeTaskAction, deleteTaskAction, reopenTaskAction } from "@/app/actions/task";
@@ -76,9 +77,9 @@ export function TaskGroups({ groups, today, showLink = true, showProject = true,
                         {t.dueOn && <span className={t.dueOn < today ? "font-medium text-stamp" : ""}>{dueLabel(t.dueOn, today)}</span>}
                         {t.repeat && <span className="text-ink-muted">{REPEAT_LABEL[t.repeat]}</span>}
                         {showLink && t.link && (
-                          <Link href={t.link.href} className="text-pen hover:underline">
+                          <AllowedLink href={t.link.href} className="text-pen hover:underline">
                             {t.link.label}
-                          </Link>
+                          </AllowedLink>
                         )}
                         {showProject && t.project && (
                           <Link href={`/projekte/${t.project.id}`} className="text-pen hover:underline">

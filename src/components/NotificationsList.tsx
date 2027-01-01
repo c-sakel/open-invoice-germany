@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/shell/UnreadBadge";
 import { buttonClass } from "@/components/ui/Button";
 
@@ -63,9 +64,9 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
           <li key={n.id} className={`flex items-start justify-between gap-3 px-4 py-3 text-sm ${n.readAt ? "" : "bg-pen-wash/50"}`}>
             <div>
               {n.link ? (
-                <a href={n.link} className="font-medium text-ink hover:underline">
+                <AllowedLink href={n.link} className="font-medium text-ink hover:underline">
                   {n.title}
-                </a>
+                </AllowedLink>
               ) : (
                 <div className="font-medium text-ink">{n.title}</div>
               )}

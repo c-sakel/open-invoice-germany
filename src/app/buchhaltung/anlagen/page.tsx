@@ -1,5 +1,5 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { listAssetCandidates, listAssets } from "@/domain/accounting/asset/read";
@@ -26,9 +26,9 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Anlagen</h1>
-        <Link href="/buchhaltung/anlagen/afa" className={buttonClass("secondary")}>
+        <AllowedLink hide href="/buchhaltung/anlagen/afa" className={buttonClass("secondary")}>
           AfA-Lauf
-        </Link>
+        </AllowedLink>
       </div>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Das Anlagenverzeichnis führt Anschaffung, Abschreibung und Abgang. Anschaffungskosten, Datum und Methode sind unveränderlich; zur Korrektur wird das Anlagegut storniert und neu angelegt.

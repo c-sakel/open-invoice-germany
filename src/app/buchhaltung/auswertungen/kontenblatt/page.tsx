@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { ACCOUNT_SHEET_PAGE, getAccountSheet, listBookedAccounts, type AccountSheet, type AccountSheetRow } from "@/domain/accounting/report/account-sheet";
 import { dayLabel } from "@/components/accounting/accounting-ui";
@@ -26,7 +27,7 @@ const side = (cents: number): string => (cents === 0 ? formatCents(0) : `${forma
 const amount = (cents: number): string => (cents === 0 ? "" : formatCents(cents));
 
 const documentCell = (r: AccountSheetRow) =>
-  r.document === null ? null : <Link href={r.document.href} className="-my-1.5 inline-flex min-h-8 items-center font-medium text-pen hover:underline">{r.document.label}</Link>;
+  r.document === null ? null : <AllowedLink href={r.document.href} className="-my-1.5 inline-flex min-h-8 items-center font-medium text-pen hover:underline">{r.document.label}</AllowedLink>;
 
 const COLUMNS: DataColumn<AccountSheetRow>[] = [
   { key: "day", header: "Datum", mobile: "meta", cell: (r) => <span className="whitespace-nowrap">{dayLabel(r.bookingDate)}</span> },

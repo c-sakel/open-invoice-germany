@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -119,9 +120,9 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               mobile: "title",
               cell: (p) => (
                 <>
-                  <Link prefetch={false} href={`/produkte/${p.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
+                  <AllowedLink prefetch={false} href={`/produkte/${p.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
                     {p.name}
-                  </Link>
+                  </AllowedLink>
                   {p.differential && <span className="ml-2 rounded bg-well px-1.5 py-0.5 text-xs text-ink-soft">§ 25a</span>}
                   {p.isArchived && (
                     <span className="ml-2">

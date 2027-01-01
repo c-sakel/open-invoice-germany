@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { loadIncomeRefs } from "@/domain/income/refs";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
@@ -72,9 +72,9 @@ export default async function ClarifyPage({ searchParams }: { searchParams: Prom
       {!setUp && (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist noch nicht eingerichtet.{" "}
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zur Einrichtung
-          </Link>
+          </AllowedLink>
         </p>
       )}
       <ZeroRateQuestions questions={zeroRate} />

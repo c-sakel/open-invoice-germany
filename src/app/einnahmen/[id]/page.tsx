@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -57,7 +58,7 @@ function Facts({ income }: { income: IncomeDetail }) {
   const taxed = scheme !== null && schemeHasTax(scheme);
   const facts: [string, React.ReactNode][] = [
     ["Art", isIncomeKind(income.kind) ? INCOME_KIND_LABEL[income.kind] : income.kind],
-    ["Kunde", income.customer ? <Link href={`/kunden/${income.customer.id}`} className="text-pen hover:underline">{income.customer.name}</Link> : income.buyerName],
+    ["Kunde", income.customer ? <AllowedLink href={`/kunden/${income.customer.id}`} className="text-pen hover:underline">{income.customer.name}</AllowedLink> : income.buyerName],
     ["Datum", day(income.issueDate)],
     ["Geliefert oder geleistet", income.deliveryDate ? [day(income.deliveryDate), day(income.deliveryEnd)].filter(Boolean).join(" bis ") : null],
     ["Zahlbar bis", day(income.dueDate)],

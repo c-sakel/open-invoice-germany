@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { buttonClass } from "@/components/ui/Button";
@@ -58,9 +59,9 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
       {error !== null && <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && unit === null && (
         <p className="text-sm">
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zu den Einstellungen
-          </Link>
+          </AllowedLink>
         </p>
       )}
       {unit !== null && period !== null && (

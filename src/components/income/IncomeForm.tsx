@@ -4,8 +4,8 @@
  * Maske einer Einnahme (neu oder Entwurf): Art, Kunde, Daten, Steuerfall und Betraege. Fehler stehen am Feld und am
  * Knopf. Eine moegliche Dublette muss ausdruecklich bestaetigt werden, die eigene Rechnung ist nie buchbar.
  */
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { deniedText } from "@/lib/auth/messages";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { discardIncomeAction, rereadIncomeAction, saveIncomeAction } from "@/app/actions/income";
@@ -251,9 +251,9 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
             {conflicts.map((c) => (
               <li key={`${c.source}-${c.id}`}>
                 {c.message}{" "}
-                <Link href={c.href} className="font-medium text-pen hover:underline">
+                <AllowedLink href={c.href} className="font-medium text-pen hover:underline">
                   Ansehen
-                </Link>
+                </AllowedLink>
               </li>
             ))}
           </ul>
@@ -281,9 +281,9 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
         <p className="text-xs text-ink-muted">
           {hint.text}{" "}
           {hint.link ? (
-            <Link href={hint.link.href} className="font-medium text-pen hover:underline">
+            <AllowedLink href={hint.link.href} className="font-medium text-pen hover:underline">
               {hint.link.label}
-            </Link>
+            </AllowedLink>
           ) : null}
         </p>
 

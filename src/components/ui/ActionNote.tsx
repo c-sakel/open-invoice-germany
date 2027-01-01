@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useEffect, useRef } from "react";
 import type { ActionNote as Note } from "./use-action";
 
@@ -17,9 +17,9 @@ export function ActionNote({ note }: { note: Note | null }) {
       {note.link && (
         <>
           {" "}
-          <Link href={note.link.href} className="font-medium text-pen hover:underline">
+          <AllowedLink href={note.link.href} className="font-medium text-pen hover:underline">
             {note.link.label}
-          </Link>
+          </AllowedLink>
         </>
       )}
     </p>

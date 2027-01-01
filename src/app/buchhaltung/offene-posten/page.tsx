@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import Link from "next/link";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
@@ -50,7 +51,7 @@ function Group({ g, side }: { g: OpenGroup; side: OpenSide }) {
       <div className="pb-3 pl-6">
         {g.contactId !== null ? (
           <p className="mb-1">
-            <Link href={`/kunden/${g.contactId}`} className={LINK}>Kontakt öffnen</Link>
+            <AllowedLink href={`/kunden/${g.contactId}`} className={LINK}>Kontakt öffnen</AllowedLink>
           </p>
         ) : null}
         <ul className="divide-y divide-rule">
