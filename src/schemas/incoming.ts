@@ -14,6 +14,7 @@ import {
 import { DOC_TYPES } from "@/domain/incoming/doc-type";
 import { isValidIban, normalizeIban } from "@/lib/iban";
 import { costCenterIdSchema } from "./cost-center";
+import { projectIdSchema } from "./project";
 
 const text = z.string().max(MAX_DISPLAY_TEXT);
 const cents = z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).nullable();
@@ -312,6 +313,7 @@ export const incomingPatchFieldsSchema = z
     supplierContactId: z.string().min(1).max(64).nullable().optional(),
     internalNote: z.string().max(4000).nullable().optional(),
     costCenterId: costCenterIdSchema.optional(),
+    projectId: projectIdSchema.optional(),
     manual: incomingManualSchema.nullable().optional(),
     docType: incomingDocTypeSchema.optional(),
     extractionId: z.string().min(1).max(64).optional().describe("Ausleseergebnis, aus dem die Felder übernommen wurden"),

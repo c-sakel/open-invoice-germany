@@ -1649,7 +1649,7 @@ model TimeEntry {
   activity   String
   startTime  String? // HH:MM, nur zur Angabe auf dem Nachweis
   endTime    String? // HH:MM
-  projectId  String? // Projekt (Auftrag mit Anfang und Ende): rein intern, jederzeit aenderbar
+  projectId  String? // Projekt; aenderbar, solange die Zeit auf keiner Rechnung steht
   project    Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   rateCents  Int // Stundensatz netto (Kleinunternehmer: Endpreis)
   billable   Boolean      @default(true)
@@ -1676,7 +1676,7 @@ model TimeTimer {
   customerId String
   customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
   activity   String
-  projectId  String? // Projekt (Auftrag mit Anfang und Ende): rein intern, jederzeit aenderbar
+  projectId  String? // Projekt
   project    Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   rateCents  Int
 

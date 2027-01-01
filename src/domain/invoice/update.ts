@@ -17,6 +17,7 @@ import { noteLinesOfSource, reattachNoteLines } from "@/domain/delivery-note/sou
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { assertAssignable } from "@/domain/cost-center/manage";
+import { assertProjectAssignable } from "@/domain/project/manage";
 import { NotFoundError } from "@/domain/errors";
 import { isShareLine } from "./share-label";
 import { normalizeCardFields } from "./direct-debit";
@@ -122,6 +123,11 @@ export async function updateDraftInvoice(
       if (input.costCenterId !== null) await assertAssignable(tx, orgId, input.costCenterId);
       data.costCenterId = input.costCenterId;
       changedFields.push("costCenterId");
+    }
+    if (input.projectId !== undefined && input.projectId !== invoice.projectId) {
+      if (input.projectId !== null) await assertProjectAssignable(tx, orgId, input.projectId);
+      data.projectId = input.projectId;
+      changedFields.push("projectId");
     }
     if (input.contactPersonId !== undefined) { data.contactPersonId = input.contactPersonId; changedFields.push("contactPersonId"); }
     if (input.billingAddressId !== undefined) { data.billingAddressId = input.billingAddressId; changedFields.push("billingAddressId"); }

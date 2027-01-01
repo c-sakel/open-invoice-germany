@@ -147,6 +147,7 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
         // Kopfangaben des Dokuments; `null` heisst "nicht gewaehlt" und bleibt so (wie partial.ts).
         subject: q.subject,
         orderNumber: q.customerReference ?? customer?.orderReference,
+        projectId: q.projectId,
         contactPersonId: q.contactPersonId,
         billingAddressId: q.billingAddressId,
         shippingAddressId: shipping?.id ?? null,
@@ -255,6 +256,7 @@ async function convertQuoteToOrderConfirmation(orgId: string, fromId: string, op
         currency: src.currency,
         subject: src.subject ?? undefined,
         customerReference: src.customerReference ?? undefined,
+        projectId: src.projectId,
         contactPersonId: src.contactPersonId ?? undefined,
         billingAddressId: src.billingAddressId ?? undefined,
         deliveryTerms: src.deliveryTerms ?? undefined,
@@ -283,7 +285,7 @@ async function convertQuoteToOrderConfirmation(orgId: string, fromId: string, op
           productId: l.productId ?? undefined,
         })),
       },
-      { actor, now, inheritedTaxRates: ratesOfLines(src.lines) },
+      { actor, now, inheritedProjectId: src.projectId, inheritedTaxRates: ratesOfLines(src.lines) },
     );
 
     const printOptionsJson = inheritedPrintOptions(src);

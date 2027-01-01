@@ -92,6 +92,8 @@ interface PartialSource {
   subject: string | null;
   /** Bestellnummer des Kunden (Angebot: Kundenreferenz). */
   orderNumber: string | null;
+  /** Projekt des Angebots; beim Lieferschein das seiner Quelle. */
+  projectId: string | null;
   /** null: keine Quelle mit Waehrung (manueller Lieferschein) -> Kette Kunde > Einstellung > EUR. */
   currency: string | null;
   paymentTerms: string | null;
@@ -150,6 +152,7 @@ interface OriginLine {
 interface DeliveryNoteOrigin {
   subject: string | null;
   orderNumber: string | null;
+  projectId: string | null;
   taxScheme: string;
   currency: string;
   paymentTerms: string | null;
@@ -179,11 +182,11 @@ async function loadDeliveryNoteOrigin(
     n.sourceType === "QUOTE"
       ? await tx.quote.findFirst({
           where: { id: sourceId, orgId },
-          select: { customerId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true, subject: true, customerReference: true, ...adjustments },
+          select: { customerId: true, projectId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true, subject: true, customerReference: true, ...adjustments },
         })
       : await tx.invoice.findFirst({
           where: { id: sourceId, orgId },
-          select: { customerId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true, subject: true, orderNumber: true, ...adjustments },
+          select: { customerId: true, projectId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true, subject: true, orderNumber: true, ...adjustments },
         });
   if (!head || head.customerId !== n.customerId) return null;
 
@@ -204,6 +207,7 @@ async function loadDeliveryNoteOrigin(
   return {
     subject: head.subject,
     orderNumber: head.customerReference ?? head.orderNumber ?? null,
+    projectId: head.projectId,
     taxScheme: head.taxScheme,
     currency: head.currency,
     paymentTerms: head.paymentTerms,
@@ -251,6 +255,7 @@ async function loadPartialSource(
       language: q.language,
       subject: q.subject,
       orderNumber: q.customerReference,
+      projectId: q.projectId,
       currency: q.currency,
       paymentTerms: q.paymentTerms,
       contactPersonId: q.contactPersonId,
@@ -346,6 +351,7 @@ async function loadPartialSource(
     language: n.language,
     subject: origin?.subject ?? null,
     orderNumber: origin?.orderNumber ?? null,
+    projectId: origin?.projectId ?? null,
     currency: origin?.currency ?? "EUR",
     paymentTerms: origin?.paymentTerms ?? null,
     contactPersonId: n.contactPersonId,
@@ -745,6 +751,7 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
       language: resolveDocLanguage(source.language),
       subject: source.subject ?? undefined,
       orderNumber: source.orderNumber ?? undefined,
+      projectId: source.projectId,
       // Leistungszeitpunkt (§14 Abs.4 Nr.6): Quote/DeliveryNote fuehren kein eigenes
       // Lieferdatum-Feld je Teilrechnungs-Anteil — Ersatzweise das Anlagedatum, analog
       // convertDocumentToInvoice (issueDate: now ohne eigenes deliveryDate).
@@ -784,7 +791,7 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
       })),
     };
 
-    const invoice = await createDraftInvoiceWithinTx(tx, orgId, createInput, { actor, now, inheritedTaxRates: ratesOfLines(built.lines) });
+    const invoice = await createDraftInvoiceWithinTx(tx, orgId, createInput, { actor, now, inheritedProjectId: source.projectId, inheritedTaxRates: ratesOfLines(built.lines) });
 
     // B3 (Fix-Welle): kumulativer Ueberbuchungs-Guard fuer ALLE Modi (vorher nur
     // PERCENT/NET_AMOUNT/GROSS_AMOUNT) — ohne ihn liess sich dieselbe Quelle per
