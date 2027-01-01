@@ -18,7 +18,7 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import { countryNameDe } from "@/lib/countries";
 import { netForGross } from "@/lib/shop/amounts";
 import { isDirectMethod } from "@/lib/shop/payment-method";
-import type { ShopOrderData, ShopRefundData } from "@/lib/shop/types";
+import type { ShopOrderData } from "@/lib/shop/types";
 import { confirmIncome, createIncome } from "@/domain/income/save";
 import { ACTIVE_INCOME_PAYMENT, INCOME_OPEN_SELECT, openOf } from "@/domain/income/open";
 import { recordIncomePayment } from "@/domain/income/payment";

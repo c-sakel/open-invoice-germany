@@ -9,6 +9,7 @@ import { milliCentsToCents, normalizeMilli } from "@/lib/money";
 import { taxOf } from "@/lib/tax-rate";
 import { netForGross } from "@/lib/shop/amounts";
 import type { ShopLine, ShopOrderData } from "@/lib/shop/types";
+import { allocateProportional } from "@/lib/pricing/allocate";
 import { computeLineNet } from "@/lib/pricing/line";
 
 export interface NetLine extends ShopLine {
@@ -58,6 +59,22 @@ export function partsOf(lines: readonly NetLine[]): RatePart[] {
     })
     .filter((p) => p.netCents !== 0)
     .sort((a, b) => b.taxRate - a.taxRate);
+}
+
+/**
+ * Eine Rechnung kennt keine Zeile mit negativem Preis: Rabatte und Gutscheine gehen anteilig als Rabatt in die Zeilen desselben
+ * Steuersatzes. `names` = ihre Bezeichnungen fuer den Hinweis auf der Rechnung.
+ */
+export function spreadDiscounts(lines: readonly NetLine[]): { lines: (NetLine & { discountCents: number })[]; names: string[] } {
+  const discounts = lines.filter((l) => l.netCents < 0);
+  const out = lines.filter((l) => l.netCents >= 0).map((l) => ({ ...l, discountCents: 0 }));
+  for (const [rate, idx] of byRate(discounts)) {
+    const total = -idx.reduce((s, i) => s + discounts[i]!.netCents, 0);
+    const same = out.filter((l) => l.taxRate === rate);
+    const shares = allocateProportional(total, same.map((l) => l.netCents));
+    same.forEach((l, i) => (l.discountCents = shares[i] ?? 0));
+  }
+  return { lines: out, names: [...new Set(discounts.map((l) => l.title))] };
 }
 
 export interface PricedLine {

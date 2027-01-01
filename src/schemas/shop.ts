@@ -7,7 +7,7 @@ const key = (label: string) => z.string(`${label} fehlt.`).trim().min(1, `${labe
 const name = z.string("Name fehlt.").trim().min(1, "Gib dem Shop einen Namen.").max(80, "Name: höchstens 80 Zeichen.");
 const address = z.string("Adresse fehlt.").trim().min(3, "Trage die Adresse deines Shops ein.").max(300, "Diese Adresse ist zu lang.");
 
-/** Leere Schluessel beim Aendern: gespeicherte bleiben. */
+
 export const shopConnectSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("WOOCOMMERCE"), name, address, key: key("Der Kundenschlüssel (Consumer key)"), secret: key("Der geheime Schlüssel (Consumer secret)") }).strict(),
   z.object({ provider: z.literal("SHOPIFY"), name, address, clientId: key("Die Client-ID"), clientSecret: key("Das Client-Secret") }).strict(),
@@ -18,7 +18,7 @@ export type ShopConnectInput = z.infer<typeof shopConnectSchema>;
 
 export const shopSettingsSchema = z
   .object({
-    name,
+    name: name.optional(),
     mode: z.enum(["INVOICE", "INCOME"], "Wähle, wer die Rechnung schreibt."),
     invoiceAction: z.enum(["DRAFT", "FINAL"]).default("DRAFT"),
     sendMail: z.boolean().default(false),

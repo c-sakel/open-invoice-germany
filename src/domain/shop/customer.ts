@@ -16,6 +16,7 @@ export interface ShopBuyer {
   shippingAddressId: string | null;
   /** E-Mail am Kunden gespeichert: nur dann geht Versand. */
   hasEmail: boolean;
+  language: string | null;
 }
 
 async function addressId(tx: Tx, orgId: string, customerId: string, type: "BILLING" | "SHIPPING", a: ShopAddress): Promise<string> {
@@ -37,7 +38,7 @@ export async function shopBuyer(tx: Tx, orgId: string, o: ShopOrderData): Promis
   const name = b.company ?? b.name ?? "";
   const vatId = o.buyer.vatId === null ? null : normalizeVatId(o.buyer.vatId);
   const email = o.buyer.email?.trim().toLowerCase() ?? null;
-  const select = { id: true, name: true, email: true, vatId: true, addressLine1: true, postalCode: true, city: true, countryCode: true } as const;
+  const select = { id: true, name: true, email: true, vatId: true, addressLine1: true, postalCode: true, city: true, countryCode: true, language: true } as const;
   const candidates = await tx.customer.findMany({
     where: { orgId, isArchived: false, OR: [...(vatId ? [{ vatId }] : []), ...(email ? [{ email: { in: [email, o.buyer.email ?? email] } }] : []), { name, postalCode: b.postalCode ?? "" }] },
     select, orderBy: { createdAt: "asc" }, take: 50,
@@ -61,6 +62,6 @@ export async function shopBuyer(tx: Tx, orgId: string, o: ShopOrderData): Promis
     customerId: customer.id,
     billingAddressId: sameAddress(customer, b) ? null : await addressId(tx, orgId, customer.id, "BILLING", b),
     shippingAddressId: ships ? await addressId(tx, orgId, customer.id, "SHIPPING", s) : null,
-    hasEmail: (customer.email ?? "") !== "",
+    hasEmail: (customer.email ?? "") !== "", language: customer.language ?? null,
   };
 }

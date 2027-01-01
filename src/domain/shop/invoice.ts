@@ -3,16 +3,18 @@ import type { ShopOrder } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
+import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { EU_COUNTRY_CODES } from "@/lib/tax";
 import { isDirectMethod } from "@/lib/shop/payment-method";
 import type { ShopOrderData } from "@/lib/shop/types";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
 import { createInvoiceComplete } from "@/domain/invoice/create-complete";
 import { recordPayment } from "@/domain/invoice/payment";
+import { withSchemeNotice } from "@/domain/invoice/mandatory";
 import { payableBaseCents } from "@/domain/invoice/amounts";
 import { dispatchAutoSendForInvoice, enqueueAutoSendWithinTx } from "@/domain/recurring/auto-send";
 import { createInvoiceSchema } from "@/schemas";
-import { priceLine, settledLines } from "./build";
+import { priceLine, settledLines, spreadDiscounts } from "./build";
 import { classifyShopOrder, draftScheme, type ShopTaxResult } from "./classify";
 import { claimOrder, orderData, SHOP_PAYMENT_PROVIDER, ShopStop, type ShopWork, type Tx } from "./context";
 import { shopBuyer, type ShopBuyer } from "./customer";
@@ -27,27 +29,29 @@ export async function productsBySku(tx: Tx | typeof dbInternal, orgId: string, s
 }
 
 async function inputOf(tx: Tx, w: ShopWork, o: ShopOrderData, tax: ShopTaxResult, buyer: ShopBuyer) {
-  const { lines, grossCents } = settledLines(o);
+  const settled = settledLines(o);
+  const { lines, names } = spreadDiscounts(settled.lines);
   const products = w.shop.deductStock ? await productsBySku(tx, w.shop.orgId, lines.map((l) => (l.kind === "ITEM" ? l.sku : null))) : new Map<string, { id: string; unit: string }>();
   const abroad = tax.country !== "DE" && EU_COUNTRY_CODES.has(tax.country) && tax.scheme === "REGULAR";
   const label = o.payment.label;
   const paid = o.paidAt !== null && !isDirectMethod(o.payment.method);
   const method = paid ? await tx.paymentMethod.findFirst({ where: { orgId: w.shop.orgId, code: o.payment.method, isActive: true }, select: { id: true } }) : null;
+  const notes = withSchemeNotice(names.length === 0 ? undefined : `Abgezogen sind: ${names.join(", ")}.`.slice(0, 500), tax.scheme, resolveDocLanguage(buyer.language));
   const input = createInvoiceSchema.parse({
     customerId: buyer.customerId, taxScheme: tax.scheme, currency: o.currency, issueDate: w.now, deliveryDate: new Date(o.paidAt ?? o.orderedAt), orderNumber: o.number, internalReference: `${w.shop.name} ${o.number}`.slice(0, 100),
-    billingAddressId: buyer.billingAddressId, shippingAddressId: buyer.shippingAddressId, ...(method ? { paymentMethodId: method.id } : {}),
+    ...(notes ? { notes } : {}), billingAddressId: buyer.billingAddressId, shippingAddressId: buyer.shippingAddressId, ...(method ? { paymentMethodId: method.id } : {}),
     ...(paid ? { paymentTerms: label ? `Bereits bezahlt über ${label}. Bitte nicht noch einmal überweisen.` : "Bereits bezahlt. Bitte nicht noch einmal überweisen." } : {}),
     lines: lines.map((l) => {
       const p = priceLine(l);
       const product = l.kind === "ITEM" && l.sku !== null ? products.get(l.sku) : undefined;
       return {
-        lineType: "ITEM", description: p.lump ? `${l.quantityMilli / 1000} × ${l.title}` : l.title, quantityMilli: p.quantityMilli, unit: product?.unit ?? "C62", unitNetPriceCents: p.unitNetPriceCents, unitNetPriceMilliCents: p.unitNetPriceMilliCents,
+        lineType: "ITEM", description: p.lump ? `${l.quantityMilli / 1000} × ${l.title}` : l.title, quantityMilli: p.quantityMilli, unit: product?.unit ?? "C62", unitNetPriceCents: p.unitNetPriceCents, unitNetPriceMilliCents: p.unitNetPriceMilliCents, discountCents: l.discountCents,
         taxRate: l.taxRate, ...(l.sku ? { articleNumber: l.sku.slice(0, 60) } : {}), ...(product && !p.lump ? { productId: product.id } : {}),
         ...(abroad ? { ossCategory: w.tax.goodsKind === "GOODS" ? "GOODS_DISTANCE" : "ELECTRONIC_SERVICE" } : {}),
       };
     }),
   });
-  return { input, grossCents, rates: [...new Set(lines.map((l) => l.taxRate))] };
+  return { input, grossCents: settled.grossCents, rates: [...new Set(lines.map((l) => l.taxRate))] };
 }
 
 /** Zahlung, die mit der Rechnung eingetragen wird; null, wenn das Geld direkt aufs Konto kommt und der Bankabgleich sie findet. */

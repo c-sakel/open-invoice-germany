@@ -97,10 +97,12 @@ async function correctIncome(w: ShopWork, row: RefundRow, data: ShopRefundData, 
     const withinTx = (tx: Tx) => claimRefund(tx, row.id, { incomeId, state: "DONE" }, w.now);
     if (lines.length === 0) return setIncomeDiscarded(orgId, incomeId, true, w.actor, { ...now, withinTx });
     const day = (d: Date | null): string | null => (d === null ? null : berlinDateKey(d));
-    const { id: _id, status: _status, ...rest0 } = income;
     return updateIncome(
       orgId, incomeId,
-      { ...rest0, issueDate: day(income.issueDate), deliveryDate: day(income.deliveryDate), deliveryEnd: day(income.deliveryEnd), dueDate: day(income.dueDate), lines, description: `${income.description ?? ""}, Erstattung abgezogen`.slice(0, 500) } as IncomeSaveInput,
+      {
+        kind: income.kind, number: income.number, customerId: income.customerId, buyerName: income.buyerName, buyerVatId: income.buyerVatId, buyerCountry: income.buyerCountry, ossKind: income.ossKind, taxScheme: income.taxScheme, note: income.note,
+        issueDate: day(income.issueDate), deliveryDate: day(income.deliveryDate), deliveryEnd: day(income.deliveryEnd), dueDate: day(income.dueDate), lines, description: `${income.description ?? ""}, Erstattung abgezogen`.slice(0, 500),
+      } as IncomeSaveInput,
       w.actor, { ...now, withinTx },
     );
   }
