@@ -103,7 +103,7 @@ describe("Festgeschriebene Rechnung", () => {
   });
 
   it.skipIf(!hasUnzip)("Pruefer-Export: Endspalte einzelpreis_exakt, Bestandsspalte unveraendert", async () => {
-    const { path: file } = await buildAuditExportFile(orgId, { from: new Date("2186-01-01"), to: new Date("2186-12-31") });
+    const { path: file } = await buildAuditExportFile(orgId, { from: new Date("2186-01-01"), to: new Date("2186-12-31") }, { actor: "test", channel: "UI" });
     try {
       const csv = execFileSync("unzip", ["-p", file, "positionen.csv"]).toString("utf8");
       const rows = csv.split("\r\n").filter(Boolean).map((l) => l.split(";"));

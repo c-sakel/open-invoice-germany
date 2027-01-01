@@ -8,6 +8,7 @@ import { dbInternal } from "@/lib/db";
 import { formatTaxRate } from "@/lib/tax-rate";
 import { berlinParts } from "@/lib/berlin-time";
 import { getIncomeFile } from "@/domain/income/receive";
+import type { TableDef } from "./tables/define";
 import { formatCentsDe, formatDateTimeDe, type CsvColumn, type CsvValue } from "./export-csv";
 
 const PAGE = 500;
@@ -18,7 +19,7 @@ const date = (name: string): CsvColumn => ({ name, type: "date" });
 const int = (name: string): CsvColumn => ({ name, type: "int" });
 const dt = (name: string): CsvColumn => ({ name, type: "datetime" });
 
-export const INCOME_TABLES: readonly { file: string; name: string; description: string; columns: readonly CsvColumn[] }[] = [
+export const INCOME_TABLES: readonly TableDef[] = [
   {
     file: "einnahmen.csv",
     name: "Einnahmen",
@@ -28,18 +29,24 @@ export const INCOME_TABLES: readonly { file: string; name: string; description: 
       t("steuerschema"), amount("netto"), amount("steuer"), amount("brutto"), t("beschreibung"), t("korrigiert_einnahme"), t("kanal"), t("datei_im_export"), t("original_dateiname"), t("mime"),
       int("groesse"), t("sha256"), dt("bestaetigt_am"), t("bestaetigt_von"), t("erfasst_von"), dt("erfasst_am"),
     ],
+    key: 1,
+    refs: [{ columns: ["kunde_id"], file: "kundenstamm.csv" }],
   },
   {
     file: "einnahmen_betraege.csv",
     name: "Einnahmen Betraege",
     description: "Betraege der Einnahmen je Steuersatz (immer positiv, bei art CREDIT_NOTE mindernd)",
     columns: [t("einnahme_id"), int("position"), t("steuerkategorie"), { name: "steuersatz", type: "rate" }, amount("netto"), amount("steuer")],
+    key: 2,
+    refs: [{ columns: ["einnahme_id"], file: "einnahmen.csv" }],
   },
   {
     file: "einnahmen_zahlungen.csv",
     name: "Einnahmen Zahlungen",
     description: "Zahlungen zu Einnahmen mit Zahlungsdatum im Zeitraum; eine Ruecknahme ist eine eigene Zeile (storno_von nennt die zurueckgenommene Zahlung)",
     columns: [t("zahlung_id"), t("einnahme_id"), amount("betrag"), amount("skonto"), date("gezahlt_am"), t("methode"), t("storno_von"), t("erfasst_von"), dt("erfasst_am")],
+    key: 1,
+    refs: [{ columns: ["einnahme_id"], file: "einnahmen.csv" }],
   },
 ];
 

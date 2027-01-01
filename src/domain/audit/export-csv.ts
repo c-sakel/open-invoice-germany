@@ -12,9 +12,10 @@ export interface CsvColumn {
   type: CsvColumnType;
 }
 
+/** Zeilenumbrueche im Text werden zu einem einfachen LF: CRLF trennt damit immer Datensaetze, nie Text innerhalb eines Feldes. */
 export function csvField(v: CsvValue): string {
   if (v === null) return "";
-  const s = String(v);
+  const s = String(v).replace(/\r\n?/g, "\n");
   return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
