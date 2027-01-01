@@ -1,11 +1,14 @@
 /**
- * Portal-Downloads ausschliesslich aus dem write-once-Archiv (Hashpruefung inklusive, nie neu rendern).
+ * Portal-Downloads: Rechnungen und Mahnungen ausschliesslich aus dem write-once-Archiv (Hashpruefung inklusive, nie neu
+ * rendern). Angebote und Auftragsbestaetigungen liegen nicht im Archiv; ihr PDF entsteht wie beim Annahme-Link.
  * Manipuliertes Archiv -> ArchiveTamperedError (die Route macht daraus 500).
  */
 import { dbInternal } from "@/lib/db";
 import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
 import { getArchivedDunningPdf } from "@/domain/dunning/archive";
 import { isVisible } from "@/domain/portal/view";
+import { loadPortalOffer } from "@/domain/portal/offers";
+import { renderOfferPdf } from "@/domain/quote-share/pdf";
 import type { ResolvedPortalLink } from "@/domain/portal/link";
 
 export interface PortalFile {
@@ -21,6 +24,12 @@ function safeName(number: string): string {
 
 export async function getPortalFile(link: ResolvedPortalLink, docType: string, docId: string, fileKind: string): Promise<PortalFile | null> {
   if (fileKind !== "PDF" && fileKind !== "UBL") return null;
+  if (docType === "QUOTE") {
+    const offer = fileKind === "PDF" ? await loadPortalOffer(link, docId) : null;
+    if (!offer) return null;
+    const pdf = await renderOfferPdf(offer.quote);
+    return { bytes: Buffer.from(pdf.bytes), filename: pdf.filename, contentType: "application/pdf" };
+  }
   if (docType !== "INVOICE" && docType !== "DUNNING") return null;
   if (docType === "DUNNING" && fileKind !== "PDF") return null;
   if (fileKind === "UBL" && !link.showEInvoice) return null;

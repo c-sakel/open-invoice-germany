@@ -1,6 +1,7 @@
 /**
  * Abrufprotokoll des Kundenportals (append-only, ohne IP und User-Agent). Ein Aufruf der Seite (VIEW) wird
- * hoechstens einmal je Link und Berliner Kalendertag protokolliert, jeder Download (DOWNLOAD) einzeln.
+ * hoechstens einmal je Link und Berliner Kalendertag protokolliert (der Zeitpunkt des letzten Besuchs steht am Link),
+ * jeder Download (DOWNLOAD) einzeln.
  */
 import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
@@ -22,7 +23,11 @@ export async function recordPortalEvent(link: ResolvedPortalLink, e: PortalEvent
       where: { linkId: link.linkId, orgId: link.orgId, kind: "VIEW", at: { gte: dayStart, lt: dayEnd } },
       select: { id: true },
     });
-    if (existing) return;
+    if (existing) {
+      // „Zuletzt angesehen“ gilt je Besuch, das Protokoll je Tag.
+      await dbInternal.customerPortalLink.updateMany({ where: { id: link.linkId, OR: [{ lastViewedAt: null }, { lastViewedAt: { lt: now } }] }, data: { lastViewedAt: now } });
+      return;
+    }
     await dbInternal.$transaction(async (tx) => {
       await tx.customerPortalEvent.create({ data: { orgId: link.orgId, linkId: link.linkId, kind: "VIEW", at: now } });
       await tx.customerPortalLink.update({

@@ -10,6 +10,8 @@ export const portalSettingsInputSchema = z
     linkDays: z.number().int().min(1).max(730),
     showDunnings: z.boolean(),
     showEInvoice: z.boolean(),
+    showQuotes: z.boolean(),
+    requirePostalCode: z.boolean(),
     mailSubject: z.string().trim().max(200).nullable(),
     mailBody: z.string().trim().max(5000).nullable(),
   })

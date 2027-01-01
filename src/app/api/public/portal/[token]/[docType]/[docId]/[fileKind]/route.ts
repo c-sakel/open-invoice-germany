@@ -3,6 +3,7 @@ import { resolvePortalToken } from "@/domain/portal/link";
 import { getPortalFile } from "@/domain/portal/files";
 import { recordPortalEvent } from "@/domain/portal/events";
 import { isWellFormedPortalToken } from "@/domain/portal/token";
+import { portalGate, postalCookieName } from "@/domain/portal/postal";
 import { portalSecurityHeaders } from "@/domain/portal/http";
 import { ArchiveTamperedError } from "@/domain/errors";
 import { RateLimitError } from "@/lib/rate-limit";
@@ -16,10 +17,18 @@ export const dynamic = "force-dynamic";
 const TOKEN_RATE_LIMIT = 30;
 
 const pathSchema = z.object({
-  docType: z.enum(["INVOICE", "DUNNING"]),
+  docType: z.enum(["INVOICE", "DUNNING", "QUOTE"]),
   docId: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/),
   fileKind: z.enum(["PDF", "UBL"]),
 });
+
+function readCookie(req: Request, name: string): string | undefined {
+  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return undefined;
+}
 
 function notFound(): Response {
   return new Response("Nicht gefunden", { status: 404, headers: { ...portalSecurityHeaders(), "content-type": "text/plain; charset=utf-8" } });
@@ -28,7 +37,8 @@ function notFound(): Response {
 /**
  * Oeffentlicher Download eines archivierten Belegs ueber den Portal-Link (kein Login). Jeder
  * Ungueltigkeitsfall (Token, Beleg, Dateiart) liefert denselben 404 ohne Unterscheidung; die Datei kommt
- * ausschliesslich aus dem write-once-Archiv.
+ * aus dem write-once-Archiv (Angebote: wie beim Annahme-Link erzeugt). Fehlt die verlangte Postleitzahl, geht es zur
+ * Portalseite, die danach fragt.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ token: string; docType: string; docId: string; fileKind: string }> }) {
   const raw = await ctx.params;
@@ -50,6 +60,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string; 
 
   const link = await resolvePortalToken(raw.token);
   if (!link) return notFound();
+
+  if (link.requirePostalCode && !(await portalGate(link, readCookie(req, postalCookieName(link)))).open) {
+    return new Response(null, { status: 303, headers: { ...portalSecurityHeaders(), location: `/portal/${raw.token}` } });
+  }
 
   let file;
   try {

@@ -1,12 +1,13 @@
 /**
  * Oeffentliche Portalansicht eines Kunden. Ausschliesslich Whitelist-Projektion (`PortalView`): nie Notizen,
  * interne Referenzen, Kundennotizen, Abo-Titel oder Organisations-/Kunden-Ids. Sichtbar sind festgeschriebene
- * Rechnungen, Gutschriften/Stornos und versendete Mahnungen des verknuepften Kunden.
+ * Rechnungen, Gutschriften/Stornos, versendete Mahnungen und verschickte Angebote des verknuepften Kunden.
  */
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { sellerSnapshotSchema } from "@/schemas";
 import { portalPayPaths } from "@/domain/online-payment/document-link";
+import { listPortalOffers, loadPortalOffer, type PortalOffer } from "@/domain/portal/offers";
 import type { ResolvedPortalLink } from "@/domain/portal/link";
 
 export type PortalPublicStatus = "OPEN" | "PARTIALLY_PAID" | "PAID" | "OVERDUE" | "CANCELLED" | "CREDIT" | "DUNNING";
@@ -33,6 +34,8 @@ export interface PortalView {
   company: { name: string; logoUrl: string | null };
   customerName: string;
   documents: PortalDocument[];
+  /** Angebote (offene zuerst) und Auftragsbestaetigungen; leer, wenn die Firma sie im Portal abgeschaltet hat. */
+  offers: PortalOffer[];
   openItems: Array<{ currency: string; openCents: number; overdueCents: number }>;
   expiresAt: Date;
 }
@@ -185,9 +188,15 @@ export async function loadPortalView(link: ResolvedPortalLink, now: Date = new D
     company: { name: await companyName(link.orgId, invoices[0]?.sellerSnapshotJson ?? null), logoUrl: null },
     customerName: link.customerName,
     documents,
+    offers: await listPortalOffers(link, now),
     openItems,
     expiresAt: link.expiresAt,
   };
+}
+
+/** Firmenname aus den Stammdaten, fuer die Abfrage der Postleitzahl (sonst steht dort nichts vom Kunden). */
+export function portalCompanyName(orgId: string): Promise<string> {
+  return companyName(orgId, null);
 }
 
 async function companyName(orgId: string, snapshotJson: string | null): Promise<string> {
@@ -221,5 +230,6 @@ export async function isVisible(link: ResolvedPortalLink, docType: string, docId
     if (!d) return false;
     return (await sentDunningIds(link.orgId, [d.id])).has(d.id);
   }
+  if (docType === "QUOTE") return (await loadPortalOffer(link, docId)) !== null;
   return false;
 }

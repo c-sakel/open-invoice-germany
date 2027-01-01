@@ -24,6 +24,7 @@ const base: PortalLinkCardProps = {
   link: null,
   events: [],
   defaultRecipient: "kunde@example.org",
+  postalCodeMissing: false,
 };
 
 describe("Portal-Einstellungsformular", () => {
@@ -36,6 +37,8 @@ describe("Portal-Einstellungsformular", () => {
     expect(html).toContain("{{portal.url}}");
     expect(html).toContain("{{portal.validUntil}}");
     expect(html).toContain("ausgeschaltet");
+    expect(html).toContain("Angebote und Auftragsbestätigungen zeigen");
+    expect(html).toContain("Nach der Postleitzahl fragen");
   });
 });
 
@@ -51,7 +54,7 @@ describe("Portal-Karte", () => {
     const html = renderToStaticMarkup(
       <PortalLinkCard
         {...base}
-        link={{ active: true, createdAt: "2195-03-01T10:00:00.000Z", expiresAt: "2196-03-01T10:00:00.000Z", revokedAt: null, lastViewedAt: null, viewCount: 0 }}
+        link={{ active: true, createdAt: "2195-03-01T10:00:00.000Z", expiresAt: "2196-03-01T10:00:00.000Z", revokedAt: null, lastViewedAt: null, viewCount: 0, postalLock: null }}
       />,
     );
     expect(html).toContain("Aktiv");
@@ -64,11 +67,19 @@ describe("Portal-Karte", () => {
     expect(html).not.toContain("/portal/");
   });
 
+  it("zeigt den letzten Besuch, die Pause nach falschen Postleitzahlen und eine fehlende Postleitzahl", () => {
+    const link = { active: true, createdAt: "2195-03-01T10:00:00.000Z", expiresAt: "2196-03-01T10:00:00.000Z", revokedAt: null, lastViewedAt: "2195-03-04T10:00:00.000Z", viewCount: 2, postalLock: null };
+    expect(renderToStaticMarkup(<PortalLinkCard {...base} link={link} />).replace(/<[^>]+>/g, "")).toContain("zuletzt am 04.03.2195, 11:00 geschaut (an 2 Tagen)");
+    expect(renderToStaticMarkup(<PortalLinkCard {...base} link={{ ...link, postalLock: "2195-03-04T10:15:00.000Z" }} />)).toContain("Der Link macht Pause bis 04.03.2195, 11:15");
+    expect(renderToStaticMarkup(<PortalLinkCard {...base} link={{ ...link, postalLock: "BLOCKED" }} />)).toContain("Der Link ist gesperrt");
+    expect(renderToStaticMarkup(<PortalLinkCard {...base} link={link} postalCodeMissing />)).toContain("Postleitzahl eintragen");
+  });
+
   it("widerrufener Link", () => {
     const html = renderToStaticMarkup(
       <PortalLinkCard
         {...base}
-        link={{ active: false, createdAt: "2195-03-01T10:00:00.000Z", expiresAt: "2196-03-01T10:00:00.000Z", revokedAt: "2195-04-01T10:00:00.000Z", lastViewedAt: null, viewCount: 0 }}
+        link={{ active: false, createdAt: "2195-03-01T10:00:00.000Z", expiresAt: "2196-03-01T10:00:00.000Z", revokedAt: "2195-04-01T10:00:00.000Z", lastViewedAt: null, viewCount: 0, postalLock: null }}
       />,
     );
     expect(html).toContain("Widerrufen</span> am 01.04.2195");

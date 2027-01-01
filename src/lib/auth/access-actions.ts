@@ -283,6 +283,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
 
   // ── Ohne Anmeldung (Token im Link) ──
   "src/app/angebot/[token]/actions.ts": { decideOfferAction: "public" },
+  "src/app/portal/[token]/actions.ts": { enterPostalCodeAction: "public", decidePortalOfferAction: "public" },
 };
 
 /** Stufe einer Aktion; unbekannt = nur Inhaber. */

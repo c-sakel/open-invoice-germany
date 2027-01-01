@@ -30,6 +30,7 @@ import { ContactTotalsCards } from "@/components/customers/ContactTotalsCards";
 import { MandateInfo, hasMandate } from "@/components/customers/MandateInfo";
 import { formatCents } from "@/lib/money";
 import { PortalLinkCard } from "@/components/customers/PortalLinkCard";
+import { normalizePostalCode, postalLockState } from "@/domain/portal/postal";
 import { loadPortalSettings } from "@/domain/portal/settings";
 import { getPortalLinkStatus } from "@/domain/portal/link";
 import { listPortalEvents } from "@/domain/portal/access";
@@ -84,8 +85,13 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
 
   const portal = may.write("KUNDEN", "RECHNUNGEN")
     ? await (async () => {
-        const [settings, status, events] = await Promise.all([loadPortalSettings(org.id), getPortalLinkStatus(org.id, id), listPortalEvents(org.id, id, { limit: 10 })]);
-        return { settings, status, events: await labelPortalEvents(org.id, events.items) };
+        const [settings, status, events, address] = await Promise.all([
+          loadPortalSettings(org.id),
+          getPortalLinkStatus(org.id, id),
+          listPortalEvents(org.id, id, { limit: 10 }),
+          dbInternal.customer.findFirst({ where: { id, orgId: org.id }, select: { postalCode: true } }),
+        ]);
+        return { settings, status, events: await labelPortalEvents(org.id, events.items), postalCodeMissing: settings.requirePostalCode && normalizePostalCode(address?.postalCode ?? "") === "" };
       })()
     : null;
 
@@ -222,10 +228,12 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
                     revokedAt: portal.status.revokedAt?.toISOString() ?? null,
                     lastViewedAt: portal.status.lastViewedAt?.toISOString() ?? null,
                     viewCount: portal.status.viewCount,
+                    postalLock: portal.settings.requirePostalCode ? postalLockState(portal.status) : null,
                   }
                 : null
             }
             events={portal.events.map((e) => ({ id: e.id, at: e.at.toISOString(), kind: e.kind, fileKind: e.fileKind, docNumber: e.docNumber }))}
+            postalCodeMissing={portal.postalCodeMissing}
             defaultRecipient={customer.invoiceEmail?.trim() || customer.email?.trim() || ""}
           />
         </Card>

@@ -153,9 +153,13 @@ describe("Server-Aktionen", () => {
     expect(wrong, 'Inhaber-Aktionen: requireActionOrg("owner") bzw. requireSessionActor("owner")').toEqual([]);
   });
 
-  it("ohne Anmeldung laeuft nur die Entscheidung zum Angebot", () => {
+  it("ohne Anmeldung laufen nur die Entscheidung zum Angebot und die Postleitzahl im Kundenportal", () => {
     const open = Object.entries(ACTION_ACCESS).flatMap(([f, names]) => Object.entries(names).filter(([, a]) => a === "public").map(([n]) => `${f}#${n}`));
-    expect(open).toEqual(["src/app/angebot/[token]/actions.ts#decideOfferAction"]);
+    expect(open.sort()).toEqual([
+      "src/app/angebot/[token]/actions.ts#decideOfferAction",
+      "src/app/portal/[token]/actions.ts#decidePortalOfferAction",
+      "src/app/portal/[token]/actions.ts#enterPostalCodeAction",
+    ]);
   });
 
   it("reine Leser duerfen nur die beiden Zaehler im Menue abrufen", () => {

@@ -181,7 +181,7 @@ export function isLinkCurrentlyValid(
 
 export type ResolvedQuote = NonNullable<Awaited<ReturnType<typeof loadQuoteForShare>>>;
 
-async function loadQuoteForShare(quoteId: string, db: Prisma.TransactionClient | typeof dbInternal = dbInternal) {
+export async function loadQuoteForShare(quoteId: string, db: Prisma.TransactionClient | typeof dbInternal = dbInternal) {
   return db.quote.findFirst({
     where: { id: quoteId },
     include: {

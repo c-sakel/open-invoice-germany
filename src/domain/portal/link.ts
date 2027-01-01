@@ -25,6 +25,10 @@ export interface PortalLinkStatus {
   revokeReason: string | null;
   lastViewedAt: Date | null;
   viewCount: number;
+  /** Falsche Postleitzahlen seit der letzten richtigen Eingabe. */
+  postalFails: number;
+  /** Bis dahin nimmt der Link keine Postleitzahl an. */
+  postalLockedUntil: Date | null;
 }
 
 export interface ResolvedPortalLink {
@@ -36,6 +40,8 @@ export interface ResolvedPortalLink {
   expiresAt: Date;
   showDunnings: boolean;
   showEInvoice: boolean;
+  showQuotes: boolean;
+  requirePostalCode: boolean;
 }
 
 const STATUS_SELECT = {
@@ -46,10 +52,12 @@ const STATUS_SELECT = {
   revokeReason: true,
   lastViewedAt: true,
   viewCount: true,
+  postalFails: true,
+  postalLockedUntil: true,
 } as const;
 
 function toStatus(
-  row: { id: string; createdAt: Date; expiresAt: Date; revokedAt: Date | null; revokeReason: string | null; lastViewedAt: Date | null; viewCount: number },
+  row: Omit<PortalLinkStatus, "active">,
   now: Date,
 ): PortalLinkStatus {
   return { ...row, active: row.revokedAt === null && row.expiresAt.getTime() > now.getTime() };
@@ -208,7 +216,7 @@ export async function resolvePortalToken(token: string, now: Date = new Date()):
       expiresAt: true,
       revokedAt: true,
       customer: { select: { name: true, language: true, isArchived: true } },
-      org: { select: { portalSettings: { select: { enabled: true, showDunnings: true, showEInvoice: true } } } },
+      org: { select: { portalSettings: { select: { enabled: true, showDunnings: true, showEInvoice: true, showQuotes: true, requirePostalCode: true } } } },
     },
   });
   if (!row || row.revokedAt !== null || row.expiresAt.getTime() <= now.getTime()) return null;
@@ -224,5 +232,7 @@ export async function resolvePortalToken(token: string, now: Date = new Date()):
     expiresAt: row.expiresAt,
     showDunnings: settings.showDunnings,
     showEInvoice: settings.showEInvoice,
+    showQuotes: settings.showQuotes,
+    requirePostalCode: settings.requirePostalCode,
   };
 }

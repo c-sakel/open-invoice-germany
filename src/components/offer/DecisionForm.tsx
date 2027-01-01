@@ -2,16 +2,25 @@
 
 import { buttonClass } from "@/components/ui/Button";
 import { useActionState } from "react";
-import { decideOfferAction } from "./actions";
 import type { ActionResult } from "@/app/actions/result";
 import { ActionForm } from "@/components/forms/ActionForm";
 import type { DocLanguage, DocStrings } from "@/lib/i18n/doc";
 
 const initialState: ActionResult = { ok: false };
 
-export function DecisionForm({ token, seen, lang, strings }: { token: string; seen: string; lang: DocLanguage; strings: DocStrings["publicOffer"]["form"] }) {
-  const boundAction = decideOfferAction.bind(null, token);
-  const [state, action, pending] = useActionState<ActionResult, FormData>(boundAction, initialState);
+/** Annehmen oder Ablehnen. `decide` ist die oeffentliche Aktion der Seite (Annahme-Link oder Kundenportal). */
+export function DecisionForm({
+  decide,
+  seen,
+  lang,
+  strings,
+}: {
+  decide: (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
+  seen: string;
+  lang: DocLanguage;
+  strings: DocStrings["publicOffer"]["form"];
+}) {
+  const [state, action, pending] = useActionState<ActionResult, FormData>(decide, initialState);
 
   return (
     <ActionForm action={action} state={state} className="space-y-4 card p-5">
