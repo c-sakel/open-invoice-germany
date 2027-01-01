@@ -49,6 +49,7 @@ export async function loadMatchContext(orgId: string): Promise<MatchContext> {
       select: {
         id: true,
         number: true,
+        orderNumber: true,
         customerId: true,
         currency: true,
         issueDate: true,
@@ -74,6 +75,7 @@ export async function loadMatchContext(orgId: string): Promise<MatchContext> {
       invoices.push({
         id: r.id,
         number: r.number,
+        orderNumber: r.orderNumber,
         customerId: r.customerId,
         customerName: snapshotName(r.buyerSnapshotJson, r.customer.name),
         currency: r.currency,
@@ -258,13 +260,13 @@ export interface OpenInvoiceHit {
 
 const SEARCH_MAX = 20;
 
-/** Manuelle Auswahl: offene Rechnungen der Organisation nach Belegnummer oder Kundenname (ohne Gross-/Kleinschreibung), hoechstens 20. */
+/** Manuelle Auswahl: offene Rechnungen der Organisation nach Belegnummer, Bestellnummer oder Kundenname (ohne Gross-/Kleinschreibung), hoechstens 20. */
 export async function searchOpenInvoices(orgId: string, query: string): Promise<OpenInvoiceHit[]> {
   const q = query.trim().toLowerCase();
   if (q.length === 0) return [];
   const ctx = await loadMatchContext(orgId);
   return ctx.invoices
-    .filter((i) => i.number.toLowerCase().includes(q) || i.customerName.toLowerCase().includes(q))
+    .filter((i) => i.number.toLowerCase().includes(q) || i.customerName.toLowerCase().includes(q) || (i.orderNumber ?? "").toLowerCase().includes(q))
     .slice(0, SEARCH_MAX)
     .map((i) => ({ id: i.id, number: i.number, customerName: i.customerName, currency: i.currency, openCents: i.openCents }));
 }

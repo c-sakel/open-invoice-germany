@@ -167,6 +167,7 @@ export function toBankRowView(
 export const REASON_LABELS: Record<string, string> = {
   NUMBER: "Rechnungsnummer im Verwendungszweck",
   NUMBER_DIGITS: "Rechnungsnummer (Ziffern) im Verwendungszweck",
+  ORDER_NUMBER: "Bestellnummer im Verwendungszweck",
   AMOUNT: "Betrag passt",
   SKONTO: "Skonto",
   IBAN_HINT: "Bekanntes Gegenkonto",
