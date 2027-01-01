@@ -10,11 +10,12 @@
  * Pruefstaende, obwohl sie in sich stimmig ist, wurde sie ausgetauscht oder zurueckgespielt (`DATABASE_OLDER`, `ANCHOR_MISMATCH`);
  * das bestaetigt der Inhaber mit einer Begruendung (`confirm-restore.ts`).
  */
+import { createHash } from "node:crypto";
 import { dbInternal } from "@/lib/db";
 import { computeEntryHash, computeStoredEntryHash, type ChangeLogPayload } from "@/domain/changelog";
-import { isAnchoredToday, listAnchors, relevantAnchors, writeAnchor, type ChainAnchor } from "@/domain/audit/anchor";
+import { anchoredOrgIds, isAnchoredToday, listAnchors, relevantAnchors, writeAnchor, type ChainAnchor } from "@/domain/audit/anchor";
 import { chainFindingText, type ChainReason } from "@/domain/audit/chain-text";
-import { onChainBroken } from "@/domain/notifications/hooks";
+import { onChainBroken, onForeignAnchors } from "@/domain/notifications/hooks";
 import { runArchiveCheck } from "@/domain/audit/archive-check";
 import { ensureDbGuards } from "@/lib/db-guards/startup";
 import { JOURNAL_CONTENT_HEAD_SELECT, JOURNAL_CONTENT_LINE_SELECT, journalContentSha256 } from "@/domain/accounting/journal/content";
@@ -330,6 +331,15 @@ export async function verifyOrgChain(
   return result;
 }
 
+/** Wurde die ganze Datenbank durch eine fremde ersetzt, gibt es ihre Firmen im Belegarchiv nicht und umgekehrt. */
+async function reportForeignAnchors(known: readonly string[], now: Date): Promise<void> {
+  const ids = new Set(known);
+  const foreign = (await anchoredOrgIds()).filter((id) => !ids.has(id));
+  if (foreign.length === 0) return;
+  const key = createHash("sha256").update(foreign.join("\n")).digest("hex").slice(0, 16);
+  for (const orgId of known) await onForeignAnchors(orgId, { count: foreign.length, key, at: now });
+}
+
 /**
  * Scheduler-Job `audit`: Sperren der Datenbank pruefen und ergaenzen, dann je Organisation die Kette (nur, wenn die letzte Pruefung
  * aelter als 7 Tage ist) und ein Haeppchen der Archivpruefung. Seriell.
@@ -359,6 +369,11 @@ export async function runAuditJob(now: Date, db: Db = dbInternal): Promise<{ che
     } catch (e) {
       console.error("audit-job: Pruefung des Belegarchivs fehlgeschlagen", org.id, e instanceof Error ? e.message : e);
     }
+  }
+  try {
+    await reportForeignAnchors(orgs.map((o) => o.id), now);
+  } catch (e) {
+    console.error("audit-job: Pruefstaende im Belegarchiv nicht lesbar", e instanceof Error ? e.message : e);
   }
   return { checked, archiveFiles, guardsOk: guards.ok };
 }

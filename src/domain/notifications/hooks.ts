@@ -276,6 +276,21 @@ export async function onChainBroken(
   );
 }
 
+/** Im Belegarchiv liegen Pruefstaende von Firmen, die es in dieser Datenbank nicht gibt: eine Meldung je Fund. */
+export async function onForeignAnchors(orgId: string, input: { count: number; key: string; at: Date }): Promise<void> {
+  await safeNotify(orgId, "CHAIN_BROKEN", () =>
+    createNotification({
+      orgId,
+      type: "CHAIN_BROKEN",
+      title: "Belegarchiv gehört zu einer anderen Datenbank",
+      body: `Im Belegarchiv liegen Prüfstände von ${input.count === 1 ? "einer Firma, die" : `${input.count} Firmen, die`} es in dieser Datenbank nicht gibt. Das passiert nach einer Neuinstallation mit altem Archiv, oder wenn die ganze Datenbank ausgetauscht wurde. Wenn du das nicht selbst warst, lass es prüfen.`,
+      link: "/einstellungen/pruefung",
+      dedupeKey: `CHAIN_BROKEN:FOREIGN:${input.key}`,
+      at: input.at,
+    }),
+  );
+}
+
 /** Manipulationsschutz der Datenbank (src/lib/db-guards) fehlt und liess sich nicht einrichten. Hoechstens einmal am Tag. */
 export async function onDbGuardsMissing(orgId: string, input: { at: Date }): Promise<void> {
   await safeNotify(orgId, "DB_GUARDS_MISSING", () =>

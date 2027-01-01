@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const broken = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("@/domain/notifications/hooks", () => ({ onChainBroken: broken }));
+vi.mock("@/domain/notifications/hooks", () => ({ onChainBroken: broken, onForeignAnchors: vi.fn() }));
 // Belegarchiv im Speicher: Die Pruefstaende („Anker“) liegen ausserhalb der Datenbank.
 const archive = vi.hoisted(() => ({ files: new Map<string, string>(), fail: null as null | "read" | "write" }));
 vi.mock("@/lib/archive/storage", async (orig) => ({

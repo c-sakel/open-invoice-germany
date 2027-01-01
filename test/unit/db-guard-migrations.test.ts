@@ -44,7 +44,7 @@ describe("Kopf fuer Migrationen", () => {
 
 /** Echter Ablauf mit Prisma: ein Update mit Tabellenumbau auf einer geschuetzten SQLite-Datenbank. */
 describe("Migration auf einer geschuetzten Datenbank", () => {
-  const run = (args: string[], env: NodeJS.ProcessEnv): { ok: boolean; out: string } => {
+  const run = (args: string[], env: Record<string, string>): { ok: boolean; out: string } => {
     try {
       return { ok: true, out: execFileSync("npx", args, { env: { ...process.env, ...env }, encoding: "utf8", stdio: "pipe" }) };
     } catch (e) {

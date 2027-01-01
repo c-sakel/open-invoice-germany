@@ -1,6 +1,7 @@
 /** Ruecksicherung: Die Datenbank ist aelter als der Pruefstand im Belegarchiv; der Inhaber bestaetigt das mit einer Begruendung. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const orgStore: { id: string | null } = vi.hoisted(() => ({ id: null }));
@@ -10,8 +11,8 @@ vi.mock("@/lib/auth/require-session", async (orig) => ({ ...(await orig<typeof i
 import { POST as Confirm } from "@/app/api/settings/audit/chain/confirm/route";
 import { GET as History } from "@/app/api/settings/audit/chain/route";
 import { appendChangeLog } from "@/domain/audit";
-import { ANCHOR_DIR, listAnchors } from "@/domain/audit/anchor";
-import { verifyOrgChain } from "@/domain/audit/verify-chain";
+import { ANCHOR_DIR, listAnchors, writeAnchor } from "@/domain/audit/anchor";
+import { runAuditJob, verifyOrgChain } from "@/domain/audit/verify-chain";
 import { routeAccess } from "@/lib/auth/access-routes";
 import { archiveRoot } from "@/lib/archive/storage";
 import { dbInternal } from "@/lib/db";
@@ -110,5 +111,20 @@ describe("Ruecksicherung bestaetigen", () => {
     await restoreTo(1);
     expect((await confirm({ reason: REASON })).status).toBe(200);
     expect(await verifyOrgChain(orgId, "UI")).toMatchObject({ valid: true });
+  });
+
+  it("ganze Datenbank ersetzt: Pruefstaende unbekannter Firmen im Archiv werden einmal gemeldet", async () => {
+    const real = process.env.ARCHIVE_DIR;
+    process.env.ARCHIVE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "oig-anker-"));
+    try {
+      await writeAnchor({ orgId: "frueherefirma1", entries: 5, lastHash: "a".repeat(64), at: new Date() });
+      await runAuditJob(new Date());
+      await runAuditJob(new Date());
+      const notes = await dbInternal.notification.findMany({ where: { orgId, type: "CHAIN_BROKEN" } });
+      expect(notes.map((n) => n.title)).toEqual(["Belegarchiv gehört zu einer anderen Datenbank"]);
+    } finally {
+      fs.rmSync(process.env.ARCHIVE_DIR!, { recursive: true, force: true });
+      process.env.ARCHIVE_DIR = real;
+    }
   });
 });

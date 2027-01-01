@@ -49,6 +49,23 @@ einem irreführenden Protokollfehler fehl.
 
 Der CI-Job `schema-drift` schlägt fehl, wenn die beiden Dateien auseinanderlaufen.
 
+### Manipulationsschutz der Datenbank
+
+Festgeschriebene Daten sind auch in der Datenbank selbst gesperrt. Die Regeln stehen für
+beide Provider in `src/lib/db-guards/spec.ts`; eingerichtet werden sie beim Programmstart.
+
+- **Neue Tabelle mit Nachweisen** (nur anfügen, nie ändern): in `spec.ts` eintragen.
+- **Migration, die eine geschützte Tabelle umbaut oder deren Bestand ändert** (`UPDATE`, `DELETE`,
+  bei SQLite auch jeder Neuaufbau einer Tabelle): mit dem Kopf aus
+  `npm run db:guards -- kopf <Tabellen>` beginnen. Er schaltet die Sperren dieser Tabellen aus,
+  der nächste Programmstart richtet sie wieder ein. `test/unit/db-guard-migrations.test.ts`
+  schlägt fehl, wenn der Kopf fehlt. Neue Spalten brauchen ihn nicht.
+- **Neue Spalte an einer geschützten Tabelle**: Sie ist nach dem Festschreiben gesperrt. Soll sie
+  änderbar bleiben, in `spec.ts` unter `free` nennen.
+- `npm run db:guards -- status` zeigt, ob alle Sperren aktiv sind.
+- Tests laufen mit denselben Sperren. Schreibt eine Testdatei selbst in die Datenbank, sind sie
+  kurz aus; Programmcode unter `src/` muss sie einhalten. `TEST_DB_GUARDS=0` schaltet sie ab.
+
 ## Vor jedem Pull Request
 
 ```bash
