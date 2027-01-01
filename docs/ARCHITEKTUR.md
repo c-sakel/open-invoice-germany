@@ -1096,6 +1096,16 @@ Dockerfile               # Next.js-standalone-Image, Nicht-root, Whitelist in .d
 
 ---
 
+## Onlineshops (`src/domain/shop/`, `src/lib/shop/`)
+
+- **Aufteilung:** `src/lib/shop` liest (je Anbieter ein Modul, ein gemeinsames Format `ShopOrderData`), `src/domain/shop` entscheidet und legt an. Tabellen `ShopConnection`, `ShopOrder`, `ShopRefund`, `ShopRun` (Migration `shops`). Zugangsdaten und Token sind verschlüsselt (`secretsEnc`, `tokenEnc`); beim Trennen werden sie gelöscht, die Bestellungen bleiben.
+- **Ablauf je Lauf:** neue und geänderte Bestellungen seitenweise lesen und speichern, den Lesestand (`syncedUntil`) erst danach fortschreiben, dann jede offene Bestellung einzeln verarbeiten. Ein Abbruch verliert deshalb nichts, der nächste Lauf macht weiter.
+- **Genau einmal:** eindeutig sind `(connectionId, externalId)`, `invoiceId` und `(orderId, externalId)` der Erstattung. Beleg und Verknüpfung entstehen in einer Transaktion, Zahlungen sind über `(provider, providerPaymentId)` mit `SHOP` und der Id der Bestellung eindeutig.
+- **Steuer:** `classify.ts` (rein) rechnet nie eine eigene Steuer, sondern prüft Satz, Betrag, Land und Käufer der Bestellung; EU-Privatkunden laufen über `ossVerdict`. Alles Unklare wird `REVIEW` mit einem festen Grund (`texts.ts`).
+- **Einnahmen mit OSS:** `ExternalIncome.buyerCountry` und `ossKind`; die OSS-Meldung und die Buchung lesen sie wie bei Rechnungen.
+- **Scheduler-Job `shops`:** alle 30 Minuten je Shop, nach einem Fehler nach einer Stunde, unter der Sperre `shops`. Meldungen `SHOP_REVIEW` und `SHOP_ERROR`. Das Protokoll bleibt 90 Tage.
+- **Netz:** nur `src/lib/shop/transport.ts`: https auf Port 443, der Name wird einmal aufgelöst und jede Adresse gegen `net/address-guard.ts` geprüft, Verbindung auf genau diese Adresse, keine Weiterleitungen, 30 s Zeitgrenze, begrenzte Antwort. Fehler nur als Code. Unter Vitest, `NODE_ENV=test` oder `SHOP_NETWORK=0` ist es gesperrt.
+
 ## Einnahmen ohne eigene Rechnung (`src/domain/income/`)
 
 - **Eigenes Modell statt Richtung am Beleg:** `ExternalIncome` mit Beträgen je Steuersatz und Zahlungen. `Invoice` hängt am eigenen Nummernkreis und an der Festschreibung, `IncomingInvoice` an Vorsteuer und Aufwand; beides bleibt so unverändert. `kind` ist die Art, `taxScheme` der Steuerfall (`NONE` = kein Umsatz im Sinne des UStG).

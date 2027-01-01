@@ -12,6 +12,7 @@ export const INCOME_ERRORS = {
   TAX_NOT_ALLOWED: "Bei diesem Steuerfall gibt es keine Umsatzsteuer.",
   SCHEME_NOT_ALLOWED: "Dieser Steuerfall passt nicht zur Art der Einnahme.",
   VAT_ID_MISSING: "Für diesen Steuerfall ist eine gültige USt-IdNr. des Kunden aus einem anderen EU-Land nötig.",
+  OSS_COUNTRY: "Der One-Stop-Shop gilt nur für Privatkunden in einem anderen EU-Land und nur mit Umsatzsteuer.",
   CUSTOMER_NOT_FOUND: "Kunde nicht gefunden.",
   DATE_INVALID: "Das Datum darf höchstens morgen sein.",
   DELIVERY_INVALID: "Das Ende der Leistung liegt vor dem Beginn.",

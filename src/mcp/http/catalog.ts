@@ -37,7 +37,7 @@ const CATALOG: readonly { scope: Scope; tools: Partial<Record<ToolKind, string>>
     tools: {
       read:
         "get_invoice list_invoices get_invoice_archive get_billing_state list_documents get_quote get_delivery_note get_document_file list_share_links " +
-        "list_overdue_invoices list_recurring list_usage list_templates get_postal_price get_postal_quote list_postal_jobs get_postal_job get_invoice_pay_link",
+        "list_overdue_invoices list_recurring list_usage list_templates list_shops get_shop list_shop_orders get_shop_order get_postal_price get_postal_quote list_postal_jobs get_postal_job get_invoice_pay_link",
       write:
         "create_invoice create_partial_invoice create_downpayment_invoice create_final_invoice update_invoice_draft create_document convert_document_to_invoice " +
         "convert_document create_delivery_note update_delivery_note set_document_status duplicate_document take_over_last_document set_print_options create_dunning " +

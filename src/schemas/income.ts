@@ -6,6 +6,7 @@ import { z } from "zod";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
 import { INCOME_KINDS, INCOME_PAYMENT_METHODS, INCOME_TAX_SCHEMES } from "@/domain/income/types";
 import { MAX_INCOMING_REST_BODY_BYTES } from "@/domain/incoming/limits";
+import { OSS_KINDS } from "@/domain/oss/classify";
 import { isValidIsoDay } from "@/schemas/incoming";
 import { costCenterIdSchema } from "./cost-center";
 
@@ -37,6 +38,10 @@ export const incomeSaveSchema = z
     customerId: id.nullable().default(null),
     buyerName: text(200).nullable().default(null),
     buyerVatId: text(30).nullable().default(null),
+    /** Land des Kaeufers (ISO, zwei Buchstaben); noetig fuer den One-Stop-Shop. */
+    buyerCountry: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Land: zwei Buchstaben, z. B. AT.").nullable().default(null),
+    /** Umsatz mit der Steuer des Kaeuferlands (One-Stop-Shop): Ware oder Dienstleistung; null = deutsche Regeln. */
+    ossKind: z.enum(OSS_KINDS, "One-Stop-Shop: GOODS oder SERVICE.").nullable().default(null),
     taxScheme: z.enum(INCOME_TAX_SCHEMES, "Steuerfall: ungültig.").nullable().default(null),
     lines: z.array(incomeLineSchema).max(5, "Höchstens 5 Steuersätze.").default([]),
     description: text(500).nullable().default(null),

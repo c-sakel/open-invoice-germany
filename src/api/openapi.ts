@@ -63,6 +63,7 @@ import { baseInterestRateSchema } from "./serializers/base-interest-rate";
 import { exchangeRateSchema } from "./serializers/exchange-rate";
 import { portalEventSchema, portalLinkSchema, portalSettingsSchema } from "./serializers/portal";
 import { paymentRuleRunSchema, paymentRuleSchema } from "./serializers/payment-rule";
+import { shopOrderSchema } from "./serializers/shop";
 import { postalJobSchema, postalSettingsSchema } from "./serializers/postal";
 
 const V1_ROOT = path.resolve(process.cwd(), "src/app/api/v1");
@@ -136,6 +137,7 @@ export const RESOURCE_SCHEMAS: Record<string, z.ZodTypeAny> = {
   ApiRequestLog: apiRequestLogSchema,
   Tag: tagSchema,
   CostCenter: costCenterSchema,
+  ShopOrder: shopOrderSchema,
   Task: taskSchema,
   Project: projectSchema,
   TimeEntry: timeEntryResponseSchema,

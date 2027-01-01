@@ -18,6 +18,7 @@ import { registerWebhookTools } from "./webhooks";
 import { registerTemplateTools } from "./templates";
 import { registerTagTools } from "./tags";
 import { registerProjectTools } from "./projects";
+import { registerShopTools } from "./shop";
 import { registerLayoutDesignTools } from "./layout-design";
 import { registerAuditTools } from "./audit";
 import { registerFxTools } from "./fx";
@@ -57,6 +58,7 @@ export function registerAllTools(server: McpServer, ctx: McpToolsContext): void 
   registerTemplateTools(server, ctx);
   registerTagTools(server, ctx);
   registerProjectTools(server, ctx);
+  registerShopTools(server, ctx);
   registerLayoutDesignTools(server, ctx);
   registerAuditTools(server, ctx);
   registerFxTools(server, ctx);

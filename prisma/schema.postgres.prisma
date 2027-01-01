@@ -106,6 +106,10 @@ model Organization {
   inboundMailMessages     InboundMailMessage[]
   inboundMailAttachments  InboundMailAttachment[]
   pluginConnections       PluginConnection[]
+  shopConnections         ShopConnection[]
+  shopOrders              ShopOrder[]
+  shopRefunds             ShopRefund[]
+  shopRuns                ShopRun[]
   pluginDocuments         PluginDocument[]
   bankFetchSettings       BankFetchSettings?
   bankConnections         BankConnection[]
@@ -585,6 +589,8 @@ model Invoice {
   directDebitSnapshotJson String? // BG-19-Snapshot beim Festschreiben (directDebitSnapshotSchema), sonst NULL
   timeEntries             TimeEntry[]
   userTasks               UserTask[]
+  shopOrder               ShopOrder?              @relation("ShopOrderInvoice")
+  shopRefund              ShopRefund?             @relation("ShopRefundCredit")
 
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
@@ -3444,6 +3450,8 @@ model ExternalIncome {
   note             String?
   costCenterId     String? // Kostenstelle, auch nach dem Buchen aenderbar
   costCenter       CostCenter?             @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  buyerCountry     String? // Land des Käufers (ISO), für One-Stop-Shop und Schwelle
+  ossKind          String? // GOODS | SERVICE = Umsatz im One-Stop-Shop mit der Steuer des Käuferlands; NULL = deutsche Regeln
   correctsId       String?
   corrects         ExternalIncome?         @relation("ExternalIncomeCorrection", fields: [correctsId], references: [id], onDelete: Restrict)
   corrections      ExternalIncome[]        @relation("ExternalIncomeCorrection")
@@ -3462,6 +3470,8 @@ model ExternalIncome {
   lines            ExternalIncomeLine[]
   payments         ExternalIncomePayment[]
   bankAssignments  BankAssignment[]
+  shopOrders       ShopOrder[]
+  shopRefunds      ShopRefund[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, issueDate])
@@ -3498,7 +3508,7 @@ model ExternalIncomePayment {
   amountCents       Int
   skontoCents       Int                    @default(0)
   paidAt            DateTime
-  method            String                 @default("TRANSFER") // TRANSFER | CASH | CARD | SEPA
+  method            String                 @default("TRANSFER") // TRANSFER | CASH | CARD | SEPA | ONLINE
   note              String?
   reversesPaymentId String?                @unique
   reversesPayment   ExternalIncomePayment? @relation("ExternalIncomePaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
@@ -3914,4 +3924,132 @@ model FinancePlanLine {
   updatedAt  DateTime     @updatedAt
 
   @@unique([orgId, year, groupKey])
+}
+
+/// Verbundener Onlineshop oder Marktplatz. Zugangsdaten nur verschluesselt; es wird nie in den Shop geschrieben.
+model ShopConnection {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  provider       String // WOOCOMMERCE | SHOPIFY | SHOPWARE | AMAZON
+  name           String
+  status         String       @default("SETUP") // SETUP | ACTIVE | PAUSED | REMOVED
+  host           String? // Rechnername des Shops, bei AMAZON leer
+  configJson     String       @default("{}") // nur nicht geheime Felder
+  secretsEnc     String? // JSON der geheimen Felder
+  tokenEnc       String? // JSON { accessToken, expiresAt }
+  testedAt       DateTime? // letzter erfolgreicher Verbindungstest
+  mode           String? // INVOICE | INCOME
+  invoiceAction  String       @default("DRAFT") // DRAFT | FINAL
+  sendMail       Boolean      @default(false)
+  incomeGrouping String       @default("SINGLE") // SINGLE | DAILY
+  autoBook       Boolean      @default(false) // Einnahmen sofort buchen statt als Entwurf
+  recordPayments Boolean      @default(true) // bezahlte Bestellungen sofort als bezahlt eintragen
+  goodsKind      String       @default("GOODS") // GOODS | SERVICE
+  syncProducts   Boolean      @default(false)
+  deductStock    Boolean      @default(false)
+  importFrom     DateTime? // Bestellungen vor diesem Tag werden nicht uebernommen
+  syncedUntil    DateTime? // alles bis hier ist gelesen
+  productsAt     DateTime? // letzter Abgleich der Artikel
+  lastRunAt      DateTime?
+  lastRunOk      Boolean?
+  lastRunError   String? // nur Fehlercode
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  orders         ShopOrder[]
+  runs           ShopRun[]
+
+  @@index([orgId, status])
+}
+
+/// Bestellung eines Shops, je Verbindung genau einmal. Aus ihr entsteht hoechstens eine Rechnung oder Einnahme.
+model ShopOrder {
+  id             String          @id @default(cuid())
+  orgId          String
+  org            Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  connectionId   String
+  connection     ShopConnection  @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  externalId     String
+  number         String
+  orderedAt      DateTime
+  paidAt         DateTime?
+  externalStatus String
+  currency       String
+  netCents       Int
+  taxCents       Int
+  grossCents     Int
+  buyerName      String?
+  buyerCountry   String?
+  paymentLabel   String?
+  paymentMethod  String? // Code der Zahlungsart in diesem Programm
+  transactionId  String?
+  feeCents       Int?
+  dataJson       String // geprueft und vereinheitlicht, siehe src/lib/shop/types.ts
+  contentHash    String
+  state          String          @default("OPEN") // WAITING | OPEN | REVIEW | DONE | IGNORED | FAILED
+  reasonCode     String?
+  reasonText     String? // eigene Meldung des Programms, z. B. fehlende Steuernummer
+  attempts       Int             @default(0)
+  invoiceId      String?         @unique
+  invoice        Invoice?        @relation("ShopOrderInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  incomeId       String?
+  income         ExternalIncome? @relation(fields: [incomeId], references: [id], onDelete: Restrict)
+  paymentAt      DateTime? // Zahlung an Rechnung bzw. Einnahme eingetragen
+  processedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  refunds        ShopRefund[]
+
+  @@unique([connectionId, externalId])
+  @@index([orgId, state])
+  @@index([connectionId, orderedAt])
+  @@index([incomeId])
+}
+
+/// Erstattung zu einer Bestellung, je Bestellung genau einmal.
+model ShopRefund {
+  id              String          @id @default(cuid())
+  orgId           String
+  org             Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  orderId         String
+  order           ShopOrder       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  externalId      String
+  refundedAt      DateTime
+  grossCents      Int // positiv
+  dataJson        String
+  state           String          @default("OPEN") // OPEN | REVIEW | DONE | IGNORED | FAILED
+  reasonCode      String?
+  reasonText      String? // eigene Meldung des Programms, z. B. fehlende Steuernummer
+  creditInvoiceId String?         @unique
+  creditInvoice   Invoice?        @relation("ShopRefundCredit", fields: [creditInvoiceId], references: [id], onDelete: Restrict)
+  incomeId        String?
+  income          ExternalIncome? @relation(fields: [incomeId], references: [id], onDelete: Restrict)
+  processedAt     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@unique([orderId, externalId])
+  @@index([orgId, state])
+  @@index([incomeId])
+}
+
+/// Sichtbares Protokoll der Abrufe eines Shops (nur Zahlen und Fehlercodes).
+model ShopRun {
+  id           String         @id @default(cuid())
+  orgId        String
+  org          Organization   @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  connectionId String
+  connection   ShopConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  trigger      String // SCHEDULE | MANUAL | FILE
+  startedAt    DateTime
+  finishedAt   DateTime?
+  errorCode    String?
+  ordersRead   Int            @default(0)
+  ordersNew    Int            @default(0)
+  done         Int            @default(0)
+  review       Int            @default(0)
+  failed       Int            @default(0)
+
+  @@index([connectionId, startedAt])
 }

@@ -1,5 +1,5 @@
 /**
- * Geldkonto einer Zahlung der Ausgangsseite (rein): Bank, Geldtransit je Anbieter, Kassenkonto oder Zuordnung je
+ * Geldkonto einer Zahlung der Ausgangsseite (rein): Bank, Geldtransit je Anbieter oder Shop, Kassenkonto oder Zuordnung je
  * Zahlungsart. Was nicht eindeutig ist, wird von Hand gebucht (nie auf die Bank geraten).
  */
 import type { PaymentInput, PostingContext, PostingIssue } from "./outgoing";
@@ -8,7 +8,7 @@ export type MoneyResult = { account: number; buKey: string | null } | { manual: 
 
 export function moneyAccount(
   p: PaymentInput,
-  ctx: Pick<PostingContext, "mapping" | "bank" | "cash"> & Pick<Partial<PostingContext>, "bankByIban" | "bankArchivedIbans">,
+  ctx: Pick<PostingContext, "mapping" | "bank" | "cash"> & Pick<Partial<PostingContext>, "bankByIban" | "bankArchivedIbans" | "transit">,
 ): MoneyResult {
   const bank = ctx.bank;
   const provider = (p.provider ?? "").toUpperCase();
@@ -46,6 +46,8 @@ export function moneyAccount(
   }
   if (p.method === "TRANSFER" || p.method === "SEPA") return row ? { account: row.account, buKey: row.buKey } : viaBank();
   if (row) return { account: row.account, buKey: row.buKey };
+  // Ueber einen Onlineshop bezahlt: Das Geld liegt beim Zahlungsdienst und kommt gesammelt, wie bei Mollie und Stripe.
+  if (provider === "SHOP" && ctx.transit != null) return { account: ctx.transit, buKey: null };
   return { manual: `Zahlungsart ${p.method} ohne Kontenzuordnung von Hand buchen` };
 }
 

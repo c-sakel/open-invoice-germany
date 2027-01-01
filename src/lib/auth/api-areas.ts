@@ -23,6 +23,8 @@ const V1_SCOPE: Readonly<Record<string, Scope>> = {
   "Dunning": ["RECHNUNGEN"],
   "Recurring": ["RECHNUNGEN"],
   "Income": ["RECHNUNGEN"],
+  "Shop": ["RECHNUNGEN"],
+  "ShopOrder": ["RECHNUNGEN"],
   "DocumentTemplate": ["RECHNUNGEN"],
   "EmailLog": ["RECHNUNGEN"],
   "PostalJob": ["RECHNUNGEN"],

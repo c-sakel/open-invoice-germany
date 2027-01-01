@@ -112,7 +112,15 @@ async function assertDownpaymentCreditable(tx: Prisma.TransactionClient, downpay
 export async function createPartialCreditNote(
   invoiceId: string,
   input: PartialCreditInput,
-  opts: { actor?: string; now?: Date; orgId: string },
+  opts: {
+    actor?: string;
+    now?: Date;
+    orgId: string;
+    /** Vor der Gutschrift in derselben Transaktion (z. B. erstattete Zahlung gegenbuchen). */
+    prepare?: (tx: Prisma.TransactionClient) => Promise<void>;
+    /** Nach allen Schreibvorgaengen in derselben Transaktion; Wurf = Gutschrift entsteht nicht. */
+    beforeCommit?: (tx: Prisma.TransactionClient, creditNoteId: string) => Promise<void>;
+  },
 ) {
   const now = opts.now ?? new Date();
   const actor = opts.actor ?? "system";
@@ -122,6 +130,7 @@ export async function createPartialCreditNote(
   const created = await withChangeLogRetry(() => dbInternal.$transaction(async (tx) => {
     // Zeilensperre (17b) schliesst das Fenster unter Postgres (SQLite: No-op).
     await lockRow(tx, "Invoice", invoiceId, opts.orgId);
+    await opts.prepare?.(tx);
     const original = await tx.invoice.findUnique({
       where: { id: invoiceId },
       select: {
@@ -351,6 +360,7 @@ export async function createPartialCreditNote(
       data: { creditNote: finalized.number },
     });
 
+    await opts.beforeCommit?.(tx, finalized.id);
     return { originalId: original.id, originalNumber: original.number, creditNote: finalized, offsetCents, refundDueCents };
   }));
   if (created.offsetCents > 0) cancelOpenAttemptsAfterCommit(opts.orgId, invoiceId);

@@ -431,7 +431,7 @@ Ist die Sichtung voll (500 Anlagen oder 2 GB), pausiert der Abruf, bis Anlagen e
 
 ### Belege direkt beim Anbieter abrufen (`Einstellungen → Plugins`)
 
-Plugins holen Rechnungen bei einem Anbieter ab und legen sie unter Belege ab (Kanal „Plugin“). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
+Plugins holen Rechnungen bei einem Anbieter ab und legen sie unter Belege ab (Kanal „Plugin“). Verkäufe aus deinem eigenen Shop gehören nicht hierher, sondern zu [Onlineshops](#6u-onlineshops-rechnungen--onlineshops). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
 
 **Tesla Supercharger** (nur Ladevorgänge; Abos wie Premium-Konnektivität sind nicht enthalten):
 
@@ -725,7 +725,7 @@ Wendest du die Kleinunternehmerregelung an (Standard-Steuerschema „Kleinuntern
 - **Verzugshinweis für Verbraucher (§ 286 Abs. 3 BGB):** `Einstellungen → Belege`, Abschnitt „Rechnungen an Verbraucher“, Schalter „Verzugshinweis auf Rechnungen an Verbraucher drucken“ (Standard aus). Eingeschaltet gilt er für neue Rechnungen an Kunden vom Typ Verbraucher; im Editor lässt er sich je Rechnung an- oder ausschalten. Er steht im PDF bei den Zahlungsbedingungen und im XML in BT-20. Beim Festschreiben wird die Wahl eingefroren; bereits festgeschriebene Rechnungen, Gutschriften und Stornos bleiben unverändert.
 
 ### Benachrichtigungen (Glocke oben rechts, `/benachrichtigungen`)
-Die Glocke im Kopfbereich zeigt die Anzahl ungelesener Benachrichtigungen und eine Kurzliste; „**Alle anzeigen**" führt zur vollständigen Liste. Benachrichtigt wirst du u. a. bei: Rechnung heute fällig, Rechnung überfällig, nächste Mahnstufe erreicht, Angebot läuft bald ab, E-Mail nicht zustellbar, wiederkehrende Rechnung fehlgeschlagen, Abo-Rechnung nicht versendet, Hintergrundaufgabe fehlgeschlagen, Webhook endgültig nicht zugestellt, ungültige E-Rechnung, OSS-Schwelle erreicht, Aktion nach Zahlungseingang ausgelöst oder fehlgeschlagen, Online-Zahlung zu prüfen (Überzahlung, Testzahlung, nicht gebucht), regelmäßige Ausgabe fehlt, Erinnerung an eine Kündigungsfrist. Unter „**Einstellungen → Benachrichtigungen**" schaltest du jeden dieser Typen einzeln an/aus (nicht abwählbar sind die Pflicht-Alarme, darunter „Abo-Rechnung nicht versendet“ und „Hintergrundaufgabe fehlgeschlagen“) und aktivierst optional einen **täglichen E-Mail-Digest** (eine Sammel-E-Mail statt einzelner Benachrichtigungen). Erzeugt werden Benachrichtigungen von einem dritten Scheduler-Job (`notifications`, nach `recurring`/`dunning`) — läuft automatisch mit dem eingebauten Scheduler/Cron aus Schritt 8, kein separater Aufruf nötig. Die **Alarm-Mail** (Standard an, abschaltbar unter „Einstellungen → Benachrichtigungen“) meldet Pflicht-Alarme und Zustellstörungen sofort an die Firmenadresse, höchstens einmal je Stunde; sie nennt nur die Art der Meldung, die Anzahl und einen Link, nie Kunden- oder Belegdaten. Fällt der Job `notifications` selbst aus (oder SMTP bzw. die Datenbank insgesamt), gibt es keine Mail, dann bleibt nur die Meldung in der App.
+Die Glocke im Kopfbereich zeigt die Anzahl ungelesener Benachrichtigungen und eine Kurzliste; „**Alle anzeigen**" führt zur vollständigen Liste. Benachrichtigt wirst du u. a. bei: Rechnung heute fällig, Rechnung überfällig, nächste Mahnstufe erreicht, Angebot läuft bald ab, E-Mail nicht zustellbar, wiederkehrende Rechnung fehlgeschlagen, Abo-Rechnung nicht versendet, Hintergrundaufgabe fehlgeschlagen, Webhook endgültig nicht zugestellt, ungültige E-Rechnung, OSS-Schwelle erreicht, Aktion nach Zahlungseingang ausgelöst oder fehlgeschlagen, Online-Zahlung zu prüfen (Überzahlung, Testzahlung, nicht gebucht), regelmäßige Ausgabe fehlt, Erinnerung an eine Kündigungsfrist, Bestellung aus dem Onlineshop zu prüfen, Abruf eines Onlineshops gestört. Unter „**Einstellungen → Benachrichtigungen**" schaltest du jeden dieser Typen einzeln an/aus (nicht abwählbar sind die Pflicht-Alarme, darunter „Abo-Rechnung nicht versendet“ und „Hintergrundaufgabe fehlgeschlagen“) und aktivierst optional einen **täglichen E-Mail-Digest** (eine Sammel-E-Mail statt einzelner Benachrichtigungen). Erzeugt werden Benachrichtigungen von einem dritten Scheduler-Job (`notifications`, nach `recurring`/`dunning`) — läuft automatisch mit dem eingebauten Scheduler/Cron aus Schritt 8, kein separater Aufruf nötig. Die **Alarm-Mail** (Standard an, abschaltbar unter „Einstellungen → Benachrichtigungen“) meldet Pflicht-Alarme und Zustellstörungen sofort an die Firmenadresse, höchstens einmal je Stunde; sie nennt nur die Art der Meldung, die Anzahl und einen Link, nie Kunden- oder Belegdaten. Fällt der Job `notifications` selbst aus (oder SMTP bzw. die Datenbank insgesamt), gibt es keine Mail, dann bleibt nur die Meldung in der App.
 
 ### Aktionen nach Zahlungseingang (`Einstellungen → Nach Zahlungseingang`)
 
@@ -1418,14 +1418,48 @@ Für alles Geld, dessen Rechnung nicht in diesem Programm entstanden ist. Geht a
 | Art | Umsatzsteuer |
 |---|---|
 | Rechnung aus einem anderen Programm, Korrektur dazu | wie auf der Rechnung |
-| Verkauf über einen Marktplatz | voller Verkaufspreis mit Steuer, nicht die gekürzte Auszahlung; die Gebühr erfasst du getrennt unter `Belege` (siehe [Grenzen](LIMITATIONEN.md#einnahmen-ohne-eigene-rechnung)) |
+| Verkauf über einen Onlineshop oder Marktplatz (von selbst: [Onlineshops](#6u-onlineshops-rechnungen--onlineshops)) | voller Verkaufspreis mit Steuer, nicht die gekürzte Auszahlung; die Gebühr erfasst du getrennt unter `Belege` (siehe [Grenzen](LIMITATIONEN.md#einnahmen-ohne-eigene-rechnung)) |
 | Zinsen | keine |
 | Erstattung, Zuschuss, sonstige Einnahme | meist keine; im Zweifel die Kanzlei fragen |
 
 - **Zahlung:** auf der Seite der Einnahme eintragen oder unter `Zahlungen` den Vorschlag aus dem Kontoauszug übernehmen. Überfällige stehen in der Liste unter „Überfällig“. Mahnungen gibt es hier nicht.
 - **Schon erfasst?** Dieselbe Datei nimmt das Programm nicht zweimal an. Gibt es dieselbe Rechnung schon als eigene, lässt sie sich nicht buchen. Sieht etwas nur ähnlich aus, warnt es und du bestätigst.
 - **Falsch gebucht?** „Buchung aufheben“ macht daraus wieder einen Entwurf, solange keine Zahlung eingetragen ist.
+- **An Privatleute in einem anderen EU-Land verkauft**, mit der Steuer dieses Landes (OSS): „Mit der Steuer eines anderen EU-Lands“ ankreuzen und das Land wählen. Der Umsatz steht dann in der [OSS-Meldung](#oss-meldung-steuern--oss-meldung).
 - **Anlagegut verkauft** (Auto, Maschine): nicht hier, sondern unter `Anlagen`.
+
+---
+
+## 6u. Onlineshops (`Rechnungen → Onlineshops`)
+
+Holt die Bestellungen aus deinem Shop und macht daraus Rechnungen oder Einnahmen. Es geht mit **WooCommerce**, **Shopify** und **Shopware 6**, bei **Amazon** über eine Datei. Das Programm liest nur, in deinem Shop ändert es nichts.
+
+**Verbinden in drei Schritten**
+
+1. `Rechnungen → Onlineshops → Shop verbinden`, deinen Shop wählen. Die Seite zeigt Klick für Klick, wo du im Shop die Schlüssel bekommst.
+2. Schlüssel eintragen und **„Verbinden und testen“**. Passt etwas nicht, steht dort, was zu tun ist.
+3. Auswählen, was aus einer Bestellung wird. Darunter siehst du deine letzten fünf Bestellungen und was daraus würde. Erst mit **„Einschalten“** geht es los.
+
+| Wer schreibt die Rechnung an den Käufer? | Was hier passiert |
+|---|---|
+| **Ich schreibe sie hier** | Aus jeder bezahlten Bestellung wird eine Rechnung, als Entwurf (Standard) oder gleich fertig. Per E-Mail geht sie nur hinaus, wenn du das eigens ankreuzt. |
+| **Der Shop schreibt sie** | Nur der Umsatz kommt als Einnahme dazu, je Bestellung einzeln oder als ein Betrag je Tag, getrennt nach Steuersatz und Land. Ohne Häkchen bei „Gleich buchen“ bleibt es ein Entwurf. |
+
+- **Ab welchem Tag?** Nimm einen Tag, ab dem du noch nichts erfasst hast. Sonst zählt der Umsatz doppelt.
+- **Neue Bestellungen** kommen alle 30 Minuten von selbst oder mit „Jetzt abrufen“. Jede Bestellung gibt es hier nur einmal, auch wenn ein Abruf mittendrin abbricht.
+- **Vorkasse und Rechnungskauf:** Eine Bestellung, auf deren Zahlung der Shop noch wartet, steht unter „Wartet“.
+- **Steuer:** Das Programm nimmt Satz und Betrag aus der Bestellung und prüft, ob sie zu Land und Käufer passen: Kleinunternehmer, Firmen mit USt-IdNr., Privatkunden in der EU ([OSS](#oss-meldung-steuern--oss-meldung)), Verkauf außerhalb der EU.
+- **Bitte prüfen:** Was nicht eindeutig ist, wird nicht gebucht. Der Grund steht dabei. Du kannst einen Entwurf anlegen, es noch einmal versuchen oder „Ich kümmere mich selbst“ wählen. Die Glocke meldet neue Fälle.
+- **Bezahlt mit PayPal, Karte und ähnlichem:** Die Rechnung gilt gleich als bezahlt, das Geld liegt bis zur Auszahlung auf dem Konto Geldtransit. Hast du PayPal hier als Konto verbunden, schalte „Bezahlte Bestellungen als bezahlt eintragen“ aus, sonst zählt die Zahlung doppelt. Überweisungen findet der Bankabgleich.
+- **Erstattung im Shop:** Schreibst du Rechnungen gleich fertig, entsteht die Gutschrift von selbst. Sonst erscheint der Fall unter „Bitte prüfen“ mit dem Knopf „Gutschrift schreiben“. Einnahmen werden von selbst berichtigt.
+- **Gebühren:** Nennt der Shop sie (WooCommerce, Shopify Payments), zeigt die Seite die Summe je Monat. Lade dazu die Abrechnung des Zahlungsdienstes unter `Belege` hoch, dann zählt die Gebühr als Ausgabe.
+- **Artikel und Lager** (unter „Artikel, Lager und mehr“, ab Werk aus): Artikel aus dem Shop übernehmen und verkaufte Ware hier abbuchen. Zugeordnet wird über die Artikelnummer.
+
+**Amazon:** Lade im Seller Central jeden Monat den „Umsatzsteuer-Transaktionsbericht“ herunter und ziehe ihn auf die Seite des Shops. Dieselbe Datei noch einmal schadet nicht. Rechnungen an die Käufer schreibt Amazon, hier landet der Umsatz.
+
+**eBay** lässt sich noch nicht verbinden. Trage die Verkäufe unter `Rechnungen → Andere Einnahmen` ein, gern als eine Summe je Monat.
+
+**Wichtig:** Die Anbindungen sind nach den Beschreibungen der Anbieter gebaut und bisher nur mit nachgebauten Shops geprüft. Sieh dir nach dem Einschalten die ersten Belege genau an und lass sie zuerst als Entwurf entstehen. Alles, was nicht geht: [Grenzen](LIMITATIONEN.md#onlineshops).
 
 ---
 

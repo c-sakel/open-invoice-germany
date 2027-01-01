@@ -24,6 +24,10 @@ import { INCOME_KIND_LABEL, INCOME_KINDS, INCOME_SCHEME_LABEL, INCOME_TAX_RATES,
 import { formatCents } from "@/lib/money";
 import { fromCents } from "@/lib/editor/parse";
 import { formatTaxRate } from "@/lib/tax-rate";
+import { countryOptions } from "@/lib/countries";
+import { EU_COUNTRY_CODES } from "@/lib/tax";
+import { OSS_KIND_LABEL, OSS_KINDS, type OssKind } from "@/domain/oss/classify";
+import { standardRateBasisPoints } from "@/domain/oss/standard-rates";
 import { defaultScheme, editRow, emptyRow, isSale, KIND_HINT, rowOf, rowsGross, rowsToLines, type AmountRow } from "./income-ui";
 
 export interface IncomeFormValues {
@@ -37,6 +41,8 @@ export interface IncomeFormValues {
   customerName: string | null;
   buyerName: string;
   buyerVatId: string;
+  buyerCountry: string | null;
+  ossKind: OssKind | null;
   taxScheme: IncomeTaxScheme | null;
   lines: { taxRate: number; netCents: number; taxCents: number }[];
   description: string;
@@ -49,6 +55,8 @@ export interface CorrectionOption {
   id: string;
   label: string;
   taxScheme: string;
+  ossKind: OssKind | null;
+  buyerCountry: string | null;
   customerId: string | null;
   customerName: string | null;
 }
@@ -76,6 +84,8 @@ interface Props {
 const MISSING: Readonly<Record<string, string>> = {
   number: "die Rechnungsnummer", issueDate: "das Datum", customerId: "der Kunde", description: "von wem oder wofür das Geld ist", taxScheme: "die Auswahl bei Umsatzsteuer",
 };
+
+const EU_OPTIONS = countryOptions().filter((c) => c.id !== "DE" && EU_COUNTRY_CODES.has(c.id));
 
 const area = "space-y-4 card p-4 sm:p-5";
 const full = `${inputCls} w-full min-w-0`;
@@ -109,6 +119,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
   const busy = saving || other.pending;
   const hasTax = v.taxScheme === null || schemeHasTax(v.taxScheme);
   const eu = v.taxScheme === "IG_LIEFERUNG" || v.taxScheme === "IG_LEISTUNG";
+  const oss = v.ossKind !== null && v.taxScheme === "REGULAR";
   const invoiceLike = v.kind === "INVOICE" || v.kind === "CREDIT_NOTE";
   const showDelivery = isSale(v.kind) || (v.kind === "OTHER" && v.taxScheme !== null && v.taxScheme !== "NONE");
   const at = (path: string): string | null => (problem?.path === path ? problem.text : null);
@@ -128,7 +139,15 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
       const sum = hasTax ? rowsGross(rows) : null;
       setRows(sum !== null ? [{ ...emptyRow(0), gross: sum > 0 ? fromCents(sum) : "" }] : [editRow({ ...emptyRow(), gross: rows[0]?.gross ?? "" }, "rate", "19")]);
     }
+    if (scheme !== "REGULAR") setV((cur) => ({ ...cur, ossKind: null }));
     set("taxScheme", scheme);
+  }
+
+  /** Steuer des Kaeuferlands: mit dem Land kommt sein normaler Steuersatz, er bleibt aenderbar. */
+  function changeOss(on: boolean, country: string | null) {
+    const rate = on && country ? (standardRateBasisPoints(country, new Date()) ?? 1900) / 100 : 19;
+    setV((cur) => ({ ...cur, ossKind: on ? (cur.ossKind ?? "GOODS") : null, buyerCountry: on ? country : null }));
+    if (!on || country) setRows((cur) => cur.map((r) => editRow(r, "rate", String(rate))));
   }
 
   function changeKind(kind: IncomeKind) {
@@ -143,8 +162,9 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
     if (o.customerId !== null) {
       if (o.customerName) names.current.set(o.customerId, o.customerName);
       set("customerId", o.customerId);
-    }
+    } else set("buyerName", o.customerName ?? "");
     changeScheme(o.taxScheme as IncomeTaxScheme);
+    setV((cur) => ({ ...cur, ossKind: o.ossKind, buyerCountry: o.buyerCountry }));
   }
 
   const loadSelected = useCallback(async (cid: string) => {
@@ -170,7 +190,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
           savedId,
           {
             kind: v.kind, number: v.number, issueDate: v.issueDate || null, deliveryDate: showDelivery ? v.deliveryDate || null : null, deliveryEnd: showDelivery ? v.deliveryEnd || null : null,
-            dueDate: v.kind === "CREDIT_NOTE" ? null : v.dueDate || null, customerId: v.customerId, buyerName: v.buyerName, buyerVatId: v.buyerVatId, taxScheme: v.taxScheme, lines,
+            dueDate: v.kind === "CREDIT_NOTE" ? null : v.dueDate || null, customerId: v.customerId, buyerName: v.buyerName, buyerVatId: oss ? "" : v.buyerVatId, buyerCountry: v.buyerCountry, ossKind: oss ? v.ossKind : null, taxScheme: v.taxScheme, lines,
             description: v.description, note: v.note, correctsId: v.kind === "CREDIT_NOTE" ? v.correctsId : null, ...(costCenters.length > 0 ? { costCenterId: v.costCenterId } : {}),
           },
           { book, acknowledgeDuplicate: acknowledged, paidAt: paid && v.kind !== "CREDIT_NOTE" ? paidAt : null },
@@ -357,6 +377,40 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
         ) : (
           schemeSelect
         )}
+        {v.taxScheme === "REGULAR" && isSale(v.kind) ? (
+          <div className="space-y-3 text-sm">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1 h-4 w-4" checked={oss} onChange={(e) => changeOss(e.target.checked, v.buyerCountry)} />
+              <span>
+                <span className="font-medium text-ink-soft">Mit der Steuer eines anderen EU-Lands</span>
+                <span className="block text-xs text-ink-muted">Nur bei Verkäufen an Privatleute, wenn du den One-Stop-Shop (OSS) nutzt.</span>
+              </span>
+            </label>
+            {oss ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Land des Käufers" error={at("buyerCountry")}>
+                  <select className={full} value={v.buyerCountry ?? ""} onChange={(e) => changeOss(true, e.target.value || null)}>
+                    <option value="">Bitte wählen</option>
+                    {EU_OPTIONS.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Was hast du verkauft?">
+                  <select className={full} value={v.ossKind ?? "GOODS"} onChange={(e) => set("ossKind", e.target.value === "SERVICE" ? "SERVICE" : "GOODS")}>
+                    {OSS_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {OSS_KIND_LABEL[k]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {eu ? (
           <Field label="USt-IdNr. des Kunden" error={at("buyerVatId")} hint="Leer lassen, wenn sie beim Kunden gespeichert ist.">
             <input className={full} maxLength={30} value={v.buyerVatId} onChange={(e) => set("buyerVatId", e.target.value)} />
@@ -374,6 +428,9 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
                   <legend className="sr-only">Beträge{suffix}</legend>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <Field label="Steuersatz">
+                      {oss ? (
+                        <input type="number" min={0} max={100} step="0.1" className={`${full} text-right`} value={r.rate} onChange={(e) => change("rate", e.target.value)} />
+                      ) : (
                       <select className={full} value={r.rate} onChange={(e) => change("rate", e.target.value)}>
                         {rates.map((x) => (
                           <option key={x} value={x}>
@@ -381,6 +438,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
                           </option>
                         ))}
                       </select>
+                      )}
                     </Field>
                     <Field label="Brutto">
                       <input className={`${full} text-right`} inputMode="decimal" value={r.gross} placeholder="0,00" onChange={(e) => change("gross", e.target.value)} />

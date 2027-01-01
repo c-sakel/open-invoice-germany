@@ -42,6 +42,6 @@ export const spec = {
     request: { body: incomeSaveSchema },
     response: apiDataResponseSchema(incomeDetailSchema),
     errors: [400, 401, 403, 422, 429],
-    errorNotes: { 422: "CUSTOMER_NOT_FOUND, SCHEME_NOT_ALLOWED, DELIVERY_INVALID, DUE_BEFORE_ISSUE oder CORRECTION_TARGET; Code in error.reason, Feld in error.details.field." },
+    errorNotes: { 422: "CUSTOMER_NOT_FOUND, SCHEME_NOT_ALLOWED, DELIVERY_INVALID, DUE_BEFORE_ISSUE, OSS_COUNTRY oder CORRECTION_TARGET; Code in error.reason, Feld in error.details.field." },
   },
 } satisfies Record<string, RouteSpec>;

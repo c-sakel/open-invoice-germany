@@ -24,6 +24,7 @@ const JOB_LABELS: Record<string, string> = {
   archive: "Belegarchiv",
   mailbox: "Rechnungs-Postfach",
   plugins: "Belegquellen",
+  shops: "Onlineshops",
   extraction: "Belege auslesen",
   "bank-fetch": "Kontoabruf",
   "online-payments": "Online-Zahlungen",

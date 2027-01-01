@@ -42,8 +42,8 @@ export async function savePaymentMethodAction(_prev: ActionResult, fd: FormData)
   };
 
   try {
-    const org = await requireActionOrg("owner");
-    await savePaymentMethod(org.id, id, raw, { actor: await requireSessionActor("owner") });
+    const org = await requireActionOrg();
+    await savePaymentMethod(org.id, id, raw, { actor: await requireSessionActor() });
   } catch (e) {
     if (e instanceof PaymentMethodNotFoundError) return { ok: false, error: "Zahlungsmethode nicht gefunden." };
     if (e instanceof SystemPaymentMethodProtectedError) return { ok: false, error: e.message };
@@ -60,7 +60,7 @@ export async function deletePaymentMethodAction(_prev: ActionResult, fd: FormDat
   if (!id) return { ok: false, error: "Zahlungsmethode nicht gefunden." };
 
   try {
-    const org = await requireActionOrg("owner");
+    const org = await requireActionOrg();
     await deletePaymentMethod(org.id, id);
   } catch (e) {
     if (e instanceof PaymentMethodNotFoundError) return { ok: false, error: "Zahlungsmethode nicht gefunden." };

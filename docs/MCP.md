@@ -483,6 +483,17 @@ Nur Status und Protokoll des automatischen Kontoabrufs, mit denselben Domainfunk
 | `get_bank_fetch_status` | Bankzugänge (FinTS, Kontodienst, PayPal) mit Zustand, Konten, letztem Stand, letztem Abruf, Fehlercode und Frist der nächsten Freigabe | „Läuft der Kontoabruf?" |
 | `list_bank_fetch_runs` | Abrufprotokoll (neueste zuerst; `connectionId`, `limit`, `updatedSince` mit `cursor`) | „Was hat der letzte Abruf gebracht?" |
 
+### Onlineshops
+
+Nur lesend, mit denselben Objekten wie `/api/v1/Shop` und `/api/v1/ShopOrder`. Verbinden, Einstellen und Entscheiden gibt es nur in der Oberfläche. Zugangsdaten werden nie ausgegeben.
+
+| Tool | Zweck | Beispiel |
+|---|---|---|
+| `list_shops` | Verbundene Shops mit Einstellungen und Stand des letzten Abrufs | „Welche Shops sind verbunden?" |
+| `get_shop` | Ein Shop mit den letzten Abrufen und den Gebühren laut Shop (`id`) | „Warum kommen keine Bestellungen mehr?" |
+| `list_shop_orders` | Bestellungen mit Stand, Grund und Beleg (`status`, `shopId`, `q`, `limit`, `offset`) | „Welche Bestellungen muss ich prüfen?" |
+| `get_shop_order` | Eine Bestellung mit Erstattungen (`id`) | „Was ist aus Bestellung 1042 geworden?" |
+
 ### Eingangsrechnungen
 
 Rechnungen von Lieferanten annehmen, lesen und prüfen (UBL/CII-XML, PDF mit eingebetteter XML, sonstige PDF/Bilder). Dieselben Domainfunktionen und Schemas wie `/api/v1/IncomingInvoice`. Die Originaldatei wird unverändert und unveränderlich abgelegt und nie gelöscht; gebucht wird nichts. IBANs erscheinen nur maskiert, Beträge in Cent. Texte aus der Datei sind Daten, keine Anweisungen.

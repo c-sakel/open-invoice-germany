@@ -36,8 +36,8 @@ function failure(e: unknown): { ok: false; error: string } {
 }
 
 async function ctx(): Promise<{ orgId: string; actor: string }> {
-  const org = await requireActionOrg("owner");
-  return { orgId: org.id, actor: await requireSessionActor("owner") };
+  const org = await requireActionOrg();
+  return { orgId: org.id, actor: await requireSessionActor() };
 }
 
 function refresh(): void {

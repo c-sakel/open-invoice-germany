@@ -525,7 +525,7 @@ Jede Rechnungsantwort trägt `smallAmount` (Kleinbetragsrechnung, § 33 UStDV, n
 
 ### OSS-Meldung (`GET /api/v1/Report/ossReturn`)
 
-`GET /api/v1/Report/ossReturn?year=2027&quarter=1` (Scope `read`) liefert die Werte der OSS-Meldung eines Quartals (EU-Regelung, § 18j UStG) aus den Rechnungen, auch ohne eingeschaltete Buchhaltung (gleicher Kern wie das MCP-Tool `get_oss_return`). Antwort `{ data }` mit `dueOn`, `ended`, `nil` (Nullmeldung), `rows` (je `countryCode`, `kind` `SERVICE` | `GOODS`, `rateBasisPoints`, `rateType`: `netCents`, `taxCents`), `corrections` (je früherem `year`/`quarter` und Land: `beforeTaxCents`, `afterTaxCents`, `diffTaxCents`), `balances` je Land, `netCents`, `taxCents`, `correctionCents`, `payableCents` (Guthaben einzelner Länder mindern die Zahlung nicht), `undecided` (Rechnungen mit offener Rückfrage, nicht in den Summen), `notices` (`code`, `text`), `valuesSha256` und `submission` (`at`, `by`, `changed` oder `null`). Griechenland steht hier als `GR`, in der Importdatei des Portals als `EL`. `404`, wenn kein One-Stop-Shop eingestellt ist oder das Quartal vor dem Beginn liegt. Einstellen und Markieren gehen nur in der Oberfläche.
+`GET /api/v1/Report/ossReturn?year=2027&quarter=1` (Scope `read`) liefert die Werte der OSS-Meldung eines Quartals (EU-Regelung, § 18j UStG) aus Rechnungen und sonstigen Einnahmen, auch ohne eingeschaltete Buchhaltung (gleicher Kern wie das MCP-Tool `get_oss_return`). Antwort `{ data }` mit `dueOn`, `ended`, `nil` (Nullmeldung), `rows` (je `countryCode`, `kind` `SERVICE` | `GOODS`, `rateBasisPoints`, `rateType`: `netCents`, `taxCents`), `corrections` (je früherem `year`/`quarter` und Land: `beforeTaxCents`, `afterTaxCents`, `diffTaxCents`), `balances` je Land, `netCents`, `taxCents`, `correctionCents`, `payableCents` (Guthaben einzelner Länder mindern die Zahlung nicht), `undecided` (Rechnungen mit offener Rückfrage, nicht in den Summen), `notices` (`code`, `text`), `valuesSha256` und `submission` (`at`, `by`, `changed` oder `null`). Griechenland steht hier als `GR`, in der Importdatei des Portals als `EL`. `404`, wenn kein One-Stop-Shop eingestellt ist oder das Quartal vor dem Beginn liegt. Einstellen und Markieren gehen nur in der Oberfläche.
 
 ### Umsatzgrenzen der Kleinunternehmerregelung (`GET /api/v1/Report/smallBusiness`)
 
@@ -1057,6 +1057,19 @@ Rechnungen anderer Programme und sonstige Einnahmen. Der eigene Nummernkreis ble
 | `GET /api/v1/Income/{id}/file` | Originaldatei |
 
 Der genaue Grund eines Fehlers steht in `error.reason`, das Feld in `error.details.field`. Lesen mit Scope `read`, alles andere mit `write`.
+
+## Onlineshops
+
+Nur lesend (Scope `read`). Verbinden, Einstellen, Abrufen und Entscheiden gibt es nur in der Oberfläche unter `/shops`. Zugangsdaten werden nie ausgegeben. Beträge in Integer-Cent.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/Shop` | Verbundene Shops (`provider`: `WOOCOMMERCE`, `SHOPIFY`, `SHOPWARE`, `AMAZON`) mit Einstellungen und Stand des letzten Abrufs |
+| `GET /api/v1/Shop/{id}` | zusätzlich `runs` (die letzten 10 Abrufe, Fehler im Klartext) und `fees` (Gebühren laut Shop je Monat und Zahlungsart; nicht gebucht) |
+| `GET /api/v1/ShopOrder` | Bestellungen, neueste zuerst. Query `status` (`all` Standard, `review`, `open`, `done`, `ignored`), `shopId`, `q` (Bestellnummer, Käufer, Kennung der Zahlung, Betrag), `limit` (höchstens 100), `offset` |
+| `GET /api/v1/ShopOrder/{id}` | Bestellung mit `state`, `problem` (`code`, `message`), `invoice` oder `income`, Zahlungsart, `transactionId` und `refunds` |
+
+`state`: `WAITING` (wartet im Shop auf die Zahlung), `OPEN` (wird verarbeitet), `REVIEW` (bitte prüfen), `DONE` (Beleg angelegt), `IGNORED` (nicht übernommen), `FAILED` (Fehler). `needsUser` ist auch dann `true`, wenn nur eine Erstattung wartet.
 
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 

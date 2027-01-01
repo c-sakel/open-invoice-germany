@@ -26,6 +26,8 @@ const PATH_SCOPE: Readonly<Record<string, Scope>> = {
   "/abos": ["RECHNUNGEN"],
   "/mahnwesen": ["RECHNUNGEN"],
   "/einnahmen": ["RECHNUNGEN"],
+  "/shops": ["RECHNUNGEN"],
+  "/api/shops": ["RECHNUNGEN"],
   "/vorlagen": ["RECHNUNGEN"],
   "/emails": ["RECHNUNGEN"],
   // Anhaenge haengen an einem Beleg oder an einem Kunden; die Route prueft den genauen Bereich (ATTACHMENT_SCOPE).
@@ -116,6 +118,7 @@ const METHOD_SCOPE: Readonly<Record<string, Scope>> = {
 const ACTION_SCOPE: Readonly<Record<string, Scope>> = {
   invoices: ["RECHNUNGEN"],
   income: ["RECHNUNGEN"],
+  shop: ["RECHNUNGEN"],
   "income#payIncomeFromBankAction": ["RECHNUNGEN", "BANK"],
   postal: ["RECHNUNGEN"],
   tags: TEXTS,

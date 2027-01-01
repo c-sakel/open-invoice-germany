@@ -1,5 +1,5 @@
 /**
- * OSS-Meldung eines Quartals aus den Rechnungen (nur lesend). Die Auswertung braucht keine eingeschaltete Buchhaltung; sie nutzt
+ * OSS-Meldung eines Quartals aus Rechnungen und Einnahmen ohne eigene Rechnung (nur lesend). Die Auswertung braucht keine eingeschaltete Buchhaltung; sie nutzt
  * dieselbe Einordnung wie der Buchungslauf (`classify.ts`).
  *
  * Abschlagsrechnungen zählen erst mit der Schlussrechnung (Hinweis in der Meldung). Skonto und dessen Gegenbuchung mindern bzw.
@@ -81,7 +81,40 @@ async function load(orgId: string, config: OssConfig & { since: Date }, submitte
   const out: Loaded = { events: [], undecided: [], submitted, withoutEur: [], unreadable: [], foreignCurrency: [], bookedGerman: [], openDownpayments: [] };
   const ids = await candidateIds(orgId, config.since);
   for (const chunk of chunkIds(ids, 300)) await loadChunk(orgId, config, chunk, out);
+  await loadIncomes(orgId, config.since, out);
   return out;
+}
+
+/** Einnahmen ohne eigene Rechnung im One-Stop-Shop, z. B. Verkaeufe aus einem Onlineshop; Korrekturen und Skonto mindern. */
+async function loadIncomes(orgId: string, since: Date, out: Loaded): Promise<void> {
+  const rows = await dbInternal.externalIncome.findMany({
+    where: { orgId, status: "CONFIRMED", ossKind: { not: null }, buyerCountry: { not: null }, issueDate: { not: null } },
+    select: {
+      kind: true, issueDate: true, deliveryDate: true, buyerCountry: true, ossKind: true, confirmedAt: true, createdAt: true, grossCents: true, lines: { select: { taxRate: true, netCents: true, taxCents: true } },
+      corrects: { select: { issueDate: true, deliveryDate: true } },
+      payments: { where: { skontoCents: { gt: 0 } }, select: { skontoCents: true, paidAt: true, createdAt: true, reversesPaymentId: true } },
+    },
+  });
+  for (const r of rows) {
+    if (r.issueDate === null || r.buyerCountry === null) continue;
+    const sign = r.kind === "CREDIT_NOTE" ? -1 : 1;
+    // Eine Korrektur berichtigt den Zeitraum der urspruenglichen Lieferung.
+    const supply = r.corrects ? (r.corrects.deliveryDate ?? r.corrects.issueDate ?? r.issueDate) : (r.deliveryDate ?? r.issueDate);
+    if (berlinDateKey(supply) < berlinDateKey(since)) continue;
+    const base = { period: quarterOf(supply), countryCode: r.buyerCountry, kind: r.ossKind === "GOODS" ? ("GOODS" as const) : ("SERVICE" as const) };
+    for (const l of r.lines) out.events.push({ ...base, docDay: berlinDateKey(r.issueDate), recordedAt: r.confirmedAt ?? r.createdAt, rateBasisPoints: rateToBasisPoints(l.taxRate), netCents: sign * l.netCents, taxCents: sign * l.taxCents });
+    for (const p of r.payments) {
+      const shares = allocateProportional(p.skontoCents, r.lines.map((l) => l.netCents + l.taxCents));
+      r.lines.forEach((l, i) => {
+        const share = shares[i] ?? 0;
+        const gross = l.netCents + l.taxCents;
+        if (share === 0 || gross <= 0) return;
+        const tax = mulDivRoundHalfUp(share, l.taxCents, gross);
+        const dir = p.reversesPaymentId === null ? -1 : 1;
+        out.events.push({ ...base, docDay: berlinDateKey(p.paidAt), recordedAt: p.createdAt, rateBasisPoints: rateToBasisPoints(l.taxRate), netCents: dir * (share - tax), taxCents: dir * tax });
+      });
+    }
+  }
 }
 
 async function loadChunk(orgId: string, config: OssConfig & { since: Date }, ids: readonly string[], out: Loaded): Promise<void> {

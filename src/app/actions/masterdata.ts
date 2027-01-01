@@ -33,7 +33,7 @@ function str(fd: FormData, key: string): string | undefined {
 
 // ── Organisation ─────────────────────────────────────────────────────────
 export async function saveOrganization(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
-  const actor = await requireSessionActor("owner");
+  const actor = await requireSessionActor();
   const parsed = organizationSchema.safeParse({
     legalName: str(fd, "legalName"),
     ownerName: str(fd, "ownerName"),

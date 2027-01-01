@@ -59,6 +59,8 @@ export const TODO_SCOPE: Readonly<Record<TodoKey, Scope>> = {
 };
 
 export const NOTIFICATION_SCOPE: Readonly<Record<NotificationType, Scope>> = {
+  SHOP_REVIEW: ["RECHNUNGEN"],
+  SHOP_ERROR: ["RECHNUNGEN"],
   INVOICE_DUE_TODAY: ["RECHNUNGEN"],
   INVOICE_OVERDUE: ["RECHNUNGEN"],
   DUNNING_STAGE_REACHED: ["RECHNUNGEN"],

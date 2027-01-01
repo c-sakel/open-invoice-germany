@@ -14,8 +14,8 @@ export type SavePortalSettingsResult = { ok: true; settings: PortalSettingsView 
 
 export async function savePortalSettingsAction(input: unknown): Promise<SavePortalSettingsResult> {
   try {
-    const org = await requireActionOrg("owner");
-    const actor = await requireSessionActor("owner");
+    const org = await requireActionOrg();
+    const actor = await requireSessionActor();
     await savePortalSettings(org.id, input, actor);
     revalidatePath("/einstellungen/kundenportal");
     revalidatePath("/kunden/[id]", "page");
