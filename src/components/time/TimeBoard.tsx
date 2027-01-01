@@ -17,6 +17,7 @@ import { fromCents } from "@/lib/editor/parse";
 import { formatCents } from "@/lib/money";
 import { TimeForm, type TimeDraft } from "./TimeForm";
 import { TimerCard, type TimerView } from "./TimerCard";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 const sum = (rows: readonly TimeRow[], pick: (r: TimeRow) => number): number => rows.reduce((s, r) => s + pick(r), 0);
 const groupBy = (rows: readonly TimeRow[], key: (r: TimeRow) => string): TimeRow[][] => {
@@ -95,7 +96,7 @@ export function TimeBoard({ timer, open, done, rates, today, limitReached }: { t
         <ActionNote note={note} />
       </div>
 
-      {open.length === 0 && <p className="rounded-[var(--radius-card)] bg-well px-4 py-8 text-center text-sm text-ink-soft">Keine offenen Zeiten.</p>}
+      {open.length === 0 && <EmptyState text="Keine offenen Zeiten." />}
       {groupBy(open, (r) => r.customerId).map((rows) => (
         <Card key={rows[0]!.customerId} title={rows[0]!.customerName} action={<span className="shrink-0 text-sm text-ink-muted tabular-nums">{durationLabel(sum(rows, (r) => r.minutes))}</span>}>
           <ul className="divide-y divide-rule text-sm">{rows.map((r) => line(r, true))}</ul>

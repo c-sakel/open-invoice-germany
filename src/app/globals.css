@@ -172,6 +172,10 @@ body {
     0 0 0 2px var(--color-focus),
     0 0 0 6px color-mix(in srgb, var(--color-focus) 16%, transparent);
 }
+/* Auf grauem Grund hebt sich das Feld weiß ab. */
+:is(.bg-well, .bg-well\/60) :is(input:not([type="checkbox"], [type="radio"]), select, textarea).border:not(:focus) {
+  background-color: var(--color-sheet);
+}
 :is(input, select, textarea).border:disabled {
   opacity: 0.6;
 }
