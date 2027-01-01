@@ -174,6 +174,7 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   "/einstellungen/post": "owner",
   "/einstellungen/postfach": "owner",
   "/einstellungen/pruefung": "owner",
+  "/einstellungen/pruefung/archiv": "owner",
   "/einstellungen/pruefung/protokoll": "owner",
   "/einstellungen/pruefung/export": "owner",
   "/einstellungen/pruefung/verfahrensdokumentation": "owner",

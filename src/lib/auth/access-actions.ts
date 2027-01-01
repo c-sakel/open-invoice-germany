@@ -43,6 +43,15 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     reverseIncomePaymentAction: "work",
     payIncomeFromBankAction: "work",
   },
+  "src/app/actions/external-archive.ts": {
+    saveExternalArchiveAction: "owner",
+    testExternalArchiveAction: "owner",
+    runExternalArchiveAction: "owner",
+    retryExternalArchiveAction: "owner",
+    restoreExternalArchiveAction: "owner",
+    pauseExternalArchiveAction: "owner",
+    removeExternalArchiveAction: "owner",
+  },
   "src/app/actions/shop.ts": {
     connectShopAction: "owner",
     saveShopAction: "owner",

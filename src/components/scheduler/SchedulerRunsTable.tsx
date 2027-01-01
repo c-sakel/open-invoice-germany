@@ -34,6 +34,7 @@ const JOB_LABELS: Record<string, string> = {
   notifications: "Benachrichtigungen",
   webhooks: "Webhooks",
   audit: "Änderungsprotokoll prüfen",
+  "external-archive": "Zweites Archiv",
   cleanup: "Aufräumen",
 };
 const STATUS_LABELS: Record<string, string> = { RUNNING: "läuft", OK: "erledigt", FAILED: "Fehler" };

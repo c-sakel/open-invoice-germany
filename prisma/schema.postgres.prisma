@@ -106,6 +106,7 @@ model Organization {
   inboundMailMessages     InboundMailMessage[]
   inboundMailAttachments  InboundMailAttachment[]
   pluginConnections       PluginConnection[]
+  externalArchives        ExternalArchive[]
   shopConnections         ShopConnection[]
   shopOrders              ShopOrder[]
   shopRefunds             ShopRefund[]
@@ -842,6 +843,67 @@ model ControlState {
   checkedAt    DateTime
   resultJson   String
   notifiedJson String   @default("[]")
+}
+
+/// Zweites Archiv in einem S3-Speicher: Verbindung und Stand. Je Firma hoechstens eine Zeile, die nicht REPLACED ist; bei einem anderen
+/// Bucket entsteht eine neue, die alte bleibt als Nachweis stehen (ohne Zugangsdaten).
+model ExternalArchive {
+  id            String                @id @default(cuid())
+  orgId         String
+  org           Organization          @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  status        String                @default("ACTIVE") // ACTIVE | PAUSED | REPLACED
+  provider      String // HETZNER | AWS | OTHER (nur Anzeige)
+  endpoint      String // https://rechner[:port]
+  region        String
+  bucket        String
+  folder        String // Ordner im Bucket, ohne Schraegstrich am Ende
+  lockMode      String // COMPLIANCE | GOVERNANCE | NONE
+  secretsEnc    String? // JSON { accessKey, secretKey }; NULL = getrennt
+  testedAt      DateTime? // letzter vollstaendiger Verbindungstest
+  plannedAt     DateTime? // letzte Suche nach neuen Dateien
+  logDay        String? // Berliner Tag (JJJJ-MM-TT) des letzten Protokollauszugs
+  lastRunAt     DateTime?
+  lastSuccessAt DateTime? // letzter Lauf ohne Stoerung
+  lastError     String? // nur Fehlercode
+  createdBy     String
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  copies        ExternalArchiveCopy[]
+
+  @@index([orgId, status])
+}
+
+/// Eine Datei im zweiten Archiv: geplant, abgelegt, regelmaessig zurueckgelesen. Inhalt, Pruefsumme und Frist stehen beim Planen fest.
+model ExternalArchiveCopy {
+  id          Int             @id @default(autoincrement())
+  orgId       String
+  archiveId   String
+  archive     ExternalArchive @relation(fields: [archiveId], references: [id], onDelete: Restrict)
+  source      String // INVOICE | DUNNING | INCOMING | INCOME | BANK | DATEV | PROCEDURE_DOC | ANCHOR | ATTACHMENT | CONTROL_REPORT | CHANGE_LOG | JOURNAL | INDEX
+  sourceId    String
+  kind        String // PDF, CII, UBL, ORIGINAL, ...
+  path        String // Ablage auf dem Server (Archiv oder Anhaenge) bzw. Name des erzeugten Auszugs
+  objectKey   String
+  contentType String
+  sha256      String
+  sizeBytes   Int? // steht beim Ablegen fest
+  rangeFrom   Int? // Auszuege: erste und letzte Nummer
+  rangeTo     Int?
+  year        Int // Jahr, ab dessen Ende die Frist laeuft
+  lockMode    String // wie geplant: COMPLIANCE | GOVERNANCE | NONE
+  lockUntil   DateTime? // gesperrt bis; wird hoechstens verlaengert
+  status      String          @default("PENDING") // PENDING | STORED | FAILED | DAMAGED
+  versionId   String? // Fassung im Speicher
+  attempts    Int             @default(0)
+  error       String? // nur Fehlercode
+  plannedAt   DateTime        @default(now())
+  storedAt    DateTime?
+  checkedAt   DateTime? // zuletzt im Speicher nachgesehen
+  readAt      DateTime? // zuletzt ganz zurueckgelesen und verglichen
+
+  @@unique([archiveId, source, path])
+  @@index([archiveId, status, id])
+  @@index([archiveId, checkedAt])
 }
 
 /// Phase 16a: Systemmarken (z. B. archive-epoch = Grenze fuer BACKFILL-Altbelege).

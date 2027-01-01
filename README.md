@@ -102,7 +102,7 @@ GoBD are the German rules for keeping books electronically.
 |---|---|
 | Finalised invoices and postings are locked, in the program and in the database | Record receipts promptly and assign them correctly |
 | Gapless numbers, cancellation instead of deletion, change log with a hash chain | Set up backups and rehearse restoring them |
-| Document archive with file checks, retention periods | Keep records for as long as the law requires |
+| Document archive with file checks, retention periods, optional second copy in S3 storage that nobody can delete before the period ends | Keep records for as long as the law requires |
 | Regular checks with a monthly report | Look at the hints and deal with them |
 | [Process documentation](docs/screenshots/verfahrensdokumentation.png) in ten steps, versioned PDFs | Fill it in truthfully, approve it and work accordingly |
 | Audit package to hand over and read-only access for tax auditors | Agree the details with your tax advisor |

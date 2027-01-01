@@ -100,7 +100,7 @@ Die vollständige Liste mit allen Einzelheiten steht in **[docs/FUNKTIONEN.md](d
 |---|---|
 | Festgeschriebene Rechnungen und Buchungen sind gesperrt, im Programm und in der Datenbank | Belege zeitnah erfassen und richtig zuordnen |
 | Lückenlose Nummern, Storno statt Löschen, Änderungsprotokoll mit Prüfsummen-Kette | Datensicherung einrichten und die Rücksicherung proben |
-| Belegarchiv mit Prüfung der Dateien, Aufbewahrungsfristen | Unterlagen so lange behalten, wie das Gesetz es verlangt |
+| Belegarchiv mit Prüfung der Dateien, Aufbewahrungsfristen, auf Wunsch zweite Kopie in einem S3-Speicher, die vor Ablauf niemand löschen kann | Unterlagen so lange behalten, wie das Gesetz es verlangt |
 | Regelmäßige Kontrollen mit Monatsbericht | Hinweise ansehen und erledigen |
 | [Verfahrensdokumentation](docs/screenshots/verfahrensdokumentation.png) in zehn Schritten, als PDF mit Fassungen | Sie wahrheitsgemäß ausfüllen, freigeben und danach arbeiten |
 | Prüfpaket zum Mitgeben und Lesezugang für die Betriebsprüfung | Mit der Steuerberatung abstimmen |

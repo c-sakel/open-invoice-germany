@@ -66,6 +66,8 @@ export const EXPORT_COVERAGE: Record<Prisma.ModelName, Coverage> = {
   ShopOrder: { files: ["shop_bestellungen.csv"] },
   ShopRefund: { files: ["shop_erstattungen.csv"] },
   ArchiveCheckRun: { files: ["archivpruefungen.csv"] },
+  ExternalArchive: { files: ["zweites_archiv.csv"] },
+  ExternalArchiveCopy: { files: ["zweites_archiv_kopien.csv"] },
   ProcedureDocDraft: { reason: "Arbeitsstand; verbindlich sind die freigegebenen Fassungen im Ordner verfahrensdokumentation" },
   ProcedureDocVersion: { files: ["verfahrensdokumentationen.csv"] },
   ControlReport: { files: ["kontrollberichte.csv"] },

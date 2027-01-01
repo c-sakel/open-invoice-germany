@@ -10,6 +10,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { runControls } from "@/domain/audit/controls/run";
 import { latestRestoreTest } from "@/domain/audit/restore-test";
 import { listChainVerifications } from "@/domain/audit/verify-chain";
+import { externalArchiveStatus } from "@/domain/external-archive/status";
 import { diskAdvice, diskLabel, formatBytes, isDiskLow, ownUsageText } from "@/domain/system/disk";
 import { loadDisks, readBackupStatus } from "@/domain/system/storage-status";
 import { dbInternal } from "@/lib/db";
@@ -27,6 +28,7 @@ const TRIGGER: Readonly<Record<string, string>> = { UI: "von Hand", API: "Schnit
 const MORE = [
   { href: `${BASE}/berichte`, title: "Kontrollberichte", text: "Was jeden Monat geprüft wurde, als Nachweis" },
   { href: `${BASE}/aufbewahrung`, title: "Aufbewahrung", text: "Wie lange du was behalten musst" },
+  { href: `${BASE}/archiv`, title: "Zweites Archiv", text: "Belege zusätzlich in einem S3-Speicher, vor dem Löschen geschützt" },
   { href: `${BASE}/nummern`, title: "Nummern", text: "Lücken ansehen und erklären" },
   { href: `${BASE}/export`, title: "Daten für die Prüfung", text: "Alles, was das Finanzamt verlangen kann" },
 ] as const;
@@ -39,7 +41,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
   const org = await getActiveOrg();
   const now = new Date();
   const issued = { orgId: org.id, status: { not: "DRAFT" }, number: { not: null } };
-  const [overview, verifications, total, archived, backup, disks, restore] = await Promise.all([
+  const [overview, verifications, total, archived, backup, disks, restore, external] = await Promise.all([
     runControls(org.id, { now }),
     listChainVerifications(org.id, 20),
     dbInternal.invoice.count({ where: issued }),
@@ -47,6 +49,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
     readBackupStatus(),
     loadDisks("always"),
     latestRestoreTest(org.id),
+    externalArchiveStatus(org.id),
   ]);
 
   return (
@@ -57,7 +60,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
 
       <ControlHeadline overview={overview} />
 
-      <nav aria-label="Mehr zur Prüfung" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <nav aria-label="Mehr zur Prüfung" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {MORE.map((m) => (
           <AllowedLink key={m.href} href={m.href} className="card block p-4 hover:bg-well">
             <span className="block font-semibold">{m.title}</span>
@@ -104,6 +107,12 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
           <div className="space-y-2 text-sm" data-testid="betrieb-status">
             <p data-testid="archive-status">
               Belegarchiv: {archived.toLocaleString("de-DE")} Rechnungen abgelegt{total > archived ? `, ${(total - archived).toLocaleString("de-DE")} folgen mit dem nächtlichen Lauf` : ""}
+            </p>
+            <p data-testid="external-archive-status">
+              Zweites Archiv: {external === null ? "nicht eingerichtet" : external.paused ? "angehalten" : `${external.stored.toLocaleString("de-DE")} Dateien kopiert`}{" "}
+              <AllowedLink href={`${BASE}/archiv`} className="font-medium text-pen hover:underline">
+                {external === null ? "Einrichten" : "Ansehen"}
+              </AllowedLink>
             </p>
             <p data-testid="backup-status">Letzte Sicherung: {backup ? dateTime.format(new Date(backup.lastOkAt)) : process.env.BACKUP_STATUS_FILE ? "nicht feststellbar" : "wird dem Programm nicht gemeldet"}</p>
             {disks.length === 0 && <p>Freier Speicherplatz: nicht feststellbar</p>}

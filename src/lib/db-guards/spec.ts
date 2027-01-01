@@ -211,6 +211,9 @@ export const ROW_GUARDS: readonly RowGuardSpec[] = [
   appendOnly("NumberGapExplanation", "Erklärung einer Nummernlücke"),
   appendOnly("RetentionHold", "Verlängerung der Aufbewahrung"),
   appendOnly("RestoreTestEntry", "Probe der Rücksicherung"),
+  noDelete("ExternalArchive", "Zweites Archiv"),
+  // Welche Datei mit welcher Pruefsumme wohin gehoert, steht fest; veraenderlich ist nur der Stand der Uebertragung und die laengere Sperre.
+  appendOnly("ExternalArchiveCopy", "Kopie im zweiten Archiv", { free: ["status", "versionId", "attempts", "error", "storedAt", "checkedAt", "readAt", "lockUntil"], once: ["sizeBytes"] }),
   // Die Datei wird nach der Frist entfernt; Zeitraum, Ersteller und Pruefsumme des fertigen Pakets bleiben.
   {
     table: "AuditExportPackage",

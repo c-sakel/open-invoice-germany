@@ -51,6 +51,20 @@ export interface ArchiveCheckStatus {
   complete: boolean;
 }
 
+/** Stand des zweiten Archivs (S3). */
+export interface ExternalArchiveStatus {
+  paused: boolean;
+  lockMode: "COMPLIANCE" | "GOVERNANCE" | "NONE";
+  stored: number;
+  pending: number;
+  failed: number;
+  damaged: number;
+  since: Date;
+  lastSuccessAt: Date | null;
+  /** Aelteste Datei, die noch auf ihre Kopie wartet. */
+  oldestPendingAt: Date | null;
+}
+
 /** Stand der Verfahrensdokumentation. */
 export interface ProcedureDocStatus {
   state: "none" | "draft" | "approved" | "outdated";
@@ -65,6 +79,7 @@ export interface ControlProviders {
   dbGuard: () => Promise<DbGuardStatus | null>;
   archiveCheck: (orgId: string) => Promise<ArchiveCheckStatus | null>;
   procedureDoc: (orgId: string) => Promise<ProcedureDocStatus | null>;
+  externalArchive: (orgId: string) => Promise<ExternalArchiveStatus | null>;
 }
 
 export interface ControlContext {

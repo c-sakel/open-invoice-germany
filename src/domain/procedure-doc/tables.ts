@@ -151,6 +151,8 @@ const TABLE_GROUPS: readonly { group: string; tables: Readonly<Record<string, st
       ProcedureDocDraft: "Verfahrensdokumentation, Arbeitsstand",
       ProcedureDocVersion: "Verfahrensdokumentation, freigegebene Fassungen",
       ArchiveCheckRun: "Prüfungen des Belegarchivs",
+      ExternalArchive: "Zweites Archiv in einem S3-Speicher, Zugangsdaten verschlüsselt",
+      ExternalArchiveCopy: "Verzeichnis der dort abgelegten Dateien mit Prüfsumme und Sperrfrist",
       AuditExportPackage: "Pakete für die Betriebsprüfung",
       ControlReport: "Kontrollberichte",
       ControlReportAck: "Bestätigungen zu Kontrollberichten",

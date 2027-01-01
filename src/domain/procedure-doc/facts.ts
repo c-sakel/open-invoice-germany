@@ -90,7 +90,7 @@ async function loadRows(orgId: string) {
       db.recurringInvoice.count({ where: { orgId, status: "ACTIVE", autoFinalize: true } }),
       db.chainVerification.findFirst({ where: { orgId }, orderBy: { checkedAt: "desc" }, select: { checkedAt: true, valid: true } }),
     ]);
-  const [travel, time, stock, costCenters, recurringExpenses, orders, fixedAssets, bankImports] = await Promise.all([
+  const [travel, time, stock, costCenters, recurringExpenses, orders, fixedAssets, bankImports, secondArchive] = await Promise.all([
     db.travelEntry.findFirst(any),
     db.timeEntry.findFirst(any),
     db.stockMovement.findFirst(any),
@@ -99,8 +99,9 @@ async function loadRows(orgId: string) {
     db.paymentOrder.findFirst(any),
     db.fixedAsset.findFirst(any),
     db.bankStatementImport.findFirst(any),
+    db.externalArchive.findFirst({ where: { orgId, status: { not: "REPLACED" } }, orderBy: { createdAt: "desc" }, select: { endpoint: true, bucket: true, folder: true, lockMode: true } }),
   ]);
-  return { org, accounting, years, docs, users, rights, mail, post, mailbox, extraction, portal, datev, plugins, shops, payAccounts, bank, moneyAccounts, rules, bankRules, cashBooks, stages, dunning, api, keys, mcp, hooks, advisor, recurring, autoSend, chain, travel, time, stock, costCenters, recurringExpenses, orders, fixedAssets, bankImports };
+  return { org, accounting, years, docs, users, rights, mail, post, mailbox, extraction, portal, datev, plugins, shops, payAccounts, bank, moneyAccounts, rules, bankRules, cashBooks, stages, dunning, api, keys, mcp, hooks, advisor, recurring, autoSend, chain, travel, time, stock, costCenters, recurringExpenses, orders, fixedAssets, bankImports, secondArchive };
 }
 
 type Rows = Awaited<ReturnType<typeof loadRows>>;
@@ -176,6 +177,10 @@ function bankAccountsOf(r: Rows): ListFact[] {
   return [...out.values()];
 }
 
+const LOCK: Readonly<Record<string, string>> = { COMPLIANCE: "streng", GOVERNANCE: "mit Ausnahme", NONE: "ausgeschaltet" };
+const secondArchiveText = (a: { endpoint: string; bucket: string; folder: string; lockMode: string } | null): string | null =>
+  a && `${a.endpoint}, Bucket ${a.bucket}${a.folder === "" ? "" : `, Ordner ${a.folder}`}, Löschschutz ${LOCK[a.lockMode] ?? a.lockMode}`;
+
 export async function collectFacts(orgId: string, now: Date = new Date()): Promise<ProcedureFacts> {
   const [r, ranges, backup] = await Promise.all([loadRows(orgId), listNumberRanges(orgId, berlinYear(now)), readBackupStatus()]);
   const { org, accounting: acc } = r;
@@ -209,7 +214,7 @@ export async function collectFacts(orgId: string, now: Date = new Date()): Promi
     cashBooks: r.cashBooks.map((c) => ({ id: c.id, label: c.name, value: c.currency })),
     numberRanges: ranges.map((n) => ({ id: n.docType, label: RANGE_LABEL[n.docType] ?? n.docType, value: `${patternText(n.pattern, n.prefix)}${n.yearlyReset ? ", jedes Jahr neu ab 1" : ", fortlaufend über alle Jahre"}`, example: n.nextNumberPreview })),
     dunningStages: r.stages.map((x) => ({ id: x.id, label: x.name, value: `${x.daysAfterDue} Tage nach Fälligkeit, ${x.feeCents > 0 ? `Gebühr ${formatCents(x.feeCents)}` : "ohne Gebühr"}` })),
-    storage: { database: isPostgresUrl(process.env.DATABASE_URL) ? "PostgreSQL" : "SQLite", archiveDir: archiveRoot(), attachmentsDir: attachmentsDir() },
+    storage: { database: isPostgresUrl(process.env.DATABASE_URL) ? "PostgreSQL" : "SQLite", archiveDir: archiveRoot(), attachmentsDir: attachmentsDir(), secondArchive: secondArchiveText(r.secondArchive) },
     backup: { monitored: Boolean(process.env.BACKUP_STATUS_FILE), lastOkAt: backup?.lastOkAt ?? null },
     chain: r.chain ? { checkedAt: r.chain.checkedAt.toISOString(), valid: r.chain.valid } : null,
     schedulerOn: isSchedulerEnabled(),

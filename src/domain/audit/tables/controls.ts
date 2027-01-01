@@ -1,6 +1,6 @@
 /** Pruefer-Export: Nachweise des internen Kontrollsystems. Kontrollberichte, erklaerte Luecken, Aufbewahrung, Archivpruefungen, Ruecksicherungen. */
 import { dbInternal } from "@/lib/db";
-import { exportTable, paged, type ExportTable } from "./define";
+import { exportTable, paged, pagedByNumber, type ExportTable } from "./define";
 
 export const CONTROL_TABLES: readonly ExportTable[] = [
   exportTable({
@@ -48,6 +48,28 @@ export const CONTROL_TABLES: readonly ExportTable[] = [
     key: 1,
     source: (ctx) => paged((p) => dbInternal.archiveCheckRun.findMany({ where: { orgId: ctx.orgId, startedAt: ctx.window }, orderBy: { id: "asc" }, ...p })),
     cols: [["lauf_id", "text", "id"], ["ausloeser", "text", "trigger"], ["beginn", "datetime", "startedAt"], ["ende", "datetime", "finishedAt"], ["dateien", "int", "files"], ["auffaellig", "int", "problems"], ["befunde", "text", "problemsJson"]],
+  }),
+  exportTable({
+    file: "zweites_archiv.csv",
+    name: "Zweites Archiv",
+    description: "Verbindungen zum zweiten Archiv in einem S3-Speicher (alle, unabhaengig vom Zeitraum); sperre COMPLIANCE = bis zum Fristende von niemandem loeschbar, GOVERNANCE = nur mit Sonderrecht, NONE = keine Sperre",
+    key: 1,
+    source: (ctx) => paged((p) => dbInternal.externalArchive.findMany({ where: { orgId: ctx.orgId }, orderBy: { id: "asc" }, ...p })),
+    cols: [
+      ["archiv_id", "text", "id"], ["stand", "text", "status"], ["anbieter", "text", "provider"], ["adresse", "text", "endpoint"], ["region", "text", "region"], ["bucket", "text", "bucket"], ["ordner", "text", "folder"],
+      ["sperre", "text", "lockMode"], ["geprueft_am", "datetime", "testedAt"], ["letzter_lauf_ohne_stoerung", "datetime", "lastSuccessAt"], ["eingerichtet_von", "text", "createdBy"], ["eingerichtet_am", "datetime", "createdAt"],
+    ],
+  }),
+  exportTable({
+    file: "zweites_archiv_kopien.csv",
+    name: "Kopien im zweiten Archiv",
+    description: "Im Zeitraum vorgemerkte Kopien: Datei, Pruefsumme, Sperrfrist und letzter Abgleich",
+    key: 1,
+    source: (ctx) => pagedByNumber((after, take) => dbInternal.externalArchiveCopy.findMany({ where: { orgId: ctx.orgId, plannedAt: ctx.window, id: { gt: after } }, orderBy: { id: "asc" }, take })),
+    cols: [
+      ["kopie_id", "int", "id"], ["archiv_id", "text", "archiveId"], ["quelle", "text", "source"], ["beleg_id", "text", "sourceId"], ["art", "text", "kind"], ["ablage", "text", "objectKey"], ["sha256", "text", "sha256"], ["groesse", "int", "sizeBytes"],
+      ["jahr", "int", "year"], ["sperre", "text", "lockMode"], ["gesperrt_bis", "datetime", "lockUntil"], ["stand", "text", "status"], ["abgelegt_am", "datetime", "storedAt"], ["nachgesehen_am", "datetime", "checkedAt"], ["zurueckgelesen_am", "datetime", "readAt"],
+    ],
   }),
   exportTable({
     file: "ruecksicherungen.csv",

@@ -18,6 +18,7 @@ import { processOnlinePaymentPolls } from "@/domain/online-payment/poll";
 import { processPaymentRuleRuns } from "@/domain/payment-rule/execute";
 import { runMailboxJob } from "@/domain/mailbox/job";
 import { runPluginsJob } from "@/domain/plugin/job";
+import { runExternalArchiveJob } from "@/domain/external-archive/run";
 import { runShopsJob } from "@/domain/shop/run";
 import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
@@ -119,6 +120,8 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
     const result = await runAuditJob(now);
     return { ...result };
   },
+  // Zweites Archiv (S3): neue Dateien und Auszuege ablegen, vorhandene nachsehen. Nach "audit", damit ein neuer Pruefstand gleich mitgeht.
+  "external-archive": async (now) => runExternalArchiveJob(now),
   // Kontrollen: Stand fuer die Startseite, Monatsbericht, Meldung neuer Punkte.
   controls: async (now) => ({ ...(await runControlsJob(now)) }),
   cleanup: async (now) => {

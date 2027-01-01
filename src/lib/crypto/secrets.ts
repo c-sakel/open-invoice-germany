@@ -75,6 +75,9 @@ export const PLUGIN_SECRET_PURPOSE = "oig-plugin-secret-v1";
 /** Zugangsdaten und Zugangstoken verbundener Onlineshops. */
 export const SHOP_SECRET_PURPOSE = "oig-shop-secret-v1";
 
+/** Zugangsschluessel des zweiten Archivs (S3). */
+export const S3_SECRET_PURPOSE = "oig-s3-archive-v1";
+
 function key(purpose: string): Buffer {
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) throw new SecretsUnavailableError();

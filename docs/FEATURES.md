@@ -435,6 +435,12 @@ Finalisation (draft → immutable), gapless number ranges, append-only audit **h
 
 Write-once document archive (PDF, CII and UBL exactly as first issued), locks in the application and in the database with checkpoints kept outside of it, scheduled verification of the hash chain and the document archive, a readable **change log** with old and new values for all tax-relevant data (search, filters, CSV), an **internal control system at a glance** (number gaps, timely recording, bank/cash/journal reconciliation, backups, access) with a tamper-evident monthly report, a guided **process documentation** (Verfahrensdokumentation) with immutable PDF versions, retention periods with a per-year hold, optional automatic month closing, an **audit package** for tax audits ("Z3") with all tax-relevant tables, original files, reconciliation and checksums, a read-only **auditor login** ("Z1") limited to the audited years, reversing entries instead of deleting payments, backup script templates, a watchdog (stalled background jobs, outdated backup, low disk space as mandatory notifications and alarm mail), a database-free liveness endpoint `/api/live` and orderly shutdown that lets running background jobs finish.
 
+### Second archive (S3)
+
+*Settings → Audit → Second archive*
+
+Copies every archived file to S3 storage with **Object Lock** (Hetzner, Amazon S3 or any other provider) and locks it there until its retention period ends. Included: invoices, reminders, receipts, bank statements, attachments of issued documents, process documentation, control reports and, once a day, the change log with its hash chain and the journal. The connection test proves the lock by trying to delete a file. Afterwards the software checks the copies regularly, reports missing or changed ones and restores lost files at the push of a button.
+
 ## Interfaces and extensions
 
 ### Voice control via MCP

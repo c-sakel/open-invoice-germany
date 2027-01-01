@@ -42,7 +42,7 @@ export interface ProcedureFacts {
   cashBooks: ListFact[];
   numberRanges: (ListFact & { example: string })[];
   dunningStages: ListFact[];
-  storage: { database: string; archiveDir: string; attachmentsDir: string };
+  storage: { database: string; archiveDir: string; attachmentsDir: string; /** Zweites Archiv in einem S3-Speicher, `null` = nicht eingerichtet. */ secondArchive: string | null };
   backup: { monitored: boolean; lastOkAt: string | null };
   chain: { checkedAt: string; valid: boolean } | null;
   schedulerOn: boolean;

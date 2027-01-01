@@ -33,15 +33,18 @@ export interface ArchiveFinding {
   problem: ArchiveProblem;
 }
 
-interface ArchiveFile {
+export interface ArchiveFile {
   id: string;
   kind: string;
   path: string;
   sha256: string;
+  /** Zeitpunkt, der das Jahr der Aufbewahrung bestimmt (Ausstellung, Eingang, Erstellung). */
+  at: Date;
 }
 
 /** Ein Block einer Quelle: Dateien und die Id, ab der es weitergeht (`null` = Quelle fertig). */
-type Block = { files: ArchiveFile[]; next: string | null };
+export type ArchiveBlock = { files: ArchiveFile[]; next: string | null };
+type Block = ArchiveBlock;
 
 const page = <T extends { id: string }>(rows: readonly T[], map: (row: T) => ArchiveFile[]): Block => ({
   files: rows.flatMap(map),
@@ -60,43 +63,46 @@ function parseStatements(json: string | null): { sha256: string; path: string }[
 const READ: Readonly<Record<ArchiveSource, (orgId: string, after: string) => Promise<Block>>> = {
   INVOICE: async (orgId, after) =>
     page(
-      await dbInternal.archivedDocument.findMany({ where: { invoice: { orgId }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, invoiceId: true, kind: true, path: true, sha256: true } }),
-      (r) => [{ id: r.invoiceId, kind: r.kind, path: r.path, sha256: r.sha256 }],
+      await dbInternal.archivedDocument.findMany({ where: { invoice: { orgId }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, invoiceId: true, kind: true, path: true, sha256: true, invoice: { select: { issueDate: true } } } }),
+      (r) => [{ id: r.invoiceId, kind: r.kind, path: r.path, sha256: r.sha256, at: r.invoice.issueDate }],
     ),
   DUNNING: async (orgId, after) =>
     page(
-      await dbInternal.dunning.findMany({ where: { invoice: { orgId }, pdfPath: { not: null }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, invoiceId: true, pdfPath: true, pdfSha256: true } }),
-      (r) => [{ id: r.invoiceId, kind: "MAHNUNG-PDF", path: r.pdfPath!, sha256: r.pdfSha256 ?? "" }],
+      await dbInternal.dunning.findMany({ where: { invoice: { orgId }, pdfPath: { not: null }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, invoiceId: true, pdfPath: true, pdfSha256: true, createdAt: true } }),
+      (r) => [{ id: r.invoiceId, kind: "MAHNUNG-PDF", path: r.pdfPath!, sha256: r.pdfSha256 ?? "", at: r.createdAt }],
     ),
   INCOMING: async (orgId, after) =>
     page(
-      await dbInternal.incomingInvoice.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, originalPath: true, originalSha256: true, xmlPath: true, xmlSha256: true } }),
+      await dbInternal.incomingInvoice.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, originalPath: true, originalSha256: true, xmlPath: true, xmlSha256: true, receivedAt: true } }),
       (r) => [
-        { id: r.id, kind: "ORIGINAL", path: r.originalPath, sha256: r.originalSha256 },
-        ...(r.xmlPath !== null && r.xmlSha256 !== null ? [{ id: r.id, kind: "XML", path: r.xmlPath, sha256: r.xmlSha256 }] : []),
+        { id: r.id, kind: "ORIGINAL", path: r.originalPath, sha256: r.originalSha256, at: r.receivedAt },
+        ...(r.xmlPath !== null && r.xmlSha256 !== null ? [{ id: r.id, kind: "XML", path: r.xmlPath, sha256: r.xmlSha256, at: r.receivedAt }] : []),
       ],
     ),
   INCOME: async (orgId, after) =>
     page(
-      await dbInternal.externalIncome.findMany({ where: { orgId, originalPath: { not: null }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, originalPath: true, originalSha256: true } }),
-      (r) => [{ id: r.id, kind: "ORIGINAL", path: r.originalPath!, sha256: r.originalSha256 ?? "" }],
+      await dbInternal.externalIncome.findMany({ where: { orgId, originalPath: { not: null }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, originalPath: true, originalSha256: true, createdAt: true } }),
+      (r) => [{ id: r.id, kind: "ORIGINAL", path: r.originalPath!, sha256: r.originalSha256 ?? "", at: r.createdAt }],
     ),
   BANK: async (orgId, after) =>
     page(
-      await dbInternal.bankStatementImport.findMany({ where: { orgId, archiveJson: { not: null }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, archiveJson: true } }),
-      (r) => parseStatements(r.archiveJson).map((f) => ({ id: r.id, kind: "KONTOAUSZUG", path: f.path, sha256: f.sha256 })),
+      await dbInternal.bankStatementImport.findMany({ where: { orgId, archiveJson: { not: null }, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, archiveJson: true, createdAt: true } }),
+      (r) => parseStatements(r.archiveJson).map((f) => ({ id: r.id, kind: "KONTOAUSZUG", path: f.path, sha256: f.sha256, at: r.createdAt })),
     ),
   DATEV: async (orgId, after) =>
     page(
-      await dbInternal.datevExport.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, archivePath: true, sha256: true } }),
-      (r) => [{ id: r.id, kind: "DATEV-ZIP", path: r.archivePath, sha256: r.sha256 }],
+      await dbInternal.datevExport.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, archivePath: true, sha256: true, createdAt: true } }),
+      (r) => [{ id: r.id, kind: "DATEV-ZIP", path: r.archivePath, sha256: r.sha256, at: r.createdAt }],
     ),
   PROCEDURE_DOC: async (orgId, after) =>
     page(
-      await dbInternal.procedureDocVersion.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, path: true, sha256: true } }),
-      (r) => [{ id: r.id, kind: "VERFAHRENSDOKUMENTATION", path: r.path, sha256: r.sha256 }],
+      await dbInternal.procedureDocVersion.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, path: true, sha256: true, approvedAt: true } }),
+      (r) => [{ id: r.id, kind: "VERFAHRENSDOKUMENTATION", path: r.path, sha256: r.sha256, at: r.approvedAt }],
     ),
 };
+
+/** Die naechsten Dateien einer Quelle; auch das zweite Archiv liest hierueber, damit beide dieselben Dateien kennen. */
+export const readArchiveBlock = (source: ArchiveSource, orgId: string, after: string): Promise<ArchiveBlock> => READ[source](orgId, after);
 
 async function checkFile(f: ArchiveFile): Promise<ArchiveProblem | null> {
   try {
