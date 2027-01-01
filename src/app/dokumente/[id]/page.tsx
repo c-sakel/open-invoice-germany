@@ -18,6 +18,8 @@ import { ProjectPicker } from "@/components/project/ProjectPicker";
 import { projectOptions } from "@/domain/project/manage";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
+import { taskWhere } from "@/domain/user-access/visible";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { listAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
@@ -106,7 +108,7 @@ export default async function DokumentDetail({
   const hasDownpayments = billing != null && billing.downpaymentGrossCents > 0;
   const archived = q.archivedAt !== null;
   const attachments = await listAttachments(org.id, "QUOTE", q.id);
-  const tasks = await openTasksFor(org.id, { type: "QUOTE", id: q.id });
+  const tasks = await openTasksFor(org.id, { type: "QUOTE", id: q.id }, taskWhere(await pageRights()));
 
   // Phase 13d, Task 4: TEMPLATE_SAVE ist unabhaengig vom Status verfuegbar (siehe
   // src/domain/document/actions.ts#quoteActions) — ueber availableActions statt einer

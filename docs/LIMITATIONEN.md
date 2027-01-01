@@ -14,7 +14,7 @@ Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist
 
 ### Benutzer und Rollen
 - **Rechte gelten je Bereich**, nicht je Kunde, Projekt oder einzelner Funktion. Es gibt acht Bereiche mit „Kein Zugriff“, „Ansehen“ und „Bearbeiten“. Wer Rechnungen bearbeiten darf, darf sie auch festschreiben und verschicken.
-- **Bereiche hängen zusammen:** Wer Rechnungen schreibt, kann Kunden und Produkte im Formular auswählen und dort neu anlegen, auch ohne Zugriff auf die Kundenliste. Wer Zeiten erfasst, sieht dabei die Namen der Kunden.
+- **Bereiche hängen zusammen:** Wer Rechnungen schreibt, kann Kunden und Produkte im Formular auswählen und dort neu anlegen, auch ohne Zugriff auf die Kundenliste. Wer Zeiten erfasst, sieht dabei die Namen der Kunden. An Rechnungen, Angeboten und Belegen steht der Name des Projekts auch ohne Zugriff auf Projekte, nicht aber dessen Zahlen. Aufgaben eines Projekts sieht nur, wer Projekte ansehen darf.
 - **Einstellungen freigeben** öffnet Firmendaten, Briefpapier, Nummernkreise, Mahnstufen und Zahlungsmethoden. Benutzer, API, Webhooks, Plugins, E-Mail-Zugang, Kontoabruf und Online-Zahlung bleiben beim Inhaber.
 - **„Was die Person getan hat“** zeigt, was das Änderungs- und das Aktivitätsprotokoll festhalten. Reines Ansehen und Herunterladen steht dort nicht. Aufgaben im Hintergrund und Änderungen über die API stehen unter keiner Person.
 - **API-Schlüssel und Webhooks gehören dem Unternehmen**, nicht einer Person. Sie gelten weiter, wenn du einen Benutzer sperrst. Kennt die Person einen Schlüssel, widerrufe ihn unter „Einstellungen → API & Verbindungen“.

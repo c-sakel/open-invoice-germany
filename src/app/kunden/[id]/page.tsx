@@ -38,6 +38,7 @@ import { AttachmentPanel } from "@/components/AttachmentPanel";
 import { NotesCard } from "@/components/customers/NotesCard";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
+import { taskWhere } from "@/domain/user-access/visible";
 import { listAttachments } from "@/domain/attachment/manage";
 import { listCustomerNotes } from "@/domain/customer/notes";
 import { ProjectCard } from "@/components/project/ProjectCard";
@@ -91,7 +92,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
 
   const { customer } = overview;
   const [totals, roleOf, incomingCount] = await Promise.all([sales ? contactTotals(org.id, [id]).then((m) => m.get(id) ?? []) : [], loadContactRoles(org.id, [id]), may.read("BELEGE") ? dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } }) : 0]);
-  const [notes, tasks, files, times] = await Promise.all([listCustomerNotes(org.id, id), openTasksFor(org.id, { type: "CUSTOMER", id }), listAttachments(org.id, "CUSTOMER", id), may.read("PROJEKTE") ? openTimes(org.id, id) : []]);
+  const [notes, tasks, files, times] = await Promise.all([listCustomerNotes(org.id, id), openTasksFor(org.id, { type: "CUSTOMER", id }, taskWhere(may)), listAttachments(org.id, "CUSTOMER", id), may.read("PROJEKTE") ? openTimes(org.id, id) : []]);
   const { rows: projects, total: projectTotal } = may.read("PROJEKTE") ? await listProjects(org.id, { customerId: id, limit: 6 }) : { rows: [], total: 0 };
   const projectNumbers = await projectFigures(org.id, projects.map((p) => p.id));
   const hasVatId = Boolean(customer.vatId?.trim());

@@ -15,22 +15,25 @@ vi.mock("@/lib/auth/action-names", async (importOriginal) => ({
   resolveActionName: (id: string) => (id.includes("#") ? { file: id.split("#")[0], name: id.split("#")[1] } : null),
 }));
 const req = vi.hoisted(() => ({ headers: new Headers(), cookie: undefined as string | undefined }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({
   headers: async () => req.headers,
   cookies: async () => ({ get: () => (req.cookie === undefined ? undefined : { value: req.cookie }) }),
 }));
 
 import { proxy } from "@/proxy";
+import { completeTaskAction, deleteTaskAction, saveTaskAction } from "@/app/actions/task";
 import { GET as searchRoute } from "@/app/api/search/route";
 import { GET as notificationsRoute } from "@/app/api/notifications/route";
 import { GET as attachmentRoute } from "@/app/api/attachments/[id]/route";
 import { acceptInvitation, listInvitations } from "@/domain/auth/invitations";
 import { removeUser } from "@/domain/auth/users";
 import { customerOverview } from "@/domain/customer/overview";
-import { openTasks } from "@/domain/task/tasks";
+import { openTasks, openTasksFor } from "@/domain/task/tasks";
 import { userHistory } from "@/domain/user-access/history";
 import { inviteMember, loadStoredRights, updateMember } from "@/domain/user-access/rights";
 import { notificationWhere, taskWhere } from "@/domain/user-access/visible";
+import { FORBIDDEN_MESSAGE } from "@/lib/auth/gate";
 import { accessViewerFromToken, rightsFor } from "@/lib/auth/viewer-access";
 import { sessionTokenFor } from "../helpers/session";
 
@@ -155,6 +158,36 @@ describe("Querzugriffe", () => {
     expect(await titles(rightsOf("NONE", { PROJEKTE: "WRITE" }))).toEqual(["Frei"]);
     expect(await titles(rightsOf("NONE", { KUNDEN: "READ" }))).toEqual(["Frei", "Kunde anrufen"]);
     expect(await titles(rightsOf("READ"))).toEqual(["Angebot nachfassen", "Frei", "Kunde anrufen"]);
+  });
+
+  it("Aufgaben eines Projekts sieht und aendert nur, wer Projekte darf, auch wenn sie am Kunden haengen", async () => {
+    const project = await dbInternal.project.create({ data: { orgId, name: "Umbau", createdBy: owner } });
+    const t = await dbInternal.userTask.create({ data: { orgId, title: "Umbau planen", createdBy: owner, customerId, projectId: project.id } });
+    const notice = await dbInternal.notification.create({ data: { orgId, type: "TASK_DUE", title: "x", dedupeKey: `TASK_DUE-${t.id}`, entityId: t.id } });
+    const may = (over: Partial<AreaRights>) => rightsFor({ role: "INDIVIDUELL", rights: rightsOf("NONE", over) });
+    const sees = async (m: ReturnType<typeof may>) => [
+      (await openTasks(orgId, new Date(), 500, taskWhere(m))).some((x) => x.id === t.id),
+      (await openTasksFor(orgId, { type: "CUSTOMER", id: customerId }, taskWhere(m))).some((x) => x.id === t.id),
+      (await dbInternal.notification.count({ where: { AND: [{ id: notice.id }, await notificationWhere(orgId, m)] } })) === 1,
+    ];
+    try {
+      expect(await sees(may({ KUNDEN: "WRITE" }))).toEqual([false, false, false]);
+      expect(await sees(may({ PROJEKTE: "READ" }))).toEqual([false, false, false]);
+      expect(await sees(may({ KUNDEN: "READ", PROJEKTE: "READ" }))).toEqual([true, true, true]);
+
+      req.cookie = (await account("INDIVIDUELL", rightsOf("NONE", { KUNDEN: "WRITE", PROJEKTE: "READ" }))).token;
+      const denied = { ok: false, error: FORBIDDEN_MESSAGE };
+      expect(await saveTaskAction({ title: "Anders" }, t.id)).toEqual(denied);
+      expect(await completeTaskAction(t.id)).toEqual(denied);
+      expect(await deleteTaskAction(t.id)).toEqual(denied);
+      expect(await saveTaskAction({ title: "Neu", projectId: project.id })).toEqual(denied);
+      expect(await saveTaskAction({ title: "Neu", linkType: "CUSTOMER", linkId: customerId })).toMatchObject({ ok: true });
+      req.cookie = (await account("INDIVIDUELL", rightsOf("NONE", { KUNDEN: "WRITE", PROJEKTE: "WRITE" }))).token;
+      expect(await saveTaskAction({ title: "Anders" }, t.id)).toMatchObject({ ok: true });
+    } finally {
+      await dbInternal.notification.delete({ where: { id: notice.id } });
+      await dbInternal.userTask.deleteMany({ where: { orgId, title: { in: ["Umbau planen", "Anders", "Neu"] } } });
+    }
   });
 
   it("ein Anhang an einer Rechnung ist ohne Rechnungen nicht abrufbar, eine Datei am Kunden ohne Kunden nicht", async () => {

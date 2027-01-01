@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { TASK_LINK_SCOPE } from "@/lib/auth/entity-areas";
+import { TASK_LINK_SCOPE, TASK_PROJECT_SCOPE } from "@/lib/auth/entity-areas";
 import { requireActionOrg, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
-import { taskLinkType } from "@/domain/user-access/visible";
+import { taskScope } from "@/domain/user-access/visible";
 import { completeTask, deleteTask, reopenTask, saveTask } from "@/domain/task/tasks";
 import { formatIsoDayDe } from "@/lib/iso-day";
 import { TASK_LINK_TYPES, type TaskFormInput } from "@/schemas/task";
@@ -13,10 +13,10 @@ import type { ActionResult } from "./result";
 
 const id = z.string().min(1).max(64);
 
-/** Aufgaben zu einer Rechnung, einem Beleg oder Kunden gehoeren zu deren Bereich. */
+/** Aufgaben zu einer Rechnung, einem Beleg, Kunden oder Projekt gehoeren zu deren Bereich. */
 async function requireTaskScope(orgId: string, taskId: string): Promise<void> {
-  const link = await taskLinkType(orgId, taskId);
-  if (link) await requireEditScope(...TASK_LINK_SCOPE[link]);
+  const scope = await taskScope(orgId, taskId);
+  if (scope.length > 0) await requireEditScope(...scope);
 }
 
 /** Gemeinsamer Rahmen: Firma und Anmeldung pruefen, ausfuehren, Seite neu laden, Fehler im Klartext. */
@@ -36,6 +36,7 @@ export async function saveTaskAction(input: TaskFormInput, taskId?: string): Pro
     if (taskId !== undefined) await requireTaskScope(orgId, id.parse(taskId));
     const link = TASK_LINK_TYPES.find((t) => t === input.linkType);
     if (link) await requireEditScope(...TASK_LINK_SCOPE[link]);
+    if (input.projectId) await requireEditScope(...TASK_PROJECT_SCOPE);
     await saveTask(orgId, input, actor, taskId === undefined ? undefined : id.parse(taskId));
     return undefined;
   });

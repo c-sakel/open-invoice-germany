@@ -16,6 +16,7 @@ import { DocumentChain } from "@/components/DocumentChain";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
+import { taskWhere } from "@/domain/user-access/visible";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { listAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
@@ -151,7 +152,7 @@ export default async function InvoiceDetail({
   const defaultPaymentMethodCode = invoice.customer.defaultPaymentMethod?.code ?? invoice.paymentMethod?.code ?? "TRANSFER";
 
   const attachments = await listAttachments(org.id, "INVOICE", invoice.id);
-  const tasks = await openTasksFor(org.id, { type: "INVOICE", id: invoice.id });
+  const tasks = await openTasksFor(org.id, { type: "INVOICE", id: invoice.id }, taskWhere(may));
 
   // Sammelrechnung: Herkunft je Positionsblock (Abo-Titel nur hier in der App, nie im Beleg).
   const blockRanges = collectiveBlockRanges(invoice.lines);

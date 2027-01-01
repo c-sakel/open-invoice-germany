@@ -18,6 +18,8 @@ export const TASK_LINK_SCOPE: Readonly<Record<TaskLinkType, Scope>> = {
   QUOTE: ["RECHNUNGEN"],
   RECEIPT: ["BELEGE"],
 };
+/** Aufgaben eines Projekts, auch zusaetzlich zu einer Verknuepfung. */
+export const TASK_PROJECT_SCOPE: Scope = ["PROJEKTE"];
 
 /** Alles ausser Dateien am Kunden haengt an Rechnungen, Angeboten oder Lieferscheinen. */
 export const attachmentScope = (docType: AttachmentDocType): Scope => (docType === "CUSTOMER" ? ["KUNDEN"] : ["RECHNUNGEN"]);

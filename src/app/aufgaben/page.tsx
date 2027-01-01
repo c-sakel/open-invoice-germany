@@ -35,7 +35,7 @@ export default async function AufgabenPage() {
   const [open, done, projects] = await Promise.all([
     openTasks(org.id, now, undefined, visible),
     doneTasks(org.id, DONE_LIMIT, visible),
-    may.read("PROJEKTE") ? projectFilterOptions(org.id) : [],
+    may.write("PROJEKTE") ? projectFilterOptions(org.id) : [],
   ]);
   const { month } = berlinParts(now);
 

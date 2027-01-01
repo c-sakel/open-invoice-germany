@@ -8,6 +8,8 @@ import { getIncomingInvoiceDetail } from "@/domain/incoming/list";
 import { serializeIncomingDetail } from "@/api/serializers/incoming";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
+import { taskWhere } from "@/domain/user-access/visible";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { DetailNav } from "@/components/detail/DetailNav";
 import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/IncomingInvoiceView";
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
@@ -96,7 +98,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ?? undefined, assumeManualJson) : null;
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const moneyLinks = await loadMoneyLinks(org.id, id);
-  const tasks = await openTasksFor(org.id, { type: "RECEIPT", id });
+  const tasks = await openTasksFor(org.id, { type: "RECEIPT", id }, taskWhere(await pageRights()));
   const isBooked = accounting?.view.booking != null;
   const costCenters = await costCenterOptions(org.id, detail.costCenterId);
   const costCenterHint = costCenters.length > 0 && detail.costCenterId === null ? await suggestCostCenter(org.id, id) : null;

@@ -191,8 +191,8 @@ export async function openTasks(orgId: string, now: Date = new Date(), limit = 5
 }
 
 /** Offene Aufgaben zu einem Kunden, einer Rechnung, einem Dokument oder Beleg. */
-export async function openTasksFor(orgId: string, link: TaskLink): Promise<TaskRow[]> {
-  return (await dbInternal.userTask.findMany({ where: { orgId, doneAt: null, ...linkWhere(link) }, orderBy: OPEN_ORDER, include: INCLUDE })).map(toRow);
+export async function openTasksFor(orgId: string, link: TaskLink, visible: Prisma.UserTaskWhereInput = {}): Promise<TaskRow[]> {
+  return (await dbInternal.userTask.findMany({ where: { AND: [{ orgId, doneAt: null, ...linkWhere(link) }, visible] }, orderBy: OPEN_ORDER, include: INCLUDE })).map(toRow);
 }
 
 /** Aufgaben eines Projekts: offene zuerst, darunter die zuletzt erledigten. */
