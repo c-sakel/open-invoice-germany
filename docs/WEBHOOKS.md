@@ -184,9 +184,11 @@ zwischenzeitlich geändert haben). Verboten sind:
 
 - IPv4: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`,
   `169.254.0.0/16`, `0.0.0.0/8`, `100.64.0.0/10` (CGNAT), `198.18.0.0/15`
-  (Benchmarking, RFC 2544)
+  (Benchmarking, RFC 2544), `192.0.0.0/24`, `192.88.99.0/24`, `224.0.0.0/4`
+  (Multicast), `240.0.0.0/4`
 - IPv6: `::` (unspezifiziert), `::1` (Loopback), `fe80::/10` (Link-Local),
-  `fc00::/7` (ULA), `64:ff9b::/96` (NAT64), `2002::/16` (6to4), sowie
+  `fc00::/7` (ULA), `ff00::/8` (Multicast), `64:ff9b::/96` und
+  `64:ff9b:1::/48` (NAT64), `2002::/16` (6to4), `2001::/32` (Teredo), sowie
   IPv4-mapped IPv6-Adressen (`::ffff:10.0.0.1` u. Ä., gegen dieselbe IPv4-Liste
   geprüft)
 

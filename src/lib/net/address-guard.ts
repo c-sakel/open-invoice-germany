@@ -1,5 +1,5 @@
 /**
- * Gemeinsame Sperrliste fuer ausgehende Verbindungen zu fremden Servern (Postfach-Abruf, Kontoabruf):
+ * Gemeinsame Sperrliste fuer ausgehende Verbindungen zu fremden Servern (Postfach-Abruf, Kontoabruf, Shops, Webhooks, Angaben von KI-Programmen):
  * Loopback, Link-Local/Metadaten, Multicast, private und reservierte Bereiche, Uebergangsadressen.
  */
 import net from "node:net";
