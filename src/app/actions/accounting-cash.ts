@@ -14,9 +14,12 @@ import {
   countCashCore,
   createCashBookCore,
   missingReceiptsCountCore,
+  loadCashReceiptCore,
   reverseCashEntryCore,
+  startCashCore,
   type CashCountDto,
   type CashEntryDto,
+  type CashReceiptDto,
   type UiResult,
 } from "@/components/accounting/bank-cash-core";
 
@@ -43,6 +46,22 @@ export async function createCashBookAction(input: unknown): Promise<UiResult<{ i
   const r = await createCashBookCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
   return r;
+}
+
+/** Kasse in einem Schritt: Kassenbuch und, falls Geld darin liegt, der Anfangsbestand. */
+export async function startCashAction(input: unknown): Promise<UiResult<{ id: string; openingError: string | null }>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await startCashCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+/** Angaben eines eben hochgeladenen Belegs zur Vorbelegung. */
+export async function loadCashReceiptAction(id: unknown): Promise<UiResult<CashReceiptDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  return loadCashReceiptCore(g.orgId, id);
 }
 
 export async function archiveCashBookAction(input: unknown): Promise<UiResult<{ changed: boolean }>> {

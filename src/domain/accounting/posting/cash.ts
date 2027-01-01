@@ -4,11 +4,13 @@
  * der Richtung wie D8 (`BANK_DIRECTION_MISMATCH`); Anlagenkauf (ASSET, Plan 24d D8) nur als Ausgabe (OUT), Vorsteuer wie
  * bei einer Ausgabe, danach Hinweis „Anlagegut anlegen“ im Ergebnis des Eintrags.
  *
+ * Aufgeteilte Einträge (`parts`) bilden eine Buchung: je Teil eigene Aufwands-/Erlös- und Steuerzeilen, das Geld in einer Zeile.
+ *
  * `cashRunningCheck`: Die Kasse darf an keinem Tag ab dem Eintragstag negativ werden (Tagesendbestand; Kassensturz-
  * Differenzen sind eigene Einträge). Rückdatierte Einträge werden gegen alle späteren Tage geprüft.
  */
 import { AccountingError } from "@/domain/accounting/errors";
-import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
+import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
 import { journalText } from "./journal-common";
 import { planCategoryLines, type ManualAccount, type ManualCategory } from "./manual";
 import { planDay } from "./bank";
@@ -19,6 +21,8 @@ export interface CashEntryInput {
   day: string;
   category: ManualCategory | undefined;
   taxCode?: string;
+  /** Aufgeteilter Eintrag: ersetzt `category` und `taxCode`; die Summe ist `amountCents`. */
+  parts?: readonly { category: ManualCategory | undefined; taxCode?: string; amountCents: number }[];
   /** Geldkonto der Kasse (Kontonummer). */
   cashAccount: number;
   accounts: readonly ManualAccount[];
@@ -33,11 +37,19 @@ export function planCashEntry(input: CashEntryInput): JournalEntryDraft {
   const day = planDay(input.day);
   const id = input.cashEntryId.trim();
   if (id.length === 0) throw new AccountingError("ORIGIN_MISSING");
-  const lines = planCategoryLines(
-    { category: input.category, flow: input.direction, grossCents: input.amountCents, moneyAccountNumber: input.cashAccount, taxCode: input.taxCode },
-    input.accounts,
-    { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true, smallBusiness: input.smallBusiness === true },
+  const parts = input.parts ?? [{ category: input.category, taxCode: input.taxCode, amountCents: input.amountCents }];
+  if (parts.some((p) => !Number.isSafeInteger(p.amountCents) || p.amountCents <= 0) || parts.reduce((sum, p) => sum + p.amountCents, 0) !== input.amountCents) throw new AccountingError("AMOUNT_INVALID");
+  const planned = parts.flatMap((p) =>
+    planCategoryLines(
+      { category: p.category, flow: input.direction, grossCents: p.amountCents, moneyAccountNumber: input.cashAccount, taxCode: p.taxCode },
+      input.accounts,
+      { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true, smallBusiness: input.smallBusiness === true },
+    ),
   );
+  // Ein Geldstueck, eine Zeile: das Kassenkonto steht auch bei einer Aufteilung nur einmal in der Buchung (Kassenbuch = Journalzeilen).
+  const money: JournalLineDraft = { accountNumber: input.cashAccount, side: input.direction === "IN" ? "D" : "C", amountCents: input.amountCents };
+  const rest = planned.filter((l) => l.accountNumber !== input.cashAccount);
+  const lines = parts.length === 1 ? planned : input.direction === "IN" ? [money, ...rest] : [...rest, money];
   return { origin: "CASH", originId: id, documentDate: day, bookingDate: day, text: journalText(input.text), lines };
 }
 

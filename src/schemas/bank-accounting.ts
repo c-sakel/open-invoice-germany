@@ -224,13 +224,20 @@ export const cashBookSchema = z.object({
 });
 export type CashBookInput = z.infer<typeof cashBookSchema>;
 
+const PARTS_MESSAGE = "Aufteilung: zwei bis zehn Teile";
+export const cashPartSchema = z.object({ categoryKey, taxCode: taxCode.optional(), amountCents: positiveCents });
+export type CashPart = z.infer<typeof cashPartSchema>;
+
 export const cashEntrySchema = z.object({
   cashBookId: id,
   date: isoDay,
   direction: z.enum(["IN", "OUT"], "Richtung: IN oder OUT"),
   amountCents: positiveCents,
-  categoryKey,
+  /** Entweder eine Kategorie fuer den ganzen Betrag oder `parts` (prueft der Dienst). */
+  categoryKey: categoryKey.optional(),
   taxCode: taxCode.optional(),
+  /** Aufgeteilter Eintrag: zwei bis zehn Teile, zusammen genau `amountCents`. */
+  parts: z.array(cashPartSchema).min(2, PARTS_MESSAGE).max(10, PARTS_MESSAGE).optional(),
   receiptId: id.optional(),
   text: z.string("Text: 1 bis 200 Zeichen").trim().min(1, "Text: 1 bis 200 Zeichen").max(200, "Text: 1 bis 200 Zeichen"),
   idempotencyKey: bankIdempotencyKey,

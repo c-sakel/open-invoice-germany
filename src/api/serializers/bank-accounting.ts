@@ -485,6 +485,7 @@ export function serializeCashMonth(m: CashBookMonthView) {
       outCents: r.outCents,
       balanceCents: r.balanceCents,
       receipt: r.receipt === null ? null : { id: r.receipt.id, number: r.receipt.number },
+      parts: r.parts.map((p) => ({ categoryKey: p.categoryKey, taxCode: p.taxCode, amountCents: p.amountCents })),
       negativeDay: r.negativeDay,
     })),
   };
@@ -512,6 +513,7 @@ export const cashBookMonthSchema = z.object({
       outCents: cents,
       balanceCents: cents,
       receipt: z.object({ id: z.string(), number: z.string().nullable() }).nullable(),
+      parts: z.array(z.object({ categoryKey: z.string(), taxCode: z.string().nullable(), amountCents: cents })).describe("Kategorien des Eintrags; mehrere bei einer Aufteilung, leer bei Bewegungen außerhalb des Kassenbuchs."),
       negativeDay: z.boolean(),
     }),
   ),

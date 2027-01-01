@@ -23,6 +23,7 @@ export function bankCashErrorMessage(code: AccountingErrorCode, details: readonl
     if (day) return `Der Kassenbestand würde am ${dayLabel(day)} negativ.`;
   }
   if (code === "VALIDATION") {
+    if (details.includes(CASH_DETAIL.PARTS_SUM)) return "Die Teile ergeben zusammen nicht den ganzen Betrag.";
     if (details.includes(CASH_DETAIL.NAME_IN_USE)) return "Der Name ist schon vergeben.";
     if (details.includes(CASH_DETAIL.ACCOUNT_IN_USE)) return "Das Konto gehört schon zu einem Kassenbuch.";
     if (details.includes(CASH_DETAIL.ACCOUNT_NOT_CASH_CAPABLE)) return "Dieses Konto kann kein Kassenkonto sein.";
