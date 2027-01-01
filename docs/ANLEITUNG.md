@@ -56,7 +56,7 @@ Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ei
 
 ## 2. Erste Schritte in der App
 
-Die Seitenleiste hat zehn Bereiche: **Start**, **Rechnungen**, **Angebote & Aufträge**, **Belege**, **Bank**, **Kunden**, **Produkte**, **Steuern**, **Auswertungen** und **Einstellungen**. Ein Klick öffnet die Hauptseite des Bereichs; seine übrigen Seiten stehen darunter, solange du dort bist (unter „Bank“ zum Beispiel Lieferanten bezahlen, Kasse und Geldvorschau). Zahlen am Bereich zeigen, dass dort etwas auf dich wartet. Das **Plus** neben der Suche legt von überall Neues an. Unten links stehen Abmelden, **Beträge verbergen** (macht alle Zahlen unscharf, wenn jemand mitschaut), **Hell/Dunkel** (wie das Gerät, hell oder dunkel) und der Pfeil, der die Leiste auf Symbole verkleinert. Diese Wahl gilt je Browser. „Beträge verbergen“ ist nur eine Anzeige, kein Zugriffsschutz: PDF-Vorschauen (außer der im Beleg-Editor) und Eingabefelder bleiben lesbar.
+Die Seitenleiste hat elf Bereiche: **Start**, **Rechnungen**, **Angebote & Aufträge**, **Belege**, **Bank**, **Kunden**, **Projekte**, **Produkte**, **Steuern**, **Auswertungen** und **Einstellungen**. Ein Klick öffnet die Hauptseite des Bereichs; seine übrigen Seiten stehen darunter, solange du dort bist (unter „Bank“ zum Beispiel Lieferanten bezahlen, Kasse und Geldvorschau). Zahlen am Bereich zeigen, dass dort etwas auf dich wartet. Das **Plus** neben der Suche legt von überall Neues an. Unten links stehen Abmelden, **Beträge verbergen** (macht alle Zahlen unscharf, wenn jemand mitschaut), **Hell/Dunkel** (wie das Gerät, hell oder dunkel) und der Pfeil, der die Leiste auf Symbole verkleinert. Diese Wahl gilt je Browser. „Beträge verbergen“ ist nur eine Anzeige, kein Zugriffsschutz: PDF-Vorschauen (außer der im Beleg-Editor) und Eingabefelder bleiben lesbar.
 
 **Am Handy** führt eine Leiste am unteren Rand zu Start, Belegen, Bank und Rechnungen; „Menü“ öffnet alles andere.
 
@@ -1322,15 +1322,39 @@ Für dich als Unternehmer, bei eingeschalteter Buchhaltung.
 - **Länger als drei Monate am selben Ort:** Die Seite weist darauf hin, dass die Pauschale dann entfallen kann. Sie kürzt nicht selbst.
 - **Falsch gebucht?** Am Beleg stornieren, dann hier „Stornierte Einträge wieder freigeben“, ändern und neu buchen.
 
-## 6q. Zeiten (`Kunden → Zeiten`)
+## 6q. Projekte und Zeiten (`Projekte`)
 
-1. **Uhr:** Kunde, Tätigkeit und Stundensatz (netto) wählen, **Start**. Die Uhr läuft auch bei geschlossener Seite weiter. **„Stopp und eintragen“** speichert die Zeit; eine angefangene Minute zählt voll.
-2. **Von Hand:** „Zeit von Hand eintragen“ mit Tag, Stunden und Minuten. Ohne Haken bei „Dem Kunden berechnen“ bleibt die Zeit nur zur Übersicht.
-3. **Abrechnen:** „Offene Zeiten abrechnen“ legt einen Rechnungsentwurf mit einer Position je Zeit an. Du prüfst ihn und schreibst ihn fest wie jede Rechnung.
+Ein Projekt ist ein Auftrag mit Anfang und Ende, zum Beispiel „Badsanierung“ oder „Neue Webseite“. Es sammelt alles, was dazugehört, und zeigt, ob es sich lohnt. Es steht auf keiner Rechnung, nur auf dem Stundennachweis.
 
-Jede Zeit wird nur einmal berechnet. Nach „Entwurf verwerfen“ ist sie wieder offen, nach einem Storno der Rechnung gibst du sie auf der Seite wieder frei. **Rundung:** Minuten werden zu Stunden mit drei Nachkommastellen (20 Minuten = 0,333), dann mal Satz, kaufmännisch auf den Cent. 20 Minuten zu 90 € sind deshalb 29,97 €; so steht es auch auf der Rechnung.
+### Projekt anlegen
 
-## 6r. Aufgaben (`Start → Aufgaben`)
+**Projekte → „Projekt anlegen“** oder das Plus oben. Pflicht ist nur der Name. Wenn du magst, kommen Kunde, Nummer, Farbe, Zeitraum, Stundensatz, Budget in Stunden oder Euro und eine Notiz dazu. Der **Stundensatz** am Projekt gilt für neue Zeiten; 0 € heißt, die Stunden werden nicht berechnet. Ohne Angabe nimmt das Programm den Satz, den du zuletzt bei diesem Kunden benutzt hast.
+
+### Die Projektseite
+
+- **Oben** stehen erfasste Stunden, was noch abzurechnen ist, Umsatz und Ergebnis, darunter die Balken für dein Budget. Ab 80 % wird der Balken gelb, über 100 % rot. Das Budget in Euro wird vom Wert deiner abrechenbaren Stunden und von den Kosten verbraucht.
+- **Ergebnis** ist Umsatz minus Kosten, beides netto. Umsatz sind fertige Rechnungen, Kosten sind Belege und Fahrten. Deine eigene Arbeitszeit zählt nicht als Kosten.
+- **Von hier aus** startest du die Uhr, trägst Zeiten ein, rechnest ab, schreibst Angebote und Rechnungen (Kunde und Projekt sind schon gewählt) und ordnest Belege zu.
+- **Fertig?** Mit „Projekt abschließen“ verschwindet das Projekt aus allen Auswahlfeldern, die Zahlen bleiben. Löschen geht nur, solange nichts daran hängt.
+
+Sobald es ein aktives Projekt gibt, kannst du es auch an Rechnung, Angebot, Auftragsbestätigung, Beleg, Fahrt und Aufgabe wählen, selbst nachträglich an einer festgeschriebenen Rechnung. Wird aus dem Angebot eine Rechnung, wandert das Projekt mit.
+
+### Zeiten erfassen (`Projekte → Zeiten`)
+
+1. **Uhr:** „Uhr starten“, Projekt oder Kunde und Tätigkeit wählen. Die Uhr läuft auch bei geschlossener Seite weiter und steht oben in der Kopfleiste, dort hältst du sie an. Eine angefangene Minute zählt voll.
+2. **Woche:** Je Zeile Projekt und Tätigkeit, je Spalte ein Tag. Du tippst direkt in die Zelle: `1:30`, `1,5` oder `90 min`. Leeren löscht den Eintrag.
+3. **Zeit eintragen:** für einen einzelnen Eintrag mit Tag und Dauer; Start und Ende sind freiwillig. Ohne Haken bei „Dem Kunden berechnen“ bleibt die Zeit nur zur Übersicht.
+4. **Liste:** filtern nach Projekt, Kunde, Person, Stand und Zeitraum. Dort gibt es auch die **CSV-Datei** und den **Stundennachweis** als PDF für den Kunden, ohne Beträge.
+
+Gibt es mehrere Benutzer, gehört jede Zeit dem, der sie einträgt; du kannst auch für jemand anderen eintragen.
+
+### Abrechnen
+
+Im Reiter **„Abrechnen“** oder auf der Projektseite: Kunde wählen, dazu bei Bedarf nur ein Projekt. Die Positionen fasst du **je Tätigkeit**, **je Tag** oder als **eine Summe** zusammen. Mit Haken hängt der Stundennachweis als PDF an der Rechnung. Es entsteht ein Entwurf, den du prüfst und festschreibst wie jede Rechnung.
+
+Jede Zeit wird nur einmal berechnet. Nach „Entwurf verwerfen“ ist sie wieder offen, nach einem Storno der Rechnung gibst du sie auf der Seite wieder frei. **Rundung:** Minuten werden zu Stunden mit drei Nachkommastellen (20 Minuten = 0,333), dann mal Satz, kaufmännisch auf den Cent. 20 Minuten zu 90 € sind deshalb 29,97 €; so steht es auch auf der Rechnung. Zusammengefasste Positionen runden nur einmal und können deshalb um einen Cent abweichen.
+
+## 6r. Aufgaben (`Start → Aufgaben` oder `Projekte → Aufgaben`)
 
 Oben schreibst du, was zu tun ist, auf Wunsch mit Datum, und tippst auf **Anlegen**. Mit **„Notiz, Wiederholung“** kommt mehr dazu. Darunter stehen Überfällig, Heute, Später und Ohne Datum.
 - **Abhaken:** ein Klick auf das Kästchen. **„Rückgängig“** holt die Aufgabe zurück. Erledigte stehen eingeklappt ganz unten.

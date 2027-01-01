@@ -31,6 +31,7 @@ import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { NotFoundError } from "@/domain/errors";
+import { assertProjectAssignable } from "@/domain/project/manage";
 import { createDocumentSchema, type SnapshotSource } from "@/schemas";
 
 
@@ -40,6 +41,8 @@ export interface CreateDocumentOptions {
   // Phase 12c: Saetze eines Quellbelegs (Konvertierung Angebot -> AB) — gelten als
   // zusaetzlich erlaubt (GoBD, kein Bypass, siehe src/domain/settings/tax-rates.ts).
   inheritedTaxRates?: readonly number[];
+  /** Projekt des Quellbelegs: gilt auch, wenn es schon abgeschlossen ist. */
+  inheritedProjectId?: string | null;
 }
 
 /**
@@ -112,6 +115,8 @@ export async function prepareBusinessDocument(
     const defaultAddress = await tx.customerAddress.findFirst({ where: { orgId, customerId: input.customerId, type: "BILLING", isDefault: true }, select: { id: true } });
     billingAddressId = defaultAddress?.id ?? null;
   }
+
+  if (input.projectId && input.projectId !== opts.inheritedProjectId) await assertProjectAssignable(tx, orgId, input.projectId);
 
   const docType = input.kind;
 
@@ -191,6 +196,7 @@ export async function prepareBusinessDocument(
     deliveryTerms,
     paymentTerms,
     customerReference,
+    projectId: input.projectId ?? null,
     contactPersonId,
     billingAddressId,
     documentDiscountPermille,

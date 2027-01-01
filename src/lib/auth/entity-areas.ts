@@ -8,6 +8,7 @@ import type { TodoKey } from "@/domain/dashboard/todo";
 import type { NotificationType } from "@/domain/notifications/settings";
 import type { SearchGroupKey } from "@/domain/search/query";
 import type { TaskLinkType } from "@/schemas/task";
+import type { ProjectDocKind } from "@/app/actions/projects";
 
 const REPORTS: Scope = [["AUSWERTUNGEN", "STEUERN"]];
 
@@ -21,11 +22,20 @@ export const TASK_LINK_SCOPE: Readonly<Record<TaskLinkType, Scope>> = {
 /** Alles ausser Dateien am Kunden haengt an Rechnungen, Angeboten oder Lieferscheinen. */
 export const attachmentScope = (docType: AttachmentDocType): Scope => (docType === "CUSTOMER" ? ["KUNDEN"] : ["RECHNUNGEN"]);
 
+/** Einen Beleg einem Projekt zuordnen: bearbeiten bei Projekten und dort, wo der Beleg liegt. */
+export const PROJECT_DOC_SCOPE: Readonly<Record<ProjectDocKind, Scope>> = {
+  INVOICE: ["PROJEKTE", "RECHNUNGEN"],
+  QUOTE: ["PROJEKTE", "RECHNUNGEN"],
+  RECEIPT: ["PROJEKTE", "BELEGE"],
+  TRAVEL: ["PROJEKTE", "BELEGE"],
+};
+
 export const SEARCH_SCOPE: Readonly<Record<SearchGroupKey, Scope>> = {
   invoices: ["RECHNUNGEN"],
   documents: ["RECHNUNGEN"],
   deliveryNotes: ["RECHNUNGEN"],
   customers: ["KUNDEN"],
+  projects: ["PROJEKTE"],
   products: ["KUNDEN"],
 };
 

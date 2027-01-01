@@ -55,6 +55,8 @@ import { layoutSchema } from "./serializers/layout";
 import { apiRequestLogSchema } from "./serializers/api-request-log";
 import { tagSchema } from "./serializers/tag";
 import { costCenterSchema } from "./serializers/cost-center";
+import { projectSchema } from "./serializers/project";
+import { timeEntryResponseSchema } from "./serializers/time-entry";
 import { taskSchema } from "./serializers/task";
 import { documentTemplateSchema } from "./serializers/document-template";
 import { baseInterestRateSchema } from "./serializers/base-interest-rate";
@@ -135,6 +137,8 @@ export const RESOURCE_SCHEMAS: Record<string, z.ZodTypeAny> = {
   Tag: tagSchema,
   CostCenter: costCenterSchema,
   Task: taskSchema,
+  Project: projectSchema,
+  TimeEntry: timeEntryResponseSchema,
   DocumentTemplate: documentTemplateSchema,
   BaseInterestRate: baseInterestRateSchema,
   ExchangeRate: exchangeRateSchema,

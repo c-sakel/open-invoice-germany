@@ -55,6 +55,8 @@ const V1_SCOPE: Readonly<Record<string, Scope>> = {
 
   "Project": ["PROJEKTE"],
   "TimeEntry": ["PROJEKTE"],
+  // Legt einen Rechnungsentwurf an.
+  "TimeEntry/bill": ["PROJEKTE", "RECHNUNGEN"],
 
   "Accounting": ["STEUERN"],
   "DatevExport": ["STEUERN"],

@@ -49,6 +49,7 @@ export const ACTIVITY_TYPES = {
   DUNNING_SENT: "Mahnung versendet",
   DUNNING_STATE: "Mahnstatus geändert",
   COST_CENTER: "Kostenstelle geändert",
+  PROJECT: "Projekt geändert",
   CONVERTED: "Umgewandelt",
   DUPLICATED: "Dupliziert",
   TAKEN_OVER: "Als Vorlage übernommen",

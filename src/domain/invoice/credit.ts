@@ -130,7 +130,7 @@ export async function createPartialCreditNote(
         sellerSnapshotJson: true, buyerSnapshotJson: true, contactSnapshotJson: true,
         documentDiscountPermille: true, documentDiscountCents: true,
         documentChargePermille: true, documentChargeCents: true, documentChargeReason: true,
-        buyerReference: true, orderNumber: true, subject: true, costCenterId: true, deliveryDate: true, deliveryStart: true, deliveryEnd: true, taxBreakdownJson: true,
+        buyerReference: true, orderNumber: true, subject: true, costCenterId: true, projectId: true, deliveryDate: true, deliveryStart: true, deliveryEnd: true, taxBreakdownJson: true,
         lines: {
           select: {
             id: true, lineType: true, description: true, descriptionLong: true, articleNumber: true, productId: true, ossCategory: true,
@@ -250,6 +250,7 @@ export async function createPartialCreditNote(
         orderNumber: original.orderNumber,
         subject: original.subject,
         costCenterId: original.costCenterId,
+        projectId: original.projectId,
         notes,
         correctsInvoiceId: original.id,
         fxOverrideMicros: correctionFxOverride(original, input.fxOverrideRate, (m) => new CreditError(m)),

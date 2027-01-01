@@ -658,14 +658,16 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 - **Bankabgleich:** Offene Einnahmen kommen als Vorschlag. Im Fenster „Ändern“ lassen sie sich nicht aussuchen; nimm dann die Einnahme selbst.
 - **Nicht über MCP,** nur in der Oberfläche und über REST. Die Kundenseite listet die Einnahmen nicht auf.
 
-## Fahrten & Reisen, Zeiten, Kundennotizen
+## Fahrten & Reisen, Projekte, Zeiten, Kundennotizen
 - **Fahrten und Reisen nur für den Unternehmer selbst**, nicht für Arbeitnehmer. Die Liste ist **kein Fahrtenbuch** im Sinne der Finanzverwaltung. Fahrten zwischen Wohnung und Betriebsstätte (Entfernungspauschale) rechnet sie nicht.
 - **Sätze gibt es nur für 2026 und 2027.** Für andere Jahre lehnt die Seite den Eintrag ab. Auslandssätze trägst du von Hand ein, einen je Reise.
 - **Mehrtägige Reisen gelten als Reisen mit Übernachtung.** Eine Tätigkeit über Mitternacht ohne Übernachtung ist nicht abgebildet; eine Reise dauert höchstens 100 Tage.
 - **Drei-Monats-Frist nur als Hinweis**, erkannt am gleich geschriebenen Ort. Unterbrechungen prüfst du selbst.
 - **EÜR, Zeile 72 (Kennzahl 147):** Die Zeile ist nach der amtlichen Anleitung 2026 zugeordnet, die Kennzahl am Vordruck nicht geprüft; die Auswertung kennzeichnet das.
-- **Zeiten:** eine laufende Uhr, keine Projekte, keine Mitarbeiter, keine Arbeitszeiterfassung nach dem Arbeitszeitgesetz. Abgerechnet wird in Euro. Löschst du im Entwurf nur eine Position, bleibt die Zeit an diesen Entwurf gebunden; frei wird sie, wenn du den Entwurf verwirfst oder die Rechnung stornierst.
-- **Notizen und Dateien am Kunden, Zeiten, Fahrten** gibt es nur in der Oberfläche, nicht über REST oder MCP. Eine gesammelte Auskunft über einen Kunden oder dessen endgültige Löschung (DSGVO) bietet die Software nicht; Notizen und Dateien löschst du einzeln.
+- **Zeiten sind keine Arbeitszeiterfassung nach dem Arbeitszeitgesetz.** Pausen, Ruhezeiten, Überstunden, Urlaub und Höchstzeiten kennt das Programm nicht, und Einträge bleiben änderbar, bis sie auf einer Rechnung stehen. Die Zeiten dienen der Abrechnung und der Kalkulation. Beschäftigst du Leute, brauchst du dafür etwas Eigenes.
+- **Zeiten:** Jede Zeit braucht einen Kunden. Für interne Arbeit legst du die eigene Firma als Kunden an und nimmst den Haken bei „Dem Kunden berechnen“ heraus. Je Person läuft eine Uhr. Eine Mitarbeiterliste mit eigenen Kostensätzen gibt es nicht; Personen sind die Benutzer des Programms. Abgerechnet wird in Euro. Löschst du im Entwurf nur eine Position, bleibt die Zeit an diesen Entwurf gebunden; frei wird sie, wenn du den Entwurf verwirfst oder die Rechnung stornierst.
+- **Projekte:** wählbar an Rechnung, Angebot, Auftragsbestätigung, Beleg, Fahrt, Aufgabe und Zeit, nicht an Lieferscheinen, Abos und sonstigen Einnahmen. Ein Beleg gehört zu höchstens einem Projekt und wird nicht aufgeteilt. Die Kosten enthalten keine eigene Arbeitszeit. Unterprojekte, Meilensteine, Terminpläne und Ressourcenplanung gibt es nicht.
+- **Notizen und Dateien am Kunden, Fahrten** gibt es nur in der Oberfläche, nicht über REST oder MCP. Eine gesammelte Auskunft über einen Kunden oder dessen endgültige Löschung (DSGVO) bietet die Software nicht; Notizen und Dateien löschst du einzeln.
 
 ## Aufgaben und Jahreswechsel
 - **Aufgaben:** eine Liste für die ganze Firma, ohne Zuweisung an Personen, Unteraufgaben oder Uhrzeit. Höchstens eine Verknüpfung je Aufgabe. Die Meldung kommt am Tag der Fälligkeit mit dem täglichen Lauf, nicht zu einer Uhrzeit. Über REST erreichbar, nicht über MCP.

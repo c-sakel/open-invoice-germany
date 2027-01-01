@@ -5,6 +5,7 @@ import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeInvoice } from "@/api/serializers/invoice";
 import { parseEmbed } from "@/api/serializers/common";
 import { setInvoiceCostCenter } from "@/domain/cost-center/assign";
+import { setInvoiceProject } from "@/domain/project/assign";
 import { updateDraftInvoice } from "@/domain/invoice/update";
 import { prisma } from "@/lib/db";
 import { apiInvoiceUpdateBodyDocSchema, assertGrossPatchDiscount, grossResponseFields, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
@@ -25,6 +26,8 @@ export const GET = withApi<{ id: string }>(async (req, ctx) => {
   return apiData(serializeInvoice(row, embed, await loadAutoSendView(ctx.orgId, row.id)));
 }, { scope: "read" });
 
+const onlyProject = (body: unknown): body is { projectId: unknown } => typeof body === "object" && body !== null && Object.keys(body).join() === "projectId";
+
 function onlyCostCenter(body: unknown): body is { costCenterId: unknown } {
   return typeof body === "object" && body !== null && Object.keys(body).join() === "costCenterId";
 }
@@ -32,9 +35,13 @@ function onlyCostCenter(body: unknown): body is { costCenterId: unknown } {
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const existing = await prisma.invoice.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId }, select: { id: true, documentDiscountPermille: true, documentDiscountCents: true, documentChargePermille: true, documentChargeCents: true } });
   if (!existing) throw new NotFoundError("Rechnung nicht gefunden.");
-  // Die Kostenstelle allein ist rein intern und geht deshalb auch nach dem Festschreiben.
+  // Kostenstelle oder Projekt allein ist rein intern und geht deshalb auch nach dem Festschreiben.
   if (onlyCostCenter(ctx.body)) {
     await setInvoiceCostCenter(ctx.orgId, existing.id, ctx.body.costCenterId, ctx.actor);
+    return apiData(serializeInvoice(await prisma.invoice.findUniqueOrThrow({ where: { id: existing.id } }), new Set()));
+  }
+  if (onlyProject(ctx.body)) {
+    await setInvoiceProject(ctx.orgId, existing.id, ctx.body.projectId, ctx.actor);
     return apiData(serializeInvoice(await prisma.invoice.findUniqueOrThrow({ where: { id: existing.id } }), new Set()));
   }
   const priced = resolvePriceInput(ctx.body);
@@ -57,7 +64,7 @@ export const spec = {
   update: {
     path: "/api/v1/Invoice/{id}",
     method: "PATCH",
-    summary: "Rechnung aktualisieren (nur Entwurf; `costCenterId` allein geht auch nach dem Festschreiben). Bruttozeilen setzen den Rundungsbetrag roundingCents (BT-114) neu, Nettozeilen heben ihn auf",
+    summary: "Rechnung aktualisieren (nur Entwurf; `costCenterId` oder `projectId` allein geht auch nach dem Festschreiben). Bruttozeilen setzen den Rundungsbetrag roundingCents (BT-114) neu, Nettozeilen heben ihn auf",
     scope: "write",
     request: { body: apiInvoiceUpdateBodyDocSchema },
     response: apiDataResponseSchema(z.unknown()),

@@ -68,6 +68,15 @@ const CATALOG: readonly { scope: Scope; tools: Partial<Record<ToolKind, string>>
     },
   },
   {
+    scope: ["PROJEKTE"],
+    tools: {
+      read: "list_projects get_project list_time_entries get_timer",
+      write: "create_project update_project delete_project create_time_entry update_time_entry delete_time_entry start_timer stop_timer",
+    },
+  },
+  { scope: ["PROJEKTE", "RECHNUNGEN"], tools: { write: "bill_time_entries" } },
+  { scope: ["PROJEKTE", "RECHNUNGEN", "BELEGE"], tools: { write: "assign_project" } },
+  {
     scope: ["BELEGE"],
     tools: {
       read:

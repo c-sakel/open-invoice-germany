@@ -10,6 +10,8 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import { anchorDayOf } from "@/lib/iso-day";
 import { NotFoundError } from "@/domain/errors";
 import { effectiveHeader, INCOMING_DOC_SELECT } from "@/domain/accounting/incoming/read";
+import { projectLabel } from "@/domain/project/label";
+import { assertProjectAssignable } from "@/domain/project/manage";
 import { createNotification } from "@/domain/notifications/create";
 import { parsePatch } from "@/schemas/partial-input";
 import { TASK_REPEATS, taskInputSchema, taskListFilterSchema, type TaskLinkType, type TaskRepeat } from "@/schemas/task";
@@ -33,6 +35,7 @@ export interface TaskRow {
   doneAt: Date | null;
   doneBy: string | null;
   link: (TaskLink & { label: string; href: string }) | null;
+  project: { id: string; label: string } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,6 +46,7 @@ const INCLUDE = {
   invoice: { select: { number: true, type: true } },
   quote: { select: { number: true, kind: true } },
   incomingInvoice: { select: INCOMING_DOC_SELECT },
+  project: { select: { id: true, number: true, name: true } },
 } as const satisfies Prisma.UserTaskInclude;
 type DbTask = Prisma.UserTaskGetPayload<{ include: typeof INCLUDE }>;
 
@@ -65,7 +69,7 @@ function linkOf(t: DbTask): TaskRow["link"] {
 const repeatOf = (v: string | null): TaskRepeat | null => TASK_REPEATS.find((r) => r === v) ?? null;
 
 function toRow(t: DbTask): TaskRow {
-  return { id: t.id, title: t.title, note: t.note, dueOn: t.dueOn, repeat: repeatOf(t.repeat), doneAt: t.doneAt, doneBy: t.doneBy, link: linkOf(t), createdAt: t.createdAt, updatedAt: t.updatedAt };
+  return { id: t.id, title: t.title, note: t.note, dueOn: t.dueOn, repeat: repeatOf(t.repeat), doneAt: t.doneAt, doneBy: t.doneBy, link: linkOf(t), project: t.project && { id: t.project.id, label: projectLabel(t.project) }, createdAt: t.createdAt, updatedAt: t.updatedAt };
 }
 
 export const LINK_COLUMN = { CUSTOMER: "customerId", INVOICE: "invoiceId", QUOTE: "quoteId", RECEIPT: "incomingInvoiceId" } as const satisfies Record<TaskLinkType, keyof Prisma.UserTaskWhereInput>;
@@ -98,10 +102,11 @@ export async function saveTask(orgId: string, raw: unknown, actor: string, id?: 
   const old = id === undefined ? null : await dbInternal.userTask.findFirst({ where: { id, orgId }, include: INCLUDE });
   if (id !== undefined && old === null) throw new NotFoundError(NOT_FOUND);
   const oldLink = old && linkOf(old);
-  const stored = old && { title: old.title, note: old.note, dueOn: old.dueOn, repeat: old.repeat, linkType: oldLink?.type ?? null, linkId: oldLink?.id ?? null };
+  const stored = old && { title: old.title, note: old.note, dueOn: old.dueOn, repeat: old.repeat, linkType: oldLink?.type ?? null, linkId: oldLink?.id ?? null, projectId: old.projectId };
   const v = parsePatch(taskInputSchema, stored, raw);
   const link = v.linkType !== null && v.linkId !== null ? { type: v.linkType, id: v.linkId } : null;
   if (link && (link.type !== oldLink?.type || link.id !== oldLink.id)) await assertLink(orgId, link);
+  if (v.projectId !== null && v.projectId !== old?.projectId) await assertProjectAssignable(dbInternal, orgId, v.projectId);
   const sameSeries = old !== null && old.repeatDay !== null && old.dueOn === v.dueOn;
   const data = {
     title: v.title,
@@ -110,6 +115,7 @@ export async function saveTask(orgId: string, raw: unknown, actor: string, id?: 
     repeat: v.repeat,
     repeatDay: v.repeat === null || v.dueOn === null ? null : sameSeries ? old.repeatDay : anchorDayOf(v.dueOn),
     ...linkColumns(link),
+    projectId: v.projectId,
   };
   if (old === null) return toRow(await dbInternal.userTask.create({ data: { ...data, orgId, createdBy: actor }, include: INCLUDE }));
   const res = await dbInternal.userTask.updateMany({ where: { id: old.id, orgId }, data });
@@ -143,7 +149,7 @@ export async function completeTask(orgId: string, id: string, actor: string, now
     await tx.userTask.create({
       data: {
         orgId, title: task.title, note: task.note, dueOn, repeat, repeatDay: task.repeatDay, previousId: id, createdBy: task.createdBy,
-        customerId: task.customerId, invoiceId: task.invoiceId, quoteId: task.quoteId, incomingInvoiceId: task.incomingInvoiceId,
+        customerId: task.customerId, invoiceId: task.invoiceId, quoteId: task.quoteId, incomingInvoiceId: task.incomingInvoiceId, projectId: task.projectId,
       },
       select: { id: true },
     });
@@ -162,7 +168,7 @@ export async function reopenTask(orgId: string, id: string): Promise<void> {
     const next = await tx.userTask.findFirst({
       where: {
         orgId, previousId: id, doneAt: null, title: task.title, note: task.note, repeat, dueOn: nextDue(task.dueOn, repeat, task.repeatDay),
-        customerId: task.customerId, invoiceId: task.invoiceId, quoteId: task.quoteId, incomingInvoiceId: task.incomingInvoiceId,
+        customerId: task.customerId, invoiceId: task.invoiceId, quoteId: task.quoteId, incomingInvoiceId: task.incomingInvoiceId, projectId: task.projectId,
       },
       select: { id: true },
     });
@@ -189,6 +195,16 @@ export async function openTasksFor(orgId: string, link: TaskLink): Promise<TaskR
   return (await dbInternal.userTask.findMany({ where: { orgId, doneAt: null, ...linkWhere(link) }, orderBy: OPEN_ORDER, include: INCLUDE })).map(toRow);
 }
 
+/** Aufgaben eines Projekts: offene zuerst, darunter die zuletzt erledigten. */
+export async function tasksOfProject(orgId: string, projectId: string, now: Date = new Date(), visible: Prisma.UserTaskWhereInput = {}): Promise<{ open: OpenTask[]; done: TaskRow[] }> {
+  const today = berlinDateKey(now);
+  const [open, done] = await Promise.all([
+    dbInternal.userTask.findMany({ where: { ...visible, orgId, projectId, doneAt: null }, orderBy: OPEN_ORDER, include: INCLUDE }),
+    dbInternal.userTask.findMany({ where: { ...visible, orgId, projectId, doneAt: { not: null } }, orderBy: DONE_ORDER, take: 20, include: INCLUDE }),
+  ]);
+  return { open: open.map((r) => ({ ...toRow(r), due: taskDue(r.dueOn, today) })), done: done.map(toRow) };
+}
+
 /** Zuletzt erledigte zuerst; `doneByName` nur, wenn eine Anmeldung sie erledigt hat. */
 export async function doneTasks(orgId: string, limit: number, visible: Prisma.UserTaskWhereInput = {}): Promise<(TaskRow & { doneByName: string | null })[]> {
   const rows = await dbInternal.userTask.findMany({ where: { AND: [{ orgId, doneAt: { not: null } }, visible] }, orderBy: DONE_ORDER, take: limit, include: INCLUDE });
@@ -205,6 +221,7 @@ export async function listTasksApi(orgId: string, raw: unknown): Promise<{ rows:
     orgId,
     ...(f.status === "all" ? {} : { doneAt: f.status === "open" ? null : { not: null } }),
     ...(f.dueTo ? { dueOn: { lte: f.dueTo } } : {}),
+    ...(f.projectId ? { projectId: f.projectId } : {}),
     AND: [
       ...(f.linkType && f.linkId ? [linkWhere({ type: f.linkType, id: f.linkId })] : []),
       ...(f.linkType && !f.linkId ? [{ [LINK_COLUMN[f.linkType]]: { not: null } }] : []),

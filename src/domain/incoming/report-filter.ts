@@ -8,7 +8,9 @@ import { SYSTEM_CATEGORIES } from "@/domain/accounting/category/system-categorie
 import { berlinMidnight } from "@/lib/berlin-time";
 import { WITHOUT_CATEGORY } from "@/lib/incoming-category";
 import { costCenterLabel } from "@/domain/cost-center/label";
+import { projectLabel } from "@/domain/project/label";
 import { costCenterWhere, WITHOUT_COST_CENTER } from "@/schemas/cost-center";
+import { projectWhere, WITHOUT_PROJECT } from "@/schemas/project";
 import { addIsoDays, addIsoMonths, formatIsoDayDe, isIsoDay } from "@/lib/iso-day";
 
 export { WITHOUT_CATEGORY };
@@ -43,7 +45,7 @@ export interface IncomingReportFilter {
   label: string;
 }
 
-export async function incomingReportFilter(orgId: string, raw: { kategorie?: unknown; kostenstelle?: unknown; von?: unknown; bis?: unknown }): Promise<IncomingReportFilter | null> {
+export async function incomingReportFilter(orgId: string, raw: { kategorie?: unknown; kostenstelle?: unknown; projekt?: unknown; von?: unknown; bis?: unknown }): Promise<IncomingReportFilter | null> {
   const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
   const [key, von, bis] = [text(raw.kategorie).slice(0, 100), text(raw.von), text(raw.bis)];
   const category = key === "" || key === WITHOUT_CATEGORY ? null : ((await dbInternal.bookingCategory.findFirst({ where: { orgId, key }, select: { name: true } })) ?? SYSTEM_CATEGORIES.find((c) => c.key === key) ?? null);
@@ -61,6 +63,13 @@ export async function incomingReportFilter(orgId: string, raw: { kategorie?: unk
     params.kostenstelle = center;
     labels.push(costCenter === null ? "ohne Kostenstelle" : `Kostenstelle ${costCenterLabel(costCenter)}`);
     and.push(costCenterWhere(center));
+  }
+  const projectId = text(raw.projekt).slice(0, 64);
+  const project = projectId === "" || projectId === WITHOUT_PROJECT ? null : await dbInternal.project.findFirst({ where: { orgId, id: projectId }, select: { number: true, name: true } });
+  if (projectId === WITHOUT_PROJECT || project !== null) {
+    params.projekt = projectId;
+    labels.push(project === null ? "ohne Projekt" : `Projekt ${projectLabel(project)}`);
+    and.push(projectWhere(projectId));
   }
   const from = isIsoDay(von) ? von : null;
   const to = isIsoDay(bis) ? bis : null;

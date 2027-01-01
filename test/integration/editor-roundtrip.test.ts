@@ -65,16 +65,20 @@ const LINES = [
   { position: 3, lineType: "ITEM", description: "Nullsatz", quantityMilli: 1000, unitNetPriceCents: 5000, taxRate: 0, taxCategory: "Z", lineNetCents: 5000, ossCategory: "NONE" },
 ];
 
+/** Abgeschlossen: ein schon gewaehltes Projekt bleibt beim Speichern stehen. */
+const doneProject = async () => (await dbInternal.project.create({ data: { orgId, name: "Umbau", status: "DONE", createdBy: "test" }, select: { id: true } })).id;
+
 async function fullInvoice() {
   const draft = await createDraftInvoice(orgId, createInvoiceSchema.parse({ customerId, lines: [{ description: "x", quantityMilli: 1000, unitNetPriceCents: 100, taxRate: 19 }] }));
   await dbInternal.invoiceLine.deleteMany({ where: { invoiceId: draft.id } });
   // Archiviert: eine schon gewaehlte Kostenstelle bleibt beim Speichern stehen.
   const costCenterId = (await dbInternal.costCenter.create({ data: { orgId, name: `Werkstatt ${draft.id}`, archivedAt: day("2396-01-01"), createdBy: "test" }, select: { id: true } })).id;
+  const projectId = await doneProject();
   await dbInternal.invoice.update({
     where: { id: draft.id },
     data: {
       issueDate: day("2396-03-10"), deliveryDate: day("2396-03-09"), deliveryStart: day("2396-03-01"), deliveryEnd: day("2396-03-08"), dueDate: day("2396-04-10"),
-      buyerReference: "04011000-12345-34", subject: "Betreff", orderNumber: "B-1", internalReference: "KST 7", costCenterId, contactPersonId, billingAddressId, shippingAddressId,
+      buyerReference: "04011000-12345-34", subject: "Betreff", orderNumber: "B-1", internalReference: "KST 7", costCenterId, projectId, contactPersonId, billingAddressId, shippingAddressId,
       notes: "Hinweis", paymentTerms: "30 Tage", internalNotes: "intern", headerText: "Kopf", footerText: "Fuss",
       documentDiscountPermille: 25, documentDiscountCents: 100, documentChargePermille: 10, documentChargeCents: 200, documentChargeReason: "Fracht",
       skonto1Permille: 30, skonto1Days: 7, skonto2Permille: 20, skonto2Days: 14, paymentMethodId, cardPanTruncated: "4242", cardNetwork: "VISA", cardHolderName: "Kim Muster",
@@ -182,7 +186,7 @@ describe("Angebot", () => {
     const row = await dbInternal.quote.update({
       where: { id: q.id },
       data: {
-        validUntil: day("2396-05-01"), subject: "Angebot", customerReference: "KR-1", contactPersonId, billingAddressId, notes: "Hinweis", internalNotes: "intern", headerText: "Kopf", footerText: "Fuss",
+        validUntil: day("2396-05-01"), subject: "Angebot", customerReference: "KR-1", projectId: await doneProject(), contactPersonId, billingAddressId, notes: "Hinweis", internalNotes: "intern", headerText: "Kopf", footerText: "Fuss",
         deliveryTerms: "frei Haus", paymentTerms: "30 Tage", documentDiscountPermille: 25, documentDiscountCents: 100, documentChargePermille: 10, documentChargeCents: 200, documentChargeReason: "Fracht",
         currency: "USD", language: "en", lines: { create: LINES.map((l) => (l.position === 2 ? { ...l, productId } : l)) },
       },

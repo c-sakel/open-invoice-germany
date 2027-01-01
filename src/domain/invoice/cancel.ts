@@ -258,6 +258,7 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
         subject: original.subject,
         internalReference: original.internalReference,
         costCenterId: original.costCenterId,
+        projectId: original.projectId,
         consumerRetentionHint: original.consumerRetentionHint,
         notes: notes.filter(Boolean).join(" "),
         // B8: ein Storno traegt keine Zahlungsbedingungen des Originals.

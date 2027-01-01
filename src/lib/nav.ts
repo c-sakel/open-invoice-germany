@@ -8,7 +8,7 @@ export type NavIconName =
   | "home" | "quote" | "order" | "delivery" | "invoice" | "credit" | "recurring" | "dunning"
   | "customer" | "product" | "mail" | "bell" | "settings" | "search" | "menu" | "close"
   | "logout" | "chevron-left" | "chevron-right" | "chevron-up" | "cash" | "chart" | "check" | "more" | "documents"
-  | "plus" | "eye" | "eye-off" | "sun" | "moon" | "contrast";
+  | "project" | "clock" | "stop" | "plus" | "eye" | "eye-off" | "sun" | "moon" | "contrast";
 
 export interface NavItem {
   href: string;
@@ -77,7 +77,7 @@ export interface SettingsNavItem extends NavItem {
 }
 
 /**
- * Zehn Bereiche in Alltagswoertern. Ein Bereich ist selbst ein Link auf seine Hauptseite (`href`, zugleich erster Eintrag);
+ * Elf Bereiche in Alltagswoertern. Ein Bereich ist selbst ein Link auf seine Hauptseite (`href`, zugleich erster Eintrag);
  * die uebrigen Seiten stehen nur im gerade benutzten Bereich darunter. `keywords`: fruehere Namen und Alltagswoerter fuer `findPages`.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -88,7 +88,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     href: "/",
     items: [
       { href: "/", label: "Start", icon: "home", exact: true, keywords: "startseite dashboard übersicht aufgaben zu erledigen" },
-      { href: "/aufgaben", label: "Aufgaben", icon: "check", keywords: "to-do todo erinnerung wiedervorlage merken" },
       { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
     ],
   },
@@ -149,7 +148,17 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     href: "/kunden",
     items: [
       { href: "/kunden", label: "Kunden", icon: "customer", keywords: "kontakte lieferanten adressen" },
-      { href: "/zeiten", label: "Zeiten", icon: "recurring", keywords: "zeiterfassung stunden stoppuhr arbeitszeit abrechnen" },
+    ],
+  },
+  {
+    key: "projekte",
+    label: "Projekte",
+    icon: "project",
+    href: "/projekte",
+    items: [
+      { href: "/projekte", label: "Projekte", icon: "project", keywords: "auftrag aufträge baustelle vorhaben projektverwaltung projektzeit budget nachkalkulation" },
+      { href: "/zeiten", label: "Zeiten", icon: "clock", keywords: "zeiterfassung projektzeiterfassung stunden stoppuhr uhr timer arbeitszeit stundenzettel stundennachweis wochenansicht leistungen abrechnen" },
+      { href: "/aufgaben", label: "Aufgaben", icon: "check", keywords: "to-do todo erinnerung wiedervorlage merken" },
     ],
   },
   {

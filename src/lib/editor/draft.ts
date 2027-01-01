@@ -100,6 +100,8 @@ export interface DraftState {
   internalReference: string;
   /** Kostenstelle, nur INVOICE und rein intern; leer = ohne. */
   costCenterId: string;
+  /** Projekt (Rechnung, Angebot, Auftragsbestaetigung), rein intern; leer = ohne. */
+  projectId: string;
   buyerReference: string;
   contactPersonId: string;
   billingAddressId: string;
@@ -283,6 +285,7 @@ export function emptyDraft(mode: EditorMode, defaults?: Partial<DraftState>): Dr
     customerReference: "",
     internalReference: "",
     costCenterId: "",
+    projectId: "",
     buyerReference: "",
     contactPersonId: "",
     billingAddressId: "",
@@ -596,6 +599,7 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
     orderNumber: clearable(d.orderNumber),
     internalReference: clearable(d.internalReference),
     costCenterId: optionalSelectValue(d.costCenterId, isEdit),
+    projectId: optionalSelectValue(d.projectId, isEdit),
     buyerReference: clearable(d.buyerReference),
     contactPersonId: optionalSelectValue(d.contactPersonId, isEdit),
     billingAddressId: optionalSelectValue(d.billingAddressId, isEdit),
@@ -659,6 +663,7 @@ export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string
     language: d.language || undefined,
     subject: clearable(d.subject),
     customerReference: clearable(d.customerReference),
+    projectId: optionalSelectValue(d.projectId, isEdit),
     contactPersonId: optionalSelectValue(d.contactPersonId, isEdit),
     billingAddressId: optionalSelectValue(d.billingAddressId, isEdit),
     validUntil: clearable(d.validUntil),
@@ -847,6 +852,7 @@ export interface InvoiceInitialLike {
   orderNumber: string;
   internalReference: string;
   costCenterId?: string;
+  projectId?: string;
   buyerReference: string;
   contactPersonId: string;
   billingAddressId: string;
@@ -898,6 +904,7 @@ export interface DocumentInitialLike {
   language?: string;
   subject: string;
   customerReference: string;
+  projectId?: string;
   contactPersonId: string;
   billingAddressId: string;
   validUntil: string;
@@ -975,6 +982,7 @@ export function draftFromInvoice(initial: InvoiceInitialLike, taxRates: readonly
     orderNumber: initial.orderNumber ?? "",
     internalReference: initial.internalReference ?? "",
     costCenterId: initial.costCenterId ?? "",
+    projectId: initial.projectId ?? "",
     buyerReference: initial.buyerReference ?? "",
     contactPersonId: initial.contactPersonId ?? "",
     billingAddressId: initial.billingAddressId ?? "",
@@ -1036,6 +1044,7 @@ export function draftFromDocument(initial: DocumentInitialLike, taxRates: readon
     languageTouched: true,
     subject: initial.subject ?? "",
     customerReference: initial.customerReference ?? "",
+    projectId: initial.projectId ?? "",
     contactPersonId: initial.contactPersonId ?? "",
     billingAddressId: initial.billingAddressId ?? "",
     // Bearbeiten (Ruling wie draftFromInvoice): DOCUMENT kennt kein eigenes issueDate-Feld

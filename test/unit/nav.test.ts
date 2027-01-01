@@ -84,8 +84,8 @@ describe("nav — Belege und Einstellungsreiter Auslesen", () => {
 });
 
 describe("nav — einfaches Menü", () => {
-  it("zehn Bereiche in Alltagswörtern; jeder führt auf seinen ersten Eintrag", () => {
-    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Start", "Rechnungen", "Angebote & Aufträge", "Belege", "Bank", "Kunden", "Produkte", "Steuern", "Auswertungen", "Einstellungen"]);
+  it("elf Bereiche in Alltagswörtern; jeder führt auf seinen ersten Eintrag", () => {
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Start", "Rechnungen", "Angebote & Aufträge", "Belege", "Bank", "Kunden", "Projekte", "Produkte", "Steuern", "Auswertungen", "Einstellungen"]);
     for (const g of NAV_GROUPS) expect(g.items[0]?.href, g.key).toBe(g.href);
   });
   it("Zähler an Fehlende Belege und Buchungen klären", () => {
@@ -102,7 +102,8 @@ describe("nav — einfaches Menü", () => {
       ["/buchhaltung/kasse/abc123", "bank", "/buchhaltung/kasse"],
       ["/buchhaltung/regelmaessig/neu", "belege", "/buchhaltung/regelmaessig"],
       ["/buchhaltung/fahrten", "belege", "/buchhaltung/fahrten"],
-      ["/zeiten", "kunden", "/zeiten"],
+      ["/zeiten", "projekte", "/zeiten"],
+      ["/projekte/abc", "projekte", "/projekte"],
       ["/buchhaltung/belege-fehlen", "belege", "/buchhaltung/belege-fehlen"],
       ["/bankabgleich", "bank", "/bankabgleich"],
       ["/buchhaltung/journal", "auswertungen", "/buchhaltung/journal"],
