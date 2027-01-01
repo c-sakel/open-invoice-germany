@@ -127,7 +127,7 @@ describe("Verbinden", () => {
     const text = JSON.stringify(status);
     for (const s of [PAYPAL.clientId, PAYPAL.clientSecret, (await conn(id)).secretEnc!]) expect(text).not.toContain(s);
     const other = await mkOrg("Fremd");
-    for (const p of [startFeedFetch(other, id, {}, "x", at(2)), disconnectFeed(other, id, "x"), selectFeedAccounts(other, id, { accountIds: [] }, "x")]) await expect(p).rejects.toThrow(NotFoundError);
+    for (const call of [() => startFeedFetch(other, id, {}, "x", at(2)), () => disconnectFeed(other, id, "x"), () => selectFeedAccounts(other, id, { accountIds: [] }, "x")]) await expect(call()).rejects.toThrow(NotFoundError);
   });
 });
 
