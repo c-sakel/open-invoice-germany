@@ -16,6 +16,8 @@ export const CREATE_ACTIONS: readonly { href: string; label: string; icon: NavIc
   { href: "/eingang?scan=1", label: "Beleg scannen", icon: "mail" },
   { href: "/einnahmen/neu", label: "Einnahme erfassen", icon: "cash" },
   { href: "/kunden/neu", label: "Kunde anlegen", icon: "customer" },
+  { href: "/projekte/neu", label: "Projekt anlegen", icon: "project" },
+  { href: "/zeiten?neu=1", label: "Zeit eintragen", icon: "clock" },
   { href: "/aufgaben", label: "Aufgabe merken", icon: "check" },
 ];
 

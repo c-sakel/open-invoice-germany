@@ -10,6 +10,7 @@ import { listAttachments } from "@/domain/attachment/manage";
 import { loadPrintSettings, effectivePrintOptions } from "@/domain/settings/print";
 import { printOptionsOverrideSchema } from "@/schemas";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
+import { projectOptions } from "@/domain/project/manage";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { loadEditorProducts } from "@/domain/product/lookup";
 
@@ -26,12 +27,13 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
   if (!q) notFound();
   if (q.status !== "DRAFT") redirect(`/dokumente/${id}`);
 
-  const [bootstrap, products, attachments, documentSettings] = await Promise.all([
+  const [bootstrap, products, attachments, documentSettings, projects] = await Promise.all([
     // Nur der Kunde des Entwurfs (auch archiviert) samt Kontakten/Adressen.
     loadEditorCustomerBootstrap(org.id, q.customerId, true),
     loadEditorProducts(org.id),
     listAttachments(org.id, "QUOTE", q.id),
     loadDocumentSettings(org.id),
+    projectOptions(org.id, q.projectId),
   ]);
 
   const { customers, contacts, addresses } = bootstrap;
@@ -57,6 +59,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
       contacts={contacts}
       addresses={addresses}
       layouts={listLayouts()}
+      projects={projects}
       effectivePrintOptions={effectivePrint}
       printOverride={printOverride}
       attachments={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}

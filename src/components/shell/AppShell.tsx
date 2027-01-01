@@ -4,6 +4,7 @@ import type { Brand } from "@/domain/settings/brand";
 import { SOURCE_URL } from "@/domain/settings/brand";
 import type { UpdateNotice } from "@/domain/system/update-check";
 import { DEFAULT_APP_NAME } from "@/lib/brand-defaults";
+import type { ShellTimer } from "@/components/time/RunningTimer";
 import { BottomNav } from "./BottomNav";
 import { CommandPalette } from "./CommandPalette";
 import { PageTransition } from "./PageTransition";
@@ -19,6 +20,8 @@ interface Props {
   brand: Brand;
   /** Menuepunkt "Lager" zeigen (Bestand oder Lagerorte vorhanden). */
   showStock?: boolean;
+  /** Laufende Uhr der angemeldeten Person. */
+  timer?: ShellTimer | null;
   children: ReactNode;
 }
 
@@ -30,7 +33,7 @@ interface Props {
  * (Sidebar, Topbar, Drawer-Sidebar) oeffnen sie ueber den geteilten Kontext, statt jeweils
  * eine eigene Instanz mit eigenem Zustand mitzubringen.
  */
-export function AppShell({ orgName, unreadCount, appVersion, update, brand, showStock, children }: Props) {
+export function AppShell({ orgName, unreadCount, appVersion, update, brand, showStock, timer = null, children }: Props) {
   return (
     <ShellProvider>
       <a
@@ -42,13 +45,13 @@ export function AppShell({ orgName, unreadCount, appVersion, update, brand, show
       <div className="flex min-h-screen">
         <div className="sticky top-0 hidden h-screen lg:block">
           <Suspense fallback={<div className="h-full w-[15.5rem] bg-paper" />}>
-            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} />
+            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} timer={timer} />
           </Suspense>
         </div>
         {/* Unterhalb `lg` Platz fuer die untere Leiste, damit sie nie Inhalt verdeckt. */}
         <div className="flex min-w-0 flex-1 flex-col pb-[var(--bottom-nav)]">
           <Suspense fallback={null}>
-            <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} />
+            <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} timer={timer} />
           </Suspense>
           <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[86rem] flex-1 px-4 py-5 has-[[data-wide]]:max-w-[104rem] sm:px-7 sm:py-7 2xl:px-10">
             <PageTransition>{children}</PageTransition>

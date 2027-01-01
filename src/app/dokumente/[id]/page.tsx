@@ -14,6 +14,8 @@ import { SendEmailDialog } from "@/components/SendEmailDialog";
 import { EmailHistory } from "@/components/EmailHistory";
 import { ShareLinkPanel } from "@/components/ShareLinkPanel";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
+import { ProjectPicker } from "@/components/project/ProjectPicker";
+import { projectOptions } from "@/domain/project/manage";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
 import { berlinDateKey } from "@/lib/berlin-time";
@@ -238,6 +240,7 @@ export default async function DokumentDetail({
               docId={q.id}
               initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
             />
+            <ProjectPicker kind="QUOTE" docId={q.id} current={q.projectId} options={await projectOptions(org.id, q.projectId)} customerId={q.customerId} />
             <TasksCard link={{ type: "QUOTE", id: q.id }} tasks={tasks} today={berlinDateKey(new Date())} />
             <DocumentChain orgId={org.id} type="QUOTE" id={q.id} />
           </>

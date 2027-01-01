@@ -15,6 +15,8 @@ import { fromCents, toCents } from "@/lib/editor/parse";
 import { formatCents } from "@/lib/money";
 import { MAX_TRIP_DAYS, type TravelEntryInput } from "@/schemas/travel";
 import type { ActionResult } from "@/app/actions/result";
+import { ProjectSelect } from "@/components/project/ProjectSelect";
+import { fittingProjects, selectableProjects, type ProjectOption } from "@/domain/project/label";
 import { CustomerSelect, fieldCls, Labeled } from "./fields";
 
 export interface TravelDraft {
@@ -28,6 +30,7 @@ export interface TravelDraft {
   toPlace: string;
   purpose: string;
   customerId: string | null;
+  projectId: string;
   km: string;
   roundTrip: boolean;
   vehicle: "CAR" | "OTHER" | "COMPANY";
@@ -62,7 +65,7 @@ function preview(d: TravelDraft): { cents: number; steps: string[] } | null {
 }
 
 function toInput(d: TravelDraft): TravelEntryInput {
-  const common = { day: d.day, toPlace: d.toPlace, purpose: d.purpose, customerId: d.customerId };
+  const common = { day: d.day, toPlace: d.toPlace, purpose: d.purpose, customerId: d.customerId, projectId: d.projectId || null };
   if (d.kind === "DRIVE") {
     return { ...common, kind: "DRIVE", fromPlace: d.fromPlace, km: d.km.trim() === "" ? 0 : Number(d.km.replace(",", ".")), roundTrip: d.roundTrip, vehicle: d.vehicle === "OTHER" ? "OTHER" : "CAR" };
   }
@@ -77,10 +80,16 @@ function toInput(d: TravelDraft): TravelEntryInput {
   };
 }
 
-export function TravelForm({ initial, run, pending, onClose }: { initial: TravelDraft; run: RunSave; pending: boolean; onClose: () => void }) {
+export function TravelForm({ initial, projects, run, pending, onClose }: { initial: TravelDraft; /** Leer = kein Feld. */ projects: readonly ProjectOption[]; run: RunSave; pending: boolean; onClose: () => void }) {
   const [d, setD] = useState(initial);
   const set = (patch: Partial<TravelDraft>) => setD((old) => ({ ...old, ...patch }));
   const result = preview(d);
+  const fitting = fittingProjects(selectableProjects(projects, initial.projectId || null), d.customerId, d.projectId || null);
+  const project = fitting.length > 0 && (
+    <Labeled label="Projekt (freiwillig)" className="sm:max-w-sm">
+      <ProjectSelect value={d.projectId} onChange={(id) => set({ projectId: id, customerId: d.customerId ?? projects.find((p) => p.id === id)?.customerId ?? null })} options={fitting} />
+    </Labeled>
+  );
   const year = Number(d.day.slice(0, 4));
   const rates = travelRates(year);
   const span = dayNumber(d.endDay) - dayNumber(d.day);
@@ -122,6 +131,7 @@ export function TravelForm({ initial, run, pending, onClose }: { initial: Travel
             </Labeled>
             <CustomerSelect optional value={d.customerId} onChange={(customerId) => set({ customerId })} />
           </div>
+          {project}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Labeled label="Kilometer einfach">
               <input className={`${fieldCls} text-lg font-semibold`} inputMode="numeric" autoComplete="off" placeholder="0" value={d.km} onChange={(e) => set({ km: e.target.value })} />
@@ -173,6 +183,7 @@ export function TravelForm({ initial, run, pending, onClose }: { initial: Travel
             </Labeled>
             <CustomerSelect optional value={d.customerId} onChange={(customerId) => set({ customerId })} />
           </div>
+          {project}
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-ink">
             <input type="checkbox" className={checkCls} checked={d.abroad} onChange={(e) => set({ abroad: e.target.checked })} />
             Im Ausland

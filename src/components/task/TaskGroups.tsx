@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { useAction } from "@/components/ui/use-action";
 import { dueLabel, REPEAT_LABEL } from "@/domain/task/due";
+import type { ProjectOption } from "@/domain/project/label";
 import type { TaskRow } from "@/domain/task/tasks";
 import { TaskForm } from "./TaskForm";
 
@@ -18,7 +19,7 @@ export interface TaskGroup {
   tasks: TaskRow[];
 }
 
-export function TaskGroups({ groups, today, showLink = true }: { groups: TaskGroup[]; today: string; showLink?: boolean }) {
+export function TaskGroups({ groups, today, showLink = true, showProject = true, projects }: { groups: TaskGroup[]; today: string; showLink?: boolean; showProject?: boolean; /** Projektauswahl beim Ändern; ohne = Feld bleibt weg. */ projects?: readonly ProjectOption[] }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<TaskRow | null>(null);
   /** Zuletzt abgehakt: laesst sich mit „Rückgängig“ zuruecknehmen. */
@@ -62,7 +63,7 @@ export function TaskGroups({ groups, today, showLink = true }: { groups: TaskGro
               {g.tasks.map((t) =>
                 editing === t.id ? (
                   <li key={t.id} className="my-2 rounded-[var(--radius-card)] bg-well p-3">
-                    <TaskForm task={t} onDone={() => setEditing(null)} />
+                    <TaskForm task={t} projects={projects} onDone={() => setEditing(null)} />
                   </li>
                 ) : (
                   <li key={t.id} className="flex items-start gap-1 py-1">
@@ -77,6 +78,11 @@ export function TaskGroups({ groups, today, showLink = true }: { groups: TaskGro
                         {showLink && t.link && (
                           <Link href={t.link.href} className="text-pen hover:underline">
                             {t.link.label}
+                          </Link>
+                        )}
+                        {showProject && t.project && (
+                          <Link href={`/projekte/${t.project.id}`} className="text-pen hover:underline">
+                            {t.project.label}
                           </Link>
                         )}
                       </p>

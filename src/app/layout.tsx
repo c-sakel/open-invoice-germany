@@ -9,10 +9,12 @@ import { canWrite } from "@/lib/auth/roles";
 import { ReadOnlyHint } from "@/components/auth/ReadOnlyHint";
 import { RoleProvider } from "@/components/auth/RoleProvider";
 import { AppShell } from "@/components/shell/AppShell";
+import type { ShellTimer } from "@/components/time/RunningTimer";
 import { SlimShell } from "@/components/shell/SlimShell";
 import { getUpdateNotice } from "@/domain/system/update-check";
 import { unreadCount } from "@/domain/notifications/create";
 import { stockInUse } from "@/domain/stock/levels";
+import { runningTimer } from "@/domain/time/entries";
 import { PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";
 import { dbInternal } from "@/lib/db";
 import { parseTheme, PRIVATE_COOKIE, THEME_COOKIE, viewAttributes } from "@/lib/view-prefs";
@@ -122,13 +124,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   let orgName = "";
   let unread = 0;
   let showStock = false;
+  let timer: ShellTimer | null = null;
   let brand = DEFAULT_BRAND;
   const result = await getOrgAndBrand();
   if (result) {
     orgName = result.org.legalName;
     brand = result.brand;
     try {
-      [unread, showStock] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id)]);
+      const [count, stock, running] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id), canWrite(viewer.role) ? runningTimer(result.org.id, viewer.id) : null]);
+      [unread, showStock] = [count, stock];
+      timer = running && { label: running.projectName ?? running.customerName, activity: running.activity, color: running.projectColor, elapsedMs: Date.now() - running.startedAt.getTime() };
     } catch {
       // Benachrichtigungszaehler ist best effort — Shell trotzdem rendern
     }
@@ -139,7 +144,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="de" {...viewAttributes(parseTheme(jar.get(THEME_COOKIE)?.value), jar.get(PRIVATE_COOKIE)?.value === "1")} suppressHydrationWarning>
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
         <RoleProvider role={viewer.role}>
-        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock}>
+        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock} timer={timer}>
           {!canWrite(viewer.role) && <ReadOnlyHint />}
           {children}
         </AppShell>

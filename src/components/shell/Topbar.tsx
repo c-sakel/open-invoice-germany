@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { getFocusable } from "@/lib/focus";
 import type { Brand } from "@/domain/settings/brand";
 import type { UpdateNotice } from "@/domain/system/update-check";
+import { RunningTimer, type ShellTimer } from "@/components/time/RunningTimer";
 import { SearchTrigger } from "./SearchTrigger";
 import { Sidebar } from "./Sidebar";
 import { useShell } from "./ShellProvider";
@@ -17,10 +18,11 @@ interface Props {
   update: UpdateNotice | null;
   brand: Brand;
   showStock?: boolean;
+  timer?: ShellTimer | null;
 }
 
 /** Schmale Kopfleiste unterhalb `lg` und das Menue als Drawer; geoeffnet wird es in der unteren Leiste (`BottomNav`). */
-export function Topbar({ orgName, unreadCount, appVersion, update, brand, showStock }: Props) {
+export function Topbar({ orgName, unreadCount, appVersion, update, brand, showStock, timer = null }: Props) {
   const { searchOpen, menuOpen: open, setMenuOpen } = useShell();
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
@@ -104,7 +106,8 @@ export function Topbar({ orgName, unreadCount, appVersion, update, brand, showSt
             <span className="truncate">{brand.appName}</span>
           )}
         </Link>
-        <div className="ml-auto shrink-0">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <RunningTimer timer={timer} variant="bar" />
           <SearchTrigger compact />
         </div>
       </header>

@@ -20,6 +20,11 @@ export interface ProjectOption {
   rateCents: number | null;
 }
 
+/** Auswählbar: aktive Projekte und das schon gewählte. */
+export function selectableProjects<T extends Pick<ProjectOption, "id" | "status">>(options: readonly T[], currentId: string | null = null): T[] {
+  return options.filter((o) => o.status === "ACTIVE" || o.id === currentId);
+}
+
 /** Passt zum gewählten Kunden: Projekt ohne Kunden oder mit genau diesem; das schon gewählte bleibt immer sichtbar. */
 export function fittingProjects<T extends Pick<ProjectOption, "id" | "customerId">>(options: readonly T[], customerId: string | null, currentId: string | null = null): T[] {
   return options.filter((o) => o.id === currentId || customerId === null || o.customerId === null || o.customerId === customerId);

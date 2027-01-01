@@ -20,6 +20,7 @@ export type EditorSectionId =
   | "reference"
   | "legal"
   | "display"
+  | "project"
   | "costCenter"
   | "internal"
   | "print"
@@ -52,6 +53,8 @@ export interface SectionContext {
   attachmentCount?: number;
   /** Name der gewaehlten Kostenstelle. */
   costCenterLabel?: string | null;
+  /** Name des gewaehlten Projekts. */
+  projectLabel?: string | null;
 }
 
 export type TemplateTextField = "headerText" | "footerText" | "deliveryTerms" | "paymentTerms";
@@ -204,6 +207,8 @@ export function sectionInfo(id: EditorSectionId, d: DraftState, c: SectionContex
     }
     case "display":
       return displayInfo(d);
+    case "project":
+      return { title: "Projekt", value: c.projectLabel || "keins", changed: has(d.projectId) };
     case "costCenter":
       return { title: "Kostenstelle", value: c.costCenterLabel || "keine", changed: has(d.costCenterId) };
     case "internal":
@@ -253,6 +258,7 @@ const FIELD_SECTION: Record<string, EditorSectionId | "customer" | "lines"> = {
   orderNumber: "reference",
   internalReference: "reference",
   costCenterId: "costCenter",
+  projectId: "project",
   buyerReference: "reference",
   customerReference: "reference",
   consumerRetentionHint: "legal",

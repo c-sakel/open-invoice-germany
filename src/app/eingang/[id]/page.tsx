@@ -15,6 +15,8 @@ import { IncomingFacts } from "@/components/incoming/IncomingFacts";
 import { IncomingFold } from "@/components/incoming/IncomingFold";
 import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
 import { costCenterOptions } from "@/domain/cost-center/manage";
+import { projectOptions } from "@/domain/project/manage";
+import { ProjectPicker } from "@/components/project/ProjectPicker";
 import { suggestCostCenter } from "@/domain/cost-center/suggest";
 import { bookingQueue, incomingNeighbors, nextOpenIncoming, nextUnrecorded, queueNextOpen } from "@/components/incoming/incoming-nav";
 import { IncomingQueueBar } from "@/components/incoming/IncomingQueueBar";
@@ -233,6 +235,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
             </p>
           ) : null}
           {needsHeader && !reading ? <IfAllowed>{header}</IfAllowed> : null}
+          <ProjectPicker kind="RECEIPT" docId={detail.id} current={detail.projectId} options={await projectOptions(org.id, detail.projectId)} />
           <CostCenterPicker kind="RECEIPT" docId={detail.id} current={detail.costCenterId} options={costCenters} suggestion={costCenterHint} />
           {accounting ? (
             <>

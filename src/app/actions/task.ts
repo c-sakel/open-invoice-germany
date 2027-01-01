@@ -16,7 +16,7 @@ async function act(what: string, fallback: string, work: (orgId: string, actor: 
   try {
     const org = await requireActionOrg();
     const message = await work(org.id, await requireSessionActor());
-    revalidatePath("/aufgaben");
+    revalidatePath("/", "layout");
     return { ok: true, message };
   } catch (e) {
     return actionError(e, what, fallback);

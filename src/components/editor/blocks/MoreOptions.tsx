@@ -23,6 +23,8 @@ import { TextTemplatePicker } from "../TextTemplatePicker";
 import { PrintOptionsPanel } from "@/components/PrintOptionsPanel";
 import { CostCenterSelect } from "@/components/cost-center/CostCenterSelect";
 import type { CostCenterOption } from "@/domain/cost-center/manage";
+import { ProjectSelect } from "@/components/project/ProjectSelect";
+import { fittingProjects, type ProjectOption } from "@/domain/project/label";
 import { EditorSection, sectionGridCls } from "./EditorSection";
 import { HeadTextBlock } from "./HeadTextBlock";
 import { FootTextBlock } from "./FootTextBlock";
@@ -75,6 +77,7 @@ export function MoreOptions({
   printOverride,
   layouts,
   costCenters = [],
+  projects = [],
 }: {
   mode: EditorMode;
   isEdit: boolean;
@@ -84,7 +87,9 @@ export function MoreOptions({
   printOverride?: PrintOptionsOverride;
   layouts: { id: LayoutId; name: string }[];
   costCenters?: readonly CostCenterOption[];
+  projects?: readonly ProjectOption[];
 }) {
+  const fitting = mode === "DELIVERY_NOTE" ? [] : fittingProjects(projects, draft.customerId || null, draft.projectId || null);
   const printApiKind = mode === "INVOICE" ? "invoices" : "documents";
   const showPrintOptions = mode !== "DELIVERY_NOTE";
   // Kleinunternehmer, Reverse Charge usw.: der Pflichthinweis kommt beim Speichern vor `notes` (`toInvoicePayload`).
@@ -231,6 +236,14 @@ export function MoreOptions({
                 <option value="no">Nie</option>
               </select>
             )}
+          </EditorField>
+        </EditorSection>
+      )}
+
+      {fitting.length > 0 && (
+        <EditorSection id="project" draft={draft}>
+          <EditorField label="Projekt" hint={`Nur für dich. Steht nicht auf ${mode === "INVOICE" ? "der Rechnung" : "dem Dokument"}.`}>
+            {(id) => <ProjectSelect id={id} value={draft.projectId} onChange={(v) => set(dispatch, "projectId", v)} options={fitting} />}
           </EditorField>
         </EditorSection>
       )}

@@ -13,6 +13,7 @@ import type { Brand } from "@/domain/settings/brand";
 import type { UpdateNotice } from "@/domain/system/update-check";
 import { CreateMenu } from "./CreateMenu";
 import { NavIcon } from "./NavIcons";
+import { RunningTimer, type ShellTimer } from "@/components/time/RunningTimer";
 import { SearchTrigger } from "./SearchTrigger";
 import { SidebarGroup } from "./SidebarGroup";
 import { UpdateBadge } from "./UpdateBadge";
@@ -40,12 +41,14 @@ interface Props {
   brand: Brand;
   /** Menuepunkt "Lager" zeigen. */
   showStock?: boolean;
+  /** Laufende Uhr; im Drawer steht sie schon in der Kopfleiste. */
+  timer?: ShellTimer | null;
   /** Drawer-Modus (mobil): Sidebar liegt als Overlay, Klick auf Link schliesst. */
   drawer?: boolean;
   onClose?: () => void;
 }
 
-export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showStock = false, drawer = false, onClose }: Props) {
+export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showStock = false, timer = null, drawer = false, onClose }: Props) {
   const role = useRole();
   const { pathname, search: searchStr } = useNavLocation();
   const [collapsed, setCollapsed] = useState(false);
@@ -103,6 +106,11 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
         {collapsed ? <SearchTrigger compact /> : <SearchTrigger />}
         <CreateMenu onNavigate={onClose} />
       </div>
+      {!drawer && (
+        <div className="px-3 empty:hidden [&>*]:mb-3">
+          <RunningTimer timer={timer} variant={collapsed ? "mini" : "side"} />
+        </div>
+      )}
 
       <nav ref={navRef} className="flex-1 space-y-1 overflow-y-auto px-3 pb-4 pt-1">
         {navGroupsFor(role, showStock).map((g) => (

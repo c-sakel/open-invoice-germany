@@ -1,15 +1,17 @@
 /**
  * Globale Suche (Phase 11a, Spec Abschnitt 2 "Globale Suche"): Rechnungen/Gutschriften,
- * Angebote/AB/Proforma, Lieferscheine, Kunden, Produkte — je Gruppe max. `limit` Treffer,
+ * Angebote/AB/Proforma, Lieferscheine, Kunden, Projekte, Produkte — je Gruppe max. `limit` Treffer,
  * org-gescoped, case-insensitiv ueber `ciContains` (Postgres `mode: insensitive`, SQLite
  * nativ). Es werden NUR Nummer, Kundenname, Name, Artikel-/Kundennummer und E-Mail
  * durchsucht — nie interne Notizen (§48).
  */
 import { statusLabel } from "@/lib/status-label";
 import { dbInternal, ciContains } from "@/lib/db";
+import { PROJECT_STATUS_LABEL, projectLabel } from "@/domain/project/label";
+import type { ProjectStatus } from "@/schemas/project";
 import type { SearchQuery } from "@/schemas/search";
 
-export type SearchGroupKey = "invoices" | "documents" | "deliveryNotes" | "customers" | "products";
+export type SearchGroupKey = "invoices" | "documents" | "deliveryNotes" | "customers" | "projects" | "products";
 
 export interface SearchHit {
   id: string;
@@ -44,7 +46,7 @@ export async function globalSearch(orgId: string, input: SearchQuery): Promise<S
   const q = ciContains(input.q);
   const take = input.limit;
 
-  const [invoices, documents, deliveryNotes, customers, products] = await Promise.all([
+  const [invoices, documents, deliveryNotes, customers, projects, products] = await Promise.all([
     dbInternal.invoice.findMany({
       where: { orgId, OR: [{ number: q }, { customer: { name: q } }] },
       select: { id: true, number: true, type: true, status: true, customer: { select: { name: true } } },
@@ -67,6 +69,12 @@ export async function globalSearch(orgId: string, input: SearchQuery): Promise<S
       where: { orgId, OR: [{ name: q }, { customerNumber: q }, { email: q }] },
       select: { id: true, name: true, customerNumber: true, email: true },
       orderBy: { name: "asc" },
+      take,
+    }),
+    dbInternal.project.findMany({
+      where: { orgId, OR: [{ name: q }, { number: q }, { customer: { name: q } }] },
+      select: { id: true, name: true, number: true, status: true, customer: { select: { name: true } } },
+      orderBy: [{ status: "asc" }, { name: "asc" }],
       take,
     }),
     dbInternal.product.findMany({
@@ -117,6 +125,16 @@ export async function globalSearch(orgId: string, input: SearchQuery): Promise<S
           title: c.name,
           subtitle: [c.customerNumber, c.email].filter(Boolean).join(" · ") || null,
           href: `/kunden/${c.id}`,
+        })),
+      },
+      {
+        key: "projects",
+        label: "Projekte",
+        hits: projects.map((p) => ({
+          id: p.id,
+          title: projectLabel(p),
+          subtitle: [p.customer?.name, PROJECT_STATUS_LABEL[p.status as ProjectStatus]].filter(Boolean).join(" · ") || null,
+          href: `/projekte/${p.id}`,
         })),
       },
       {

@@ -28,6 +28,8 @@ const QUICK_ACTIONS: Hit[] = [
   { id: "new-quote", title: "Neues Angebot", subtitle: "Schnellaktion", href: "/dokumente/neu" },
   { id: "scan", title: "Beleg scannen", subtitle: "Schnellaktion", href: "/eingang?scan=1" },
   { id: "new-customer", title: "Neuer Kunde", subtitle: "Schnellaktion", href: "/kunden/neu" },
+  { id: "new-project", title: "Neues Projekt", subtitle: "Schnellaktion", href: "/projekte/neu" },
+  { id: "new-time", title: "Zeit eintragen oder Uhr starten", subtitle: "Schnellaktion", href: "/zeiten?neu=1" },
 ];
 
 /**

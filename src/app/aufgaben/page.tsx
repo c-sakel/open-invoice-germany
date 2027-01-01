@@ -8,6 +8,7 @@ import { TaskGroups } from "@/components/task/TaskGroups";
 import { Card } from "@/components/ui/Card";
 import type { TaskDue } from "@/domain/task/due";
 import { doneTasks, openTasks } from "@/domain/task/tasks";
+import { projectFilterOptions } from "@/domain/project/manage";
 import { defaultYearEndYear } from "@/domain/year-end/checklist";
 import { berlinDateKey, berlinParts } from "@/lib/berlin-time";
 import { formatIsoDayDe } from "@/lib/iso-day";
@@ -27,7 +28,7 @@ export default async function AufgabenPage() {
   const org = await getActiveOrg().catch(() => null);
   if (!org) return <NeedOrgNotice />;
   const now = new Date();
-  const [open, done] = await Promise.all([openTasks(org.id, now), doneTasks(org.id, DONE_LIMIT)]);
+  const [open, done, projects] = await Promise.all([openTasks(org.id, now), doneTasks(org.id, DONE_LIMIT), projectFilterOptions(org.id)]);
   const { month } = berlinParts(now);
 
   return (
@@ -35,7 +36,7 @@ export default async function AufgabenPage() {
       <PageHeader title="Aufgaben" subtitle="Was du nicht vergessen willst. Am Tag der Aufgabe bekommst du eine Meldung." />
       <div className="space-y-5">
         <Card>
-          <TaskForm />
+          <TaskForm projects={projects} />
         </Card>
         {(month === 12 || month <= 2) && (
           <p className="rounded-md bg-pen-wash p-3 text-sm text-ink">
@@ -47,7 +48,7 @@ export default async function AufgabenPage() {
         )}
         <Card>
           {open.length === 0 && <p className="py-4 text-center text-sm text-ink-soft">Nichts offen. Trag oben ein, woran du denken willst.</p>}
-          <TaskGroups groups={GROUPS.map((g) => ({ ...g, tasks: open.filter((t) => t.due === g.key) }))} today={berlinDateKey(now)} />
+          <TaskGroups groups={GROUPS.map((g) => ({ ...g, tasks: open.filter((t) => t.due === g.key) }))} today={berlinDateKey(now)} projects={projects} />
         </Card>
         <DoneTasks
           limit={DONE_LIMIT}

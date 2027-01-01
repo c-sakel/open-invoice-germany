@@ -1,4 +1,6 @@
 import { Avatar } from "@/components/ui/Avatar";
+import { projectField } from "@/components/project/project-ui";
+import type { ProjectOption } from "@/domain/project/label";
 import { costCenterField } from "@/components/cost-center/cost-center-ui";
 import type { CostCenterOption } from "@/domain/cost-center/manage";
 import Link from "next/link";
@@ -65,6 +67,8 @@ interface Props {
   report?: { params: Record<string, string>; label: string } | null;
   /** Auswahl des Filters nach Kostenstelle; leer = kein Filter. */
   costCenters?: readonly CostCenterOption[];
+  /** Auswahl des Filters nach Projekt; leer = kein Filter. */
+  projects?: readonly ProjectOption[];
   /** Auswahllisten fuer Mehrfachauswahl und „Als bezahlt“; ohne sie gibt es beides nicht. */
   bulk?: BulkOptions;
   /** Kategorievorschlaege, die nach der Liste ankommen. */
@@ -237,7 +241,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
 }
 
 /** Liste der Belege mit Reitern nach Bearbeitungsstatus, Filtern und Vorschau. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, bookedCounts = null, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, costCenters = [], bulk, suggestions, preview = true }: Props) {
+export function IncomingList({ rows, tab, counts, bookedCounts = null, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, costCenters = [], projects = [], bulk, suggestions, preview = true }: Props) {
   const values: Record<string, string | undefined> = {
     tab: tab === "ALL" ? undefined : tab,
     kontakt: contact?.id,
@@ -246,6 +250,7 @@ export function IncomingList({ rows, tab, counts, bookedCounts = null, validatio
     pruefung: pruefung ?? undefined,
     kategorie: report?.params.kategorie,
     kostenstelle: report?.params.kostenstelle,
+    projekt: report?.params.projekt,
     von: report?.params.von,
     bis: report?.params.bis,
   };
@@ -261,6 +266,7 @@ export function IncomingList({ rows, tab, counts, bookedCounts = null, validatio
     ...(categories.length > 0
       ? [{ type: "select" as const, name: "kategorie", label: "Kategorie", options: [...categories.map((c) => ({ value: c.key, label: c.name })), { value: WITHOUT_CATEGORY, label: "ohne Kategorie" }] }, validationField]
       : [validationField]),
+    ...projectField("projekt", projects),
     ...costCenterField("kostenstelle", costCenters),
     { type: "date", name: "von", label: "Belegdatum von" },
     { type: "date", name: "bis", label: "Belegdatum bis" },

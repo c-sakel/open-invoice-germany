@@ -245,3 +245,11 @@ export async function lastRates(orgId: string): Promise<Record<string, number>> 
   for (const r of rows) out[r.customerId] = r.rateCents;
   return out;
 }
+
+/** Zuletzt benutzte Taetigkeiten als Vorschlaege, neueste zuerst. */
+export async function recentActivities(orgId: string, projectId?: string): Promise<string[]> {
+  const rows = await dbInternal.timeEntry.findMany({ where: { orgId, ...(projectId === undefined ? {} : { projectId }) }, orderBy: { createdAt: "desc" }, take: 300, select: { activity: true } });
+  const seen = new Map<string, string>();
+  for (const { activity } of rows) if (!seen.has(activity.toLocaleLowerCase("de"))) seen.set(activity.toLocaleLowerCase("de"), activity);
+  return [...seen.values()].slice(0, 30);
+}

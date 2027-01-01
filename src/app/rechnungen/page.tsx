@@ -14,6 +14,8 @@ import { applyCustomerComboFilter, loadComboCustomer } from "@/domain/customer/l
 import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { listTags } from "@/domain/tag/manage";
 import { costCenterFilterOptions } from "@/domain/cost-center/manage";
+import { projectFilterOptions } from "@/domain/project/manage";
+import { projectField } from "@/components/project/project-ui";
 import { costCenterField } from "@/components/cost-center/cost-center-ui";
 import { tagsForDocuments } from "@/domain/tag/list";
 import { TagChips } from "@/components/tags/TagChips";
@@ -118,6 +120,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     customerId: firstOf(sp.customerId),
     productId: firstOf(sp.productId),
     costCenterId: firstOf(sp.costCenterId),
+    projectId: firstOf(sp.projectId),
     minCents: firstOf(sp.minCents),
     maxCents: firstOf(sp.maxCents),
     paymentMethodId: firstOf(sp.paymentMethodId),
@@ -146,7 +149,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   // deshalb sequenziell statt im selben Promise.all wie unten.
   await applyCustomerComboFilter(org.id, rawFilter);
 
-  const [[result, tabCounts, headline], allPaymentMethods, docSettings, comboCustomer, tags, costCenters] = await Promise.all([
+  const [[result, tabCounts, headline], allPaymentMethods, docSettings, comboCustomer, tags, costCenters, projects] = await Promise.all([
     loadOverview(org.id, rawFilter, now),
     listPaymentMethods(org.id),
     loadDocumentSettings(org.id),
@@ -155,6 +158,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     // Phase 13d, Task 4: Tag-Filteroptionen (FilterBar-Feld "tag").
     listTags(org.id),
     costCenterFilterOptions(org.id),
+    projectFilterOptions(org.id),
   ]);
   const activePaymentMethods = allPaymentMethods.filter((m) => m.isActive && m.code !== "SKONTO");
   const paymentMethodOptions = activePaymentMethods.map((m) => ({ code: m.code, name: m.name }));
@@ -219,6 +223,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     { type: "date", name: "to", label: "Bis" },
     // Phase 13d, Task 4: Tag-Filter — Aufloesung in listInvoices (docIdsForTag).
     { type: "select", name: "tag", label: "Tag", options: tags.map((t) => ({ value: t.id, label: t.name })) },
+    ...projectField("projectId", projects),
     ...costCenterField("costCenterId", costCenters),
   ];
 
