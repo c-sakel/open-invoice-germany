@@ -19,6 +19,7 @@ import { BANK_IGNORE_REASON_LABELS, bankConfirmInputSchema, bankConfirmUnambiguo
 import { BankAllocationError, BankConflictError, INVARIANT_TEXT } from "./errors";
 import { appendChangeLog } from "@/domain/audit";
 import { isAccountingEnabled } from "@/domain/accounting/incoming/read";
+import { recordedLockWithinTx } from "./recorded";
 import { bankIbanHash, suggestionsForPage } from "./suggest";
 import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
 import type { Prisma } from "@/generated/prisma/client";
@@ -115,6 +116,8 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
       }
       // Gegenumsatz einer aktiven Umbuchung (R-E3): nie einer Rechnung zuordnen, sonst bliebe der Geldtransit offen.
       if (await isReservedCounterpart(tx, orgId, txId)) throw new BankAllocationError(COUNTERPART_RESERVED_TEXT);
+      const recorded = await recordedLockWithinTx(tx, orgId, txId);
+      if (recorded !== null) throw new BankAllocationError(recorded);
 
       const invoices = await tx.invoice.findMany({ where: { id: { in: invoiceIds }, orgId }, select: { id: true, currency: true, customerId: true } });
       if (invoices.length !== invoiceIds.length) throw new NotFoundError("Rechnung nicht gefunden.");

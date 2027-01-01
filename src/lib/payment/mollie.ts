@@ -3,6 +3,7 @@ import { isTrustedCheckoutUrl } from "./checkout-url";
 import { TWO_DECIMAL_CURRENCIES, centsToDecimal, decimalToCents } from "./amount";
 import {
   PaymentProviderError,
+  paypalRefOf,
   type CheckoutRequest,
   type PaymentProviderAdapter,
   type PaymentTransport,
@@ -31,6 +32,8 @@ export const molliePaymentSchema = z.object({
   paidAt: z.string().nullish(),
   expiresAt: z.string().nullish(),
   metadata: z.unknown().optional(),
+  // Angaben je Zahlungsart; bei PayPal `paypalReference` (docs.mollie.com/reference/extra-payment-parameters).
+  details: z.unknown().optional(),
   _links: z.object({ checkout: z.object({ href: z.string() }).optional() }).optional(),
 });
 
@@ -130,6 +133,7 @@ function toState(p: z.infer<typeof molliePaymentSchema>): ProviderPaymentState {
     expiresAt: parseDate(p.expiresAt),
     attemptId,
     paymentRef: p.id,
+    paypalRef: p.details && typeof p.details === "object" && "paypalReference" in p.details ? paypalRefOf(p.details.paypalReference) : null,
   };
 }
 

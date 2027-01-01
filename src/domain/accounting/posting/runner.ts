@@ -21,6 +21,7 @@ import { BLOCKED_BUDGET, INCOME_BLOCKED_BUDGET, POSTING_BATCH, POSTING_REASON_TE
 import { AccountingError } from "@/domain/accounting/errors";
 import { checkFiscalYearReminder } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
+import { linkRecordedPayments } from "@/domain/bank/recorded";
 import { isBlocked, isSkipped } from "./journal-common";
 import { findActiveEntry, istTransferMissing, journalCoveredKeys, loadPostingEnvironment, planInvoiceTask, planPaymentTask, withBookingDateOverride } from "./inputs";
 import { markLegacyExportWithinTx } from "./legacy-export";
@@ -335,6 +336,8 @@ export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promis
         }
       }
     }
+    // Zahlungen sind jetzt gebucht: PayPal-Umsaetze, die dazu gehoeren, verbinden und mit buchen.
+    await linkRecordedPayments(orgId, { now: fixedNow ?? new Date() });
     result.remaining += await dbInternal.postingTask.count({ where: { orgId, status: "PENDING" } });
     result.blockedOpen += await dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } });
   }

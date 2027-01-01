@@ -37,6 +37,13 @@ export interface ProviderPaymentState {
   attemptId: string | null;
   /** Zahlungs-Id beim Anbieter (Mollie = objectId, Stripe = PaymentIntent); null solange nicht bekannt. */
   paymentRef: string | null;
+  /** Vorgangsnummer bei PayPal, wenn darueber bezahlt wurde; sonst null. */
+  paypalRef?: string | null;
+}
+
+/** Vorgangsnummer von PayPal aus einer Anbieterantwort; alles andere -> null (nie ein Fehler). */
+export function paypalRefOf(raw: unknown): string | null {
+  return typeof raw === "string" && /^[A-Z0-9]{17}$/.test(raw) ? raw : null;
 }
 
 export type WebhookRef = { objectId: string } | { paymentRef: string };

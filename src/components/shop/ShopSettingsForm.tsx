@@ -145,7 +145,7 @@ export function ShopSettingsForm({ shop, today, accounting, preview }: { shop: S
                 checked={v.recordPayments}
                 onChange={(recordPayments) => set({ recordPayments })}
                 title="Bezahlte Bestellungen als bezahlt eintragen"
-                hint={amazon ? "Das Geld liegt erst bei Amazon und kommt gesammelt auf dein Konto." : "Gilt für PayPal, Karte und ähnliche. Hast du PayPal hier als Konto verbunden, schalte das aus, sonst zählt die Zahlung doppelt. Vorkasse findet der Bankabgleich."}
+                hint={amazon ? "Das Geld liegt erst bei Amazon und kommt gesammelt auf dein Konto." : "Gilt für PayPal, Karte und ähnliche. Hast du PayPal hier als Konto verbunden, erkennt die Bank dieselbe Zahlung und zählt sie nur einmal. Vorkasse findet der Bankabgleich."}
               />
               <details className="rounded-[var(--radius-control)] border border-rule p-3">
                 <summary className="min-h-8 cursor-pointer font-medium text-ink">Artikel, Lager und mehr</summary>

@@ -20,6 +20,7 @@ import { canonicalize } from "@/domain/changelog";
 import { BankProposalChangedError } from "@/domain/bank/errors";
 import { confirmBankMatch, undoBankMatch } from "@/domain/bank/confirm";
 import type { SuggestionReason } from "@/domain/bank/match";
+import { recordedHits } from "@/domain/bank/recorded";
 import type { IncomingReason } from "@/domain/bank/match-incoming";
 import { incomeSuggestionsForPage, loadIncomeMatchContext, loadMatchContext, snapshotName, suggestionsForPage } from "@/domain/bank/suggest";
 import type { BankConfirmInput } from "@/schemas/bank";
@@ -126,7 +127,9 @@ async function rank(orgId: string, txIds: readonly string[]): Promise<RankContex
   const out: RankContext = { ranks: new Map(), categories: null, closed: new Set(), customers: new Map() };
   const ids = [...new Set(txIds)].slice(0, MAX_OPEN_CHECKED);
   if (ids.length === 0) return out;
-  const txs = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids }, status: { in: OPEN_STATUSES } }, select: TX_SELECT });
+  const recorded = await recordedHits(orgId, ids);
+  // Schon eingetragene Zahlungen (Onlineshop, Zahlungsanbieter) werden verbunden, nie noch einmal gebucht.
+  const txs = (await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids }, status: { in: OPEN_STATUSES } }, select: TX_SELECT })).filter((t) => !recorded.has(t.id));
   if (txs.length === 0) return out;
   const enabled = await isAccountingEnabled(dbInternal, orgId);
   const credits = txs.filter((t) => t.direction === "CRDT").map((t) => t.id);

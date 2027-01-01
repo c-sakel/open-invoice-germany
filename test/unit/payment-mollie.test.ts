@@ -94,6 +94,14 @@ describe("Mollie-Adapter", () => {
     expect(s?.testMode).toBe(false);
     expect(s?.paidAt?.toISOString()).toBe("2026-11-20T09:30:00.000Z");
   });
+  it("liest die Vorgangsnummer von PayPal, Unerwartetes stoert nie", async () => {
+    const ref = async (details: unknown) => {
+      const text = JSON.stringify({ ...JSON.parse(mollieFixture("payment-paid")), details });
+      return (await mollieAdapter.fetchPayment(FAKE_TEST_KEY, "tr_TestAbc12345", createMollieFake({ "GET /payments/tr_TestAbc12345": { status: 200, text } }).transport))?.paypalRef;
+    };
+    expect(await ref({ paypalReference: "9AL35361CF606152E" })).toBe("9AL35361CF606152E");
+    for (const odd of [undefined, null, "x", { cardLabel: "Visa" }, { paypalReference: 5 }, { paypalReference: "kurz" }]) expect(await ref(odd)).toBeNull();
+  });
   it("404 -> null, ungueltige Id ohne Aufruf", async () => {
     const fake = createMollieFake();
     expect(await mollieAdapter.fetchPayment(FAKE_TEST_KEY, "tr_Unbekannt1", fake.transport)).toBeNull();

@@ -45,8 +45,8 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
   const matchRef = useRef<ConfirmDialogHandle>(null);
   const ignoreRef = useRef<ConfirmDialogHandle>(null);
   const open = isOpenRow(row);
-  // Rueckgabe einer eigenen Zahlung (OWN_RETURN) ist nie einer Kundenrechnung zuordenbar.
-  const openForMatch = open && row.direction === "CRDT" && row.kind !== "OWN_RETURN";
+  // Rueckgabe einer eigenen Zahlung (OWN_RETURN) und schon eingetragene Zahlungen sind keiner Kundenrechnung zuordenbar.
+  const openForMatch = open && row.direction === "CRDT" && row.kind !== "OWN_RETURN" && !row.recorded;
   const proposal = open ? (row.proposal ?? null) : null;
   const isReturn = row.status === "RETURN" || row.status === "RETURN_DONE";
   const undoable = row.matches.filter((m) => m.kind === "PAYMENT" && m.paymentId && !m.undone);
@@ -95,6 +95,13 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
           ))}
           <span className="min-w-0 [overflow-wrap:anywhere]">{proposalReason(proposal)}</span>
         </p>
+      </div>
+    );
+  } else if (open && row.recorded) {
+    middle = (
+      <div className="rounded-[var(--radius-control)] bg-well px-4 py-3">
+        <p className="font-medium text-ink [overflow-wrap:anywhere]">Schon eingetragen: {row.recorded.label}</p>
+        <p className="mt-0.5 text-xs text-ink-soft">{row.recorded.text ?? "Sie wird gleich von selbst verbunden. Du musst nichts tun."}</p>
       </div>
     );
   } else if (open && row.matches.length === 0 && (row.assignments ?? []).length === 0) {
@@ -156,7 +163,7 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
             Betroffene Zahlung: <AmountText text={row.returnSuggestions.map((s) => `${s.number} (${formatCents(s.amountCents, row.currency)}, ${RETURN_REASON_LABELS[s.reason]})`).join("; ")} />
           </p>
         ) : null}
-        {catalog ? <BankAssignmentList row={row} onDone={report(false)} /> : null}
+        <BankAssignmentList row={row} onDone={report(false)} />
         {row.matches.length > 0 ? (
           <ul className="text-xs text-ink-muted">
             {row.matches.map((m) => (

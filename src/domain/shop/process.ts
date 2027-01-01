@@ -5,6 +5,7 @@
 import type { Prisma, ShopOrder } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
+import { linkRecordedPayments } from "@/domain/bank/recorded";
 import { ShopStop, failureOf, MAX_ATTEMPTS, orderData, type ShopWork } from "./context";
 import { classifyShopOrder, type ShopTaxResult } from "./classify";
 import { dailyIncomes, incomeForOrder, isGroupable, settleIncomes } from "./income";
@@ -86,6 +87,8 @@ export async function processShop(w: ShopWork, only?: string): Promise<ProcessRe
   }
   await settleInvoices(w);
   await settleIncomes(w);
+  // Ist PayPal als Konto verbunden: dieselben Zahlungen dort als schon eingetragen verbinden.
+  await linkRecordedPayments(w.shop.orgId, { now: w.now });
 
   const refunds = await dbInternal.shopRefund.findMany({ where: { state: { in: ["OPEN", "FAILED"] }, order: { connectionId: w.shop.id, ...(only ? { id: only } : {}) } }, include: { order: true }, orderBy: { refundedAt: "asc" }, take: MAX_ORDERS_DAILY });
   for (const r of refunds) {

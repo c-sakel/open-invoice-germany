@@ -8,6 +8,7 @@ import Link from "next/link";
 import { ListSearch } from "@/components/list/ListSearch";
 import { searchParam } from "@/schemas/list-search";
 import { BANK_DIRECTION_FILTERS, BANK_TABS, bankFilterWhere, listBankPage, type BankDirectionFilter, type BankTab } from "@/domain/bank/list";
+import { recordedNotes } from "@/domain/bank/recorded";
 import { returnSuggestionsForRows } from "@/domain/bank/return";
 import { suggestionsForPage } from "@/domain/bank/suggest";
 import { BankTransactionTable } from "@/components/bank/BankTransactionTable";
@@ -55,6 +56,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
   }
   const extras = await loadRowAccounting(org.id, data.rows.map((r) => r.id), catalog.enabled);
 
+  const recorded = await recordedNotes(org.id, data.rows.map((r) => r.id));
   const suggestions = await suggestionsForPage(org.id, data.rows.filter((r) => r.direction === "CRDT" && extras.kinds.get(r.id) !== "OWN_RETURN").map((r) => r.id));
   const returnsById = await returnSuggestionsForRows(
     org.id,
@@ -70,8 +72,10 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
     origin: originById.get(r.importId),
     proposal: proposals.get(r.id) ?? null,
     kind: extras.kinds.get(r.id) ?? ("REGULAR" as const),
+    assignments: extras.assignments.get(r.id) ?? [],
+    recorded: recorded.get(r.id) ?? null,
     ...(catalog.enabled
-      ? { debitSuggestions: extras.debit.get(r.id) ?? [], ruleSuggestion: extras.rules.get(r.id) ?? null, learnedSuggestion: extras.learned.get(r.id) ?? null, assignments: extras.assignments.get(r.id) ?? [] }
+      ? { debitSuggestions: extras.debit.get(r.id) ?? [], ruleSuggestion: extras.rules.get(r.id) ?? null, learnedSuggestion: extras.learned.get(r.id) ?? null }
       : {}),
   }));
   const fetchSettings = await loadBankFetchSettings(org.id);
