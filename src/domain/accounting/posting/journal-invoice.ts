@@ -11,6 +11,7 @@
  * - Steuerfreie Gruppen: keine Steuerzeile, Kennzahl an der Erlöszeile (beide Versteuerungsarten).
  * - One-Stop-Shop (`group.oss`, § 18j UStG): Steuer des Kundenlands auf `OSS_TAX_<art>`, unabhängig von Soll und Ist (§ 13 Abs. 1
  *   Nr. 1 Buchst. g UStG: Entstehung mit der Leistung), nie mit Kennzahl; das Netto steht in Kennzahl 45 an der Erlöszeile.
+ * - Rundungsbetrag (BT-114): ohne Steuerschlüssel und Kennzahl auf seinem Konto; die Forderung ist der Zahlbetrag.
  * - Gutschrift/Storno (negative Gruppen): Seiten getauscht, Bemessungsgrundlage negativ. Mit korrigierter Rechnung folgt
  *   die Gutschrift deren Steuerkonten (fällig oder nicht fällig, unabhängig von der Versteuerungsart ihres eigenen Jahres)
  *   und gleicht die Rechnungsbuchung aus (`settlesEntryId`), damit Skonto und Umbuchung nur den verbleibenden Teil erfassen.
@@ -185,13 +186,15 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
   }
 
   const lines: (JournalLineDraft | null)[] = [];
-  for (const g of plan.groups) {
+  // Der Rundungsbetrag steht in der ersten Forderungszeile: eine Rechnung mit einem Steuersatz hat genau eine Forderung.
+  const rounding = plan.rounding?.cents ?? 0;
+  for (const [i, g] of plan.groups.entries()) {
     const r = g.oss ? resolveOssTax(g.oss, g.taxEur, accounts) : resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, mode, accounts, input.accountTaxCodes?.get(g.account) ?? null);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
     const netKz = kzOnNet(r.code, g.taxEur) ? kz : null;
     const taxKz = mode === "SOLL" && !g.oss ? kz : null;
-    lines.push(signedLine(g.grossEur, false, { accountNumber: plan.debtor, customerId: doc.customerId, settlesEntryId: settles }));
+    lines.push(signedLine(g.grossEur + (i === 0 ? rounding : 0), false, { accountNumber: plan.debtor, customerId: doc.customerId, settlesEntryId: settles }));
     lines.push(
       signedLine(g.netEur, true, {
         accountNumber: g.account,
@@ -213,6 +216,8 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
       );
     }
   }
+
+  if (plan.rounding) lines.push(signedLine(rounding, true, { accountNumber: plan.rounding.account, settlesEntryId: settles }));
 
   for (const d of plan.deductions) {
     if (d.netEur === null || d.taxEur === null) {

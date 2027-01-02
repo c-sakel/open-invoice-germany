@@ -885,7 +885,7 @@ Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen d
 | Endpunkt | Zweck |
 |---|---|
 | `GET` / `PUT /api/v1/Settings/datev` | Einstellungen (Berater-/Mandantennummer, Sachkontenlänge, Debitoren, Bank/Kasse, `exportPayments`, ...) lesen bzw. im Teil-Update setzen |
-| `GET` / `PUT /api/v1/Settings/datev/mapping` | Kontenzuordnung lesen bzw. als gesamten Satz atomar ersetzen (`kind` `REVENUE`/`DOWNPAYMENT`/`MONEY`, `key`, `account`, `buKey`) |
+| `GET` / `PUT /api/v1/Settings/datev/mapping` | Kontenzuordnung lesen bzw. als gesamten Satz atomar ersetzen (`kind` `REVENUE`/`DOWNPAYMENT`/`MONEY`/`ROUNDING`, `key`, `account`, `buKey`) |
 | `POST /api/v1/Settings/datev/template` | Vorlage `SKR03`/`SKR04` als Vorschlag übernehmen (keine Bestätigung) |
 | `GET /api/v1/DatevExport/status` | Bestätigungsstand, exportierte Monate, Nachträge in bereits exportierten Monaten |
 | `POST /api/v1/DatevExport` | Export erzeugen: `from`, `to` (`JJJJ-MM`, ohne den laufenden Monat), `mode` (`PERIOD`/`SUPPLEMENT`), `repeat` (Wiederholung bereits exportierter Monate), `dryRun` (nur Vorschau, schreibt nichts) |

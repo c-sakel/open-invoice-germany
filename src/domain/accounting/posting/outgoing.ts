@@ -11,6 +11,7 @@ import { toEurCents } from "@/domain/fx/convert";
 import { startsWithFormula } from "@/lib/formula-guard";
 import type { DatevMappingKind } from "@/schemas/datev";
 import type { OssKind, OssPart } from "@/domain/oss/classify";
+import { roundingWithinLimit } from "@/domain/invoice/amounts";
 import { isMoneyIssue, isMoneyManual, moneyAccount } from "./money";
 
 /**
@@ -100,6 +101,14 @@ export function mappingLookup(rows: readonly { kind: string; key: string; accoun
   return { get: (kind, key) => map.get(`${kind}\u0000${key}`) };
 }
 
+/** Schluessel der einen Zuordnungszeile fuer den Rundungsbetrag (Art ROUNDING). */
+export const ROUNDING_MAPPING_KEY = "CENT";
+
+/** Konto des Rundungsbetrags laut Zuordnung; null ohne Zeile. */
+export function mappedRounding(mapping: MappingLookup): { account: number; buKey: string | null } | null {
+  return mapping.get("ROUNDING", ROUNDING_MAPPING_KEY) ?? null;
+}
+
 /** Kontenquelle des Kerns: Zuordnung (Erloese, Geldkonten), Bank- und Kassenkonto, Personenkonto je Kunde. */
 export interface PostingContext {
   mapping: MappingLookup;
@@ -117,6 +126,8 @@ export interface PostingContext {
   bankArchivedIbans?: ReadonlySet<string> | null;
   /** Konten des One-Stop-Shops; `null`/fehlend, solange eines davon im Kontenplan fehlt. */
   oss?: OssAccounts | null;
+  /** Konto fuer den Rundungsbetrag (BT-114) einer Rechnung; `null`/fehlend: solche Belege bleiben MANUAL. */
+  rounding?: { account: number; buKey: string | null } | null;
 }
 
 export type PostingIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_BANK_LINK" | "MISSING_DEBTOR";
@@ -191,6 +202,8 @@ export type OutgoingDocPlan =
       ig: { vatId: string | null; problem: string | null } | null;
       formulaName: boolean;
       totalEur: number;
+      /** Rundungsbetrag in EUR-Cent (Vorzeichen wie am Beleg: + erhoeht die Forderung), ohne Steuer; fehlt ohne Rundungsbetrag. */
+      rounding?: { account: number; buKey: string | null; cents: number };
       /** Gruppen mit Betrag ungleich 0, in Reihenfolge der Steueraufschluesselung. */
       groups: OutgoingGroup[];
       /** Abzuege mit Betrag ungleich 0. */
@@ -321,10 +334,15 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
   if (doc.type === "CORRECTION") {
     return manual("Korrekturrechnung von Hand buchen", grossSum, doc.currency);
   }
-  // Rundungsbetrag (BT-114): die Forderung weicht vom Gesamtbetrag ab; fuer den Ausgleich gibt es kein
-  // Standardkonto, daher nie automatisch buchen (nicht raten).
-  if ((doc.roundingCents ?? 0) !== 0) {
-    return manual("Beleg mit Rundungsbetrag von Hand buchen", grossSum + (doc.roundingCents ?? 0), doc.currency);
+  // Rundungsbetrag (BT-114): die Forderung weicht um hoechstens 1 Cent je Steuersatz vom Gesamtbetrag ab. Er steht
+  // ohne Steuer auf seinem Konto. Alles andere (kein Konto, groesser, Fremdwaehrung, Abschlag, Abzuege) bleibt Handarbeit.
+  const roundingCents = doc.roundingCents ?? 0;
+  const roundingAccount = ctx.rounding ?? null;
+  if (roundingCents !== 0) {
+    const plain = (doc.type === "INVOICE" || (doc.type === "CREDIT_NOTE" && doc.correctsType !== "DOWNPAYMENT")) && doc.currency === "EUR" && !hasDeductions;
+    if (!plain || roundingAccount === null || !roundingWithinLimit(roundingCents, doc.breakdown.length)) {
+      return manual("Beleg mit Rundungsbetrag von Hand buchen", grossSum + roundingCents, doc.currency);
+    }
   }
   if (doc.type === "CREDIT_NOTE" && doc.correctsType === "FINAL") {
     return manual("Storno/Gutschrift einer Schlussrechnung von Hand buchen", grossSum, doc.currency);
@@ -354,7 +372,9 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
     return manual(`Summe der Steuergruppen (${formatAmountDe(totalEur)}) weicht vom Belegbetrag (${formatAmountDe(expectedEur)}) ab, von Hand buchen`, totalEur, "EUR");
   }
   const active = groups.filter((g) => g.grossEur !== 0);
-  if (active.length === 0 && !hasDeductions) return { kind: "EMPTY", key, month };
+  if (active.length === 0 && !hasDeductions) {
+    return roundingCents === 0 ? { kind: "EMPTY", key, month } : manual("Beleg mit Rundungsbetrag von Hand buchen", roundingCents, doc.currency);
+  }
 
   const revenueKind: RevenueKind = doc.type === "DOWNPAYMENT" || doc.correctsType === "DOWNPAYMENT" ? "DOWNPAYMENT" : "REVENUE";
   if (doc.taxScheme === "DIFFERENZ") {
@@ -451,6 +471,7 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
     groups: planned,
     deductions,
   };
+  if (roundingCents !== 0 && roundingAccount !== null) plan.rounding = { ...roundingAccount, cents: roundingCents };
   if (doc.correctsNumber) plan.belegfeld2 = doc.correctsNumber;
   return plan;
 }

@@ -92,6 +92,34 @@ describe("bookDocument Korrekturrechnung", () => {
   });
 });
 
+describe("bookDocument Rundungsbetrag", () => {
+  const mapping = mappingLookup([...rows, { kind: "ROUNDING", key: "CENT", account: 2700, buKey: null }]);
+  const breakdown = [{ taxCategory: "S", taxRate: 19, netCents: 839, taxCents: 159 }];
+  const seen = (r: ItemResult | DatevIssue[]) => exported(r).lines.map((l) => [l.side, l.cents, l.counterAccount, l.reversal]);
+
+  it("eigene Zeile auf das Konto der Zuordnung, Forderung = Zahlbetrag", () => {
+    const r = exported(bookDocument(doc({ breakdown, roundingCents: 1 }), ctx({ mapping })));
+    expect(seen(r)).toEqual([["S", 998, 8400, false], ["S", 1, 2700, false]]);
+    expect(r.amountCents).toBe(999);
+    expect(sumDelta(r.lines)).toBe(999);
+    expect(seen(bookDocument(doc({ breakdown, roundingCents: -1 }), ctx({ mapping })))).toEqual([["S", 998, 8400, false], ["H", 1, 2700, false]]);
+  });
+
+  it("Storno hebt beide Zeilen auf, mit und ohne Generalumkehr", () => {
+    const storno = doc({ type: "CREDIT_NOTE", correctsType: "INVOICE", correctsNumber: "RE-1001", isStorno: true, roundingCents: -1, breakdown: [{ taxCategory: "S", taxRate: 19, netCents: -839, taxCents: -159 }] });
+    for (const useGeneralReversal of [true, false]) {
+      const r = exported(bookDocument(storno, ctx({ mapping }, { useGeneralReversal })));
+      expect(sumDelta(r.lines)).toBe(-999);
+      const side = useGeneralReversal ? "S" : "H";
+      expect(seen(r)).toEqual([[side, 998, 8400, useGeneralReversal], [side, 1, 2700, useGeneralReversal]]);
+    }
+  });
+
+  it("ohne Zeile in der Zuordnung bleibt der Beleg Handarbeit", () => {
+    expect(bookDocument(doc({ breakdown, roundingCents: 1 }), ctx())).toMatchObject({ status: "MANUAL", reason: "Beleg mit Rundungsbetrag von Hand buchen", amountCents: 999 });
+  });
+});
+
 describe("bookDocument", () => {
   it("zwei Steuersaetze -> zwei S-Zeilen, Summe = Brutto", () => {
     const r = exported(

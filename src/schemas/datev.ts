@@ -11,7 +11,7 @@ const optInt = (min: number, max: number, message: string) =>
 
 export const DATEV_CHARTS = ["SKR03", "SKR04"] as const;
 export const DATEV_DEBTOR_MODES = ["PERSONAL", "COLLECTIVE"] as const;
-export const DATEV_MAPPING_KINDS = ["REVENUE", "DOWNPAYMENT", "MONEY"] as const;
+export const DATEV_MAPPING_KINDS = ["REVENUE", "DOWNPAYMENT", "MONEY", "ROUNDING"] as const;
 
 export type DatevChart = (typeof DATEV_CHARTS)[number];
 export type DatevMappingKind = (typeof DATEV_MAPPING_KINDS)[number];
@@ -49,9 +49,10 @@ export type DatevSettingsInput = z.infer<typeof datevSettingsInputSchema>;
 
 const TAX_SCHEMES = ["REGULAR", "AUSFUHR", "IG_LIEFERUNG", "IG_LEISTUNG", "REVERSE_CHARGE", "NICHT_STEUERBAR", "KLEINUNTERNEHMER", "DIFFERENZ"] as const;
 
-/** Schluesselformat je Art: Erloes/Anzahlung `<Schema>|<Kategorie>|<Satz>`, Geld `PROVIDER:<CODE>` bzw. `METHOD:<CODE>`. */
+/** Schluesselformat je Art: Erloes/Anzahlung `<Schema>|<Kategorie>|<Satz>`, Geld `PROVIDER:<CODE>` bzw. `METHOD:<CODE>`, Rundung `CENT`. */
 export function isValidMappingKey(kind: DatevMappingKind, key: string): boolean {
   if (kind === "MONEY") return /^(PROVIDER|METHOD):[A-Z0-9_]{1,32}$/.test(key);
+  if (kind === "ROUNDING") return key === "CENT";
   const parts = key.split("|");
   if (parts.length !== 3) return false;
   const [scheme, category, rate] = parts;

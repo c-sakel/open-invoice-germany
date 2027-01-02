@@ -2,7 +2,7 @@
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { logActivity } from "@/domain/activity/log";
-import { datevMappingInputSchema, type DatevChart, type DatevMappingRow } from "@/schemas/datev";
+import { DATEV_MAPPING_KINDS, datevMappingInputSchema, type DatevChart, type DatevMappingRow } from "@/schemas/datev";
 import { DatevError } from "./errors";
 import type { Prisma } from "@/generated/prisma/client";
 import { accountRules, assertChartNotLocked, SACH_MIN, SETTINGS_SELECT, toConfig } from "./settings";
@@ -18,8 +18,9 @@ import { recordChanges, recordedTx } from "@/domain/audit/record";
 export type DatevMappingView = DatevMappingRow;
 
 function narrow(r: { kind: string; key: string; account: number; buKey: string | null }): DatevMappingView {
-  if (r.kind !== "REVENUE" && r.kind !== "DOWNPAYMENT" && r.kind !== "MONEY") throw new DatevError("VALIDATION", `Unbekannte Art ${r.kind}.`);
-  return { kind: r.kind, key: r.key, account: r.account, buKey: r.buKey };
+  const kind = DATEV_MAPPING_KINDS.find((k) => k === r.kind);
+  if (kind === undefined) throw new DatevError("VALIDATION", `Unbekannte Art ${r.kind}.`);
+  return { kind, key: r.key, account: r.account, buKey: r.buKey };
 }
 
 const SELECT = { kind: true, key: true, account: true, buKey: true } as const;

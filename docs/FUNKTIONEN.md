@@ -457,7 +457,7 @@ Claude, ChatGPT oder andere über `/api/mcp` (ab Werk aus), mit Zustimmung im Br
 
 ### API-Erweiterungen
 
-`updatedSince` und Cursor-Paginierung in Listen, Anlegen + Festschreiben + Zahlung in einem Aufruf mit Pflicht-`Idempotency-Key` (24 h Wiedergabe), Sammel-Kontakte (max. 100), Sammel-Storno, Brutto-Eingabe (Abweichung bis 1 Cent je Steuersatz als Rundungsbetrag BT-114, Zahlbetrag = Bruttoziel).
+`updatedSince` und Cursor-Paginierung in Listen, Anlegen + Festschreiben + Zahlung in einem Aufruf mit Pflicht-`Idempotency-Key` (24 h Wiedergabe), Sammel-Kontakte (max. 100), Sammel-Storno, Brutto-Eingabe (Abweichung bis 1 Cent je Steuersatz als Rundungsbetrag BT-114, Zahlbetrag = Bruttoziel; die Buchhaltung bucht ihn von selbst).
 
 ### Onlineshops
 

@@ -455,7 +455,7 @@ Claude, ChatGPT or others via `/api/mcp` (off by default), with browser consent,
 
 ### API extras
 
-`updatedSince` and cursor pagination on lists, create + finalise + record payment in one call with a mandatory `Idempotency-Key` (24 h replay), bulk contacts (max. 100), bulk cancellation, gross-price input (a deviation of up to 1 cent per tax rate is balanced by a rounding amount, BT-114, so the amount due equals the gross target).
+`updatedSince` and cursor pagination on lists, create + finalise + record payment in one call with a mandatory `Idempotency-Key` (24 h replay), bulk contacts (max. 100), bulk cancellation, gross-price input (a deviation of up to 1 cent per tax rate is balanced by a rounding amount, BT-114, so the amount due equals the gross target; bookkeeping posts it automatically).
 
 ### Online shops
 

@@ -67,7 +67,7 @@ export function serializeDatevMappingRow(r: DatevMappingView) {
 
 export const datevMappingRowOutSchema = z.object({
   objectName: z.literal("DatevAccountMapping"),
-  kind: z.enum(["REVENUE", "DOWNPAYMENT", "MONEY"]),
+  kind: z.enum(["REVENUE", "DOWNPAYMENT", "MONEY", "ROUNDING"]),
   key: z.string(),
   account: z.number().int(),
   buKey: z.string().nullable(),

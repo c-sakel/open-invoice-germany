@@ -43,7 +43,7 @@ export async function listUsedMappingKeys(orgId: string): Promise<UsedMappingKey
 
   const invoices = await dbInternal.invoice.findMany({
     where: { orgId, status: { not: "DRAFT" }, number: { not: null } },
-    select: { type: true, taxScheme: true, taxBreakdownJson: true, correctsInvoiceId: true, finalDeductions: { select: { taxCategory: true, taxRate: true } } },
+    select: { type: true, taxScheme: true, taxBreakdownJson: true, correctsInvoiceId: true, roundingCents: true, finalDeductions: { select: { taxCategory: true, taxRate: true } } },
   });
   // Gutschriften zu Abschlagsrechnungen werden wie diese auf das Anzahlungskonto gebucht.
   const correctedIds = [...new Set(invoices.map((i) => i.correctsInvoiceId).filter((x): x is string => x !== null))];
@@ -55,6 +55,7 @@ export async function listUsedMappingKeys(orgId: string): Promise<UsedMappingKey
     const origType = inv.correctsInvoiceId ? correctedType.get(inv.correctsInvoiceId) : undefined;
     const kind: DatevMappingKind = inv.type === "DOWNPAYMENT" || origType === "DOWNPAYMENT" ? "DOWNPAYMENT" : "REVENUE";
     for (const b of breakdownEntries(inv.taxBreakdownJson)) bump(kind, rateKey(inv.taxScheme, b.taxCategory, b.taxRate));
+    if (inv.roundingCents !== 0) bump("ROUNDING", "CENT");
     for (const d of inv.finalDeductions) bump("DOWNPAYMENT", rateKey(inv.taxScheme, d.taxCategory, d.taxRate));
   }
 

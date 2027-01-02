@@ -162,6 +162,7 @@ export function DatevMappingTable({ rows, info }: { rows: MappingUiRow[]; info: 
                   {r.row.label && <span className="block text-xs text-ink-muted">{r.row.label}</span>}
                   {r.row.missing && <span className="block text-xs font-medium text-stamp">Konto fehlt, Export gesperrt</span>}
                   {!r.row.missing && r.row.noSuggestion && r.account.trim() === "" && <span className="block text-xs text-ink-muted">Kein Vorschlag, Konto vom Steuerberater</span>}
+                  {r.row.fallback !== null && r.account.trim() === "" && <span className="block text-xs text-ink-muted">Ohne Eintrag bucht die Buchhaltung auf {r.row.fallback}</span>}
                 </td>
                 <td className="tabular px-2 py-2 text-right">{r.row.count}</td>
                 <td className="px-2 py-2">

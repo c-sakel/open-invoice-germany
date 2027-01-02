@@ -12,14 +12,17 @@ import { normalizeIban } from "@/lib/iban";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import { loadDocInputs, loadPaymentInputs } from "@/domain/export/datev/load";
 import { POSTING_REASON_TEXT } from "@/domain/accounting/constants";
+import { datevTemplateRows } from "@/domain/export/datev/templates";
 import { isSystemKey, type SystemKey } from "@/domain/accounting/chart/system-keys";
 import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
 import {
   docItemKey,
+  mappedRounding,
   mappingLookup,
   paymentItemKey,
   planOutgoingDocument,
   planOutgoingPayments,
+  type MappingLookup,
   type OutgoingDocPlan,
   type OutgoingPaymentPlan,
   type PaymentInput,
@@ -81,10 +84,25 @@ export async function loadSystemAccounts(tx: Tx, orgId: string): Promise<Partial
   return accounts;
 }
 
+/**
+ * Konto fuer den Rundungsbetrag (BT-114): laut Kontenzuordnung, sonst der Vorschlag des Kontenrahmens („Sonstige Erträge“),
+ * sofern dieses Erloeskonto im Kontenplan steht. null = kein Konto, der Beleg bleibt Handarbeit.
+ */
+async function loadRoundingAccount(tx: Tx, orgId: string, chart: string | null, mapping: MappingLookup): Promise<PostingContext["rounding"]> {
+  const mapped = mappedRounding(mapping);
+  if (mapped !== null) return mapped;
+  if (chart !== "SKR03" && chart !== "SKR04") return null;
+  const number = datevTemplateRows(chart).find((r) => r.kind === "ROUNDING")?.account ?? null;
+  if (number === null) return null;
+  const row = await tx.ledgerAccount.findFirst({ where: { orgId, number, kind: "REVENUE", archived: false }, select: { number: true } });
+  return row === null ? null : { account: row.number, buKey: null };
+}
+
 export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<PostingEnvironment> {
   const datev = await getDatevSettings(orgId, tx);
-  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } });
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true, chart: true } });
   const mappingRows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true, account: true, buKey: true } });
+  const mapping = mappingLookup(mappingRows);
   const accounts = await loadSystemAccounts(tx, orgId);
   const receivables = accounts.RECEIVABLES ?? null;
   // Geldkonten je Bankkonto (IBAN): nur aktive Konten; Buchungen auf archivierte Konten werden zu MISSING_BANK_LINK.
@@ -102,7 +120,8 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
     accounts,
     accountTaxCodes: new Map(coded.map((r) => [r.number, r.defaultTaxCode ?? ""])),
     context: {
-      mapping: mappingLookup(mappingRows),
+      mapping,
+      rounding: await loadRoundingAccount(tx, orgId, settings?.chart ?? null, mapping),
       bank: datev.bankAccount,
       cash: datev.cashAccount,
       transit: accounts.TRANSIT ?? null,

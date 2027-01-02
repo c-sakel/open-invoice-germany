@@ -2806,8 +2806,8 @@ model DatevAccountMapping {
   id        String       @id @default(cuid())
   orgId     String
   org       Organization @relation(fields: [orgId], references: [id])
-  kind      String // REVENUE | DOWNPAYMENT | MONEY
-  key       String // REVENUE/DOWNPAYMENT: "<taxScheme>|<taxCategory>|<taxRate>"; MONEY: "PROVIDER:<code>" | "METHOD:<code>"
+  kind      String // REVENUE | DOWNPAYMENT | MONEY | ROUNDING
+  key       String // REVENUE/DOWNPAYMENT: "<taxScheme>|<taxCategory>|<taxRate>"; MONEY: "PROVIDER:<code>" | "METHOD:<code>"; ROUNDING: "CENT"
   account   Int
   buKey     String?
   createdAt DateTime     @default(now())
