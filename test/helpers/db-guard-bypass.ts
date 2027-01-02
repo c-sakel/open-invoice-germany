@@ -47,13 +47,18 @@ function blockedTable(e: unknown): string | null {
   return typeof model === "string" ? model : (new RegExp(`${GUARD_ERROR_MARKER} \\[oig_guard_([A-Za-z]+)_`).exec((e as Error).message)?.[1] ?? null);
 }
 
-/** Erst nur die Sperren der genannten Tabelle aus, hilft das nicht (Kaskade), alle; danach wieder ein. */
+/**
+ * Erst nur die Sperren der genannten Tabelle aus, dann die ihrer Untertabellen (`Invoice` -> `InvoiceLine`: beim Anlegen mit
+ * Positionen nennt der Fehler nur die Haupttabelle), hilft das nicht (Kaskade), alle; danach wieder ein. Alle Sperren ab- und
+ * anzuschalten dauert je Schreibzugriff fast eine Sekunde, deshalb erst zuletzt.
+ */
 async function retryWithout<T>(raw: RawClient, run: () => PromiseLike<T>, first: unknown): Promise<T> {
   const suspended: string[] = [];
   try {
-    for (const table of [blockedTable(first), null]) {
+    const table = blockedTable(first);
+    for (const where of [...(table === null ? [] : [` AND tbl_name = '${table}'`, ` AND tbl_name GLOB '${table}*'`]), ""]) {
       const rows = await raw.$queryRawUnsafe<{ name: string; sql: string }[]>(
-        `SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'oig_guard_%'${table === null ? "" : ` AND tbl_name = '${table}'`}`,
+        `SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'oig_guard_%'${where}`,
       );
       for (const r of rows) {
         suspended.push(r.sql);
