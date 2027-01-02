@@ -243,7 +243,7 @@ describe("planOutgoingDocument", () => {
 
   it("Korrektur, Storno einer Schlussrechnung, nicht lesbare Aufschluesselung, Summenabweichung -> MANUAL", () => {
     expect(planOutgoingDocument(doc({ type: "CORRECTION" }), ctx())).toMatchObject({ kind: "MANUAL", reason: "Korrekturrechnung von Hand buchen", amountCents: 119000, currency: "EUR" });
-    // Rundungsbetrag BT-114: Forderung = Gesamtbetrag + Rundungsbetrag, kein Standardkonto -> von Hand.
+    // Rundungsbetrag BT-114 ohne Konto im Kontext -> von Hand (Forderung = Gesamtbetrag + Rundungsbetrag).
     expect(planOutgoingDocument(doc({ roundingCents: 1 }), ctx())).toMatchObject({ kind: "MANUAL", reason: "Beleg mit Rundungsbetrag von Hand buchen", amountCents: 119001 });
     expect(planOutgoingDocument(doc({ roundingCents: 0 }), ctx()).kind).not.toBe("MANUAL");
     expect(planOutgoingDocument(doc({ type: "CREDIT_NOTE", correctsType: "FINAL", correctsNumber: "SR-1", breakdown: [{ taxCategory: "S", taxRate: 19, netCents: -1, taxCents: 0 }] }), ctx())).toMatchObject({
@@ -253,6 +253,24 @@ describe("planOutgoingDocument", () => {
     expect(planOutgoingDocument(doc({ breakdownUnreadable: true, grossTotalCents: 5 }), ctx())).toMatchObject({ kind: "MANUAL", amountCents: 5 });
     expect(planOutgoingDocument(doc({ grossTotalCents: 119001 }), ctx())).toMatchObject({ kind: "MANUAL", currency: "EUR", amountCents: 119000 });
     expect(planOutgoingDocument(doc({ grossTotalCents: 119000 }), ctx()).kind).toBe("BOOK");
+  });
+
+  it("Rundungsbetrag BT-114: mit Konto gebucht, höchstens 1 Cent je Steuersatz, sonst von Hand", () => {
+    const withAccount = { ...ctx(), rounding: { account: 2700, buKey: null } };
+    const reason = { kind: "MANUAL", reason: "Beleg mit Rundungsbetrag von Hand buchen" };
+    expect(book(planOutgoingDocument(doc({ roundingCents: 1 }), withAccount)).rounding).toEqual({ account: 2700, buKey: null, cents: 1 });
+    expect(book(planOutgoingDocument(doc({ roundingCents: -1 }), withAccount)).rounding).toEqual({ account: 2700, buKey: null, cents: -1 });
+    expect(book(planOutgoingDocument(doc({ roundingCents: 0 }), withAccount)).rounding).toBeUndefined();
+    expect(planOutgoingDocument(doc({ roundingCents: 2 }), withAccount)).toMatchObject(reason);
+    const two = [{ taxCategory: "S", taxRate: 19, netCents: 839, taxCents: 159 }, { taxCategory: "S", taxRate: 7, netCents: 934, taxCents: 65 }];
+    expect(book(planOutgoingDocument(doc({ roundingCents: 2, breakdown: two }), withAccount)).rounding?.cents).toBe(2);
+    expect(planOutgoingDocument(doc({ roundingCents: 3, breakdown: two }), withAccount)).toMatchObject(reason);
+    // Abschlag und Fremdwährung tragen nie einen Rundungsbetrag aus der Bruttoeingabe.
+    expect(planOutgoingDocument(doc({ roundingCents: 1, type: "DOWNPAYMENT" }), withAccount)).toMatchObject(reason);
+    expect(planOutgoingDocument(doc({ roundingCents: -1, type: "CREDIT_NOTE", correctsType: "DOWNPAYMENT" }), withAccount)).toMatchObject(reason);
+    expect(planOutgoingDocument(doc({ roundingCents: 1, currency: "USD", fxRateMicros: 1_100_000, netTotalEurCents: 90909, taxTotalEurCents: 17273 }), withAccount)).toMatchObject(reason);
+    // Nur der Cent, sonst nichts: kein Fall für die Automatik.
+    expect(planOutgoingDocument(doc({ roundingCents: 1, breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 0, taxCents: 0 }] }), withAccount)).toMatchObject(reason);
   });
 
   it("innergemeinschaftlich: USt-IdNr. normalisiert mit Formatbefund; die Entscheidung trifft der Empfaenger", () => {

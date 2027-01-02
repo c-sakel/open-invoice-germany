@@ -100,7 +100,7 @@ function lastRequiredYear(startYear: number, now: Date): number {
   return Math.max(startYear, berlinYear(now));
 }
 
-const DATEV_KIND: Record<string, LedgerKind> = { REVENUE: "REVENUE", DOWNPAYMENT: "LIABILITY", MONEY: "MONEY" };
+const DATEV_KIND: Record<string, LedgerKind> = { REVENUE: "REVENUE", DOWNPAYMENT: "LIABILITY", MONEY: "MONEY", ROUNDING: "REVENUE" };
 
 /**
  * Luecken im Kontenbestand nach Uebernahme der Vorlage und der genannten Konten.

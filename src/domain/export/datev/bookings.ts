@@ -7,6 +7,7 @@
  * (DatevIssue), die den ganzen Lauf verhindern. Geld ausschliesslich in Integer-Cent.
  */
 import {
+  mappedRounding,
   planOutgoingDocument,
   planOutgoingPayments,
   type DocInput,
@@ -123,7 +124,7 @@ function buildCells(c: {
 }
 
 function postingContext(ctx: BookingContext): PostingContext {
-  return { mapping: ctx.mapping, bank: ctx.settings.bankAccount, cash: ctx.settings.cashAccount, debtorOf: (customerId) => ctx.debtorOf(customerId), bankByIban: null };
+  return { mapping: ctx.mapping, bank: ctx.settings.bankAccount, cash: ctx.settings.cashAccount, debtorOf: (customerId) => ctx.debtorOf(customerId), bankByIban: null, rounding: mappedRounding(ctx.mapping) };
 }
 
 function manualItem(m: OutgoingManual): ItemResult {
@@ -208,6 +209,37 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
       }),
     });
   }
+  if (plan.rounding) {
+    const { account: counterAccount, buKey } = plan.rounding;
+    const cents = Math.abs(plan.rounding.cents);
+    // Gutschrift/Storno wie die Erloeszeilen: Generalumkehr spiegelt die Seite der Rechnung, sonst dreht die Seite.
+    const credit = doc.type === "CREDIT_NOTE";
+    const reversal = credit && ctx.settings.useGeneralReversal;
+    const side: "S" | "H" = plan.rounding.cents > 0 !== reversal ? "S" : "H";
+    lines.push({
+      account: debtor,
+      counterAccount,
+      side,
+      reversal,
+      cents,
+      buKey,
+      cells: buildCells({
+        amountCents: cents,
+        side,
+        account: debtor,
+        counterAccount,
+        buKey,
+        date: doc.issueDate,
+        belegfeld1: belegfeld(doc.number),
+        belegfeld2,
+        bookingText: text(`Rundung ${doc.number} ${doc.buyerName}`, 60),
+        info,
+        lockBatch: ctx.settings.lockBatch,
+        dueDate: doc.dueDate,
+        reversal,
+      }),
+    });
+  }
   for (const d of plan.deductions) {
     const cents = Math.abs(d.grossEur);
     const side: "S" | "H" = d.grossEur > 0 ? "H" : "S";
@@ -235,7 +267,7 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
       }),
     });
   }
-  const result: ItemResult = { key, status: "EXPORTED", month, lines, amountCents: totalEur };
+  const result: ItemResult = { key, status: "EXPORTED", month, lines, amountCents: totalEur + (plan.rounding?.cents ?? 0) };
   if (plan.formulaName) {
     warning = `${warning ? `${warning}; ` : ""}Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt`;
   }

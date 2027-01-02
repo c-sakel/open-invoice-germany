@@ -177,7 +177,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "DATEV-Kontenzuordnung ersetzen",
       description:
-        "Ersetzt die gesamte Kontenzuordnung (rows: kind REVENUE/DOWNPAYMENT/MONEY, key, account, buKey) atomar. Macht eine bestehende Bestätigung hinfällig; bestätigt wird nur in der Oberfläche.",
+        "Ersetzt die gesamte Kontenzuordnung (rows: kind REVENUE/DOWNPAYMENT/MONEY/ROUNDING, key, account, buKey) atomar. Macht eine bestehende Bestätigung hinfällig; bestätigt wird nur in der Oberfläche.",
       inputSchema: { ...datevMappingPutSchema.shape, ...uiOnlyShape },
     },
     async (args): Promise<Result> => {

@@ -25,12 +25,15 @@ export interface MappingUiRow {
   missing: boolean;
   /** Vorlage kennt die Zeile, schlaegt aber kein Konto vor. */
   noSuggestion: boolean;
+  /** Konto, das die Buchhaltung ohne Eintrag nimmt (nur Rundungsbetrag). */
+  fallback: number | null;
 }
 
 export const KIND_LABEL: Record<DatevMappingKind, string> = {
   REVENUE: "Erlöse",
   DOWNPAYMENT: "Anzahlungen",
   MONEY: "Geldkonten",
+  ROUNDING: "Rundung",
 };
 
 const SCHEME_LABEL: Record<string, string> = {
@@ -49,11 +52,12 @@ export function describeMappingKey(kind: DatevMappingKind, key: string): string 
     const [type, code = ""] = key.split(":");
     return type === "PROVIDER" ? `Geldtransit Zahlungsanbieter ${code}` : `Zahlungsart ${code}`;
   }
+  if (kind === "ROUNDING") return "Rundungs-Cent bei Bruttopreisen";
   const [scheme = "", category = "", rate = ""] = key.split("|");
   return `${SCHEME_LABEL[scheme] ?? scheme}, Kategorie ${category}, ${rate.replace(".", ",")} %`;
 }
 
-const KIND_ORDER: Record<DatevMappingKind, number> = { REVENUE: 0, DOWNPAYMENT: 1, MONEY: 2 };
+const KIND_ORDER: Record<DatevMappingKind, number> = { REVENUE: 0, DOWNPAYMENT: 1, MONEY: 2, ROUNDING: 3 };
 
 export function buildMappingRows(input: {
   chart: DatevChart | null;
@@ -63,7 +67,7 @@ export function buildMappingRows(input: {
   const rows = new Map<string, MappingUiRow>();
   const idOf = (kind: string, key: string) => `${kind}\u0000${key}`;
   const make = (kind: DatevMappingKind, key: string): MappingUiRow => ({
-    kind, key, title: describeMappingKey(kind, key), label: "", account: null, buKey: null, count: 0, required: false, missing: false, noSuggestion: false,
+    kind, key, title: describeMappingKey(kind, key), label: "", account: null, buKey: null, count: 0, required: false, missing: false, noSuggestion: false, fallback: null,
   });
   const get = (kind: DatevMappingKind, key: string): MappingUiRow => {
     const id = idOf(kind, key);
@@ -79,6 +83,7 @@ export function buildMappingRows(input: {
       const r = get(t.kind, t.key);
       r.label = t.label;
       r.noSuggestion = t.account === null;
+      if (t.kind === "ROUNDING") r.fallback = t.account;
     }
   }
   for (const u of input.used) get(u.kind, u.key).count = u.count;
@@ -88,7 +93,7 @@ export function buildMappingRows(input: {
     r.buKey = m.buKey;
   }
   for (const r of rows.values()) {
-    r.required = r.count > 0 && (r.kind !== "MONEY" || r.key.startsWith("PROVIDER:"));
+    r.required = r.count > 0 && r.kind !== "ROUNDING" && (r.kind !== "MONEY" || r.key.startsWith("PROVIDER:"));
     r.missing = r.required && r.account === null;
     // Eine Vorlagenzeile ohne Beleg und ohne Konto ist kein Hinweis auf eine Luecke.
     if (r.account !== null) r.noSuggestion = false;

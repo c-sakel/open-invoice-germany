@@ -84,6 +84,45 @@ describe.each<[Taxation]>([["SOLL"], ["IST"]])("Rechnungsbuchung (%s)", (taxatio
     }
   });
 
+  it("Rundungsbetrag: Forderung = Zahlbetrag, der Cent ohne Steuer auf seinem Konto; Zahlung und Storno gehen auf 0 auf", () => {
+    const ctx = journalCtx({ rounding: { account: 2700, buKey: null } });
+    const original = doc({ breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 839, taxCents: 159 }], roundingCents: 1 });
+    const draft = asDraft(journalInvoiceEntry({ doc: original, plan: planOutgoingDocument(original, ctx), taxation, accounts }));
+    expect(expectValid(draft).lines.map((l) => [l.accountNumber, l.side, l.amountCents, l.taxCode, l.vatKz, l.vatBaseCents])).toEqual([
+      [ACC.receivables, "D", 999, null, null, null],
+      [ACC.rev19, "C", 839, "UST19", null, null],
+      [vat19, "C", 159, "UST19", kz("81"), taxation === "SOLL" ? 839 : null],
+      [2700, "C", 1, null, null, null],
+    ]);
+
+    const paid = new MemJournal();
+    const invId = paid.post(draft);
+    for (const [i, cents] of [500, 499].entries()) {
+      const p = payment({ id: `pay${i + 1}`, amountCents: cents });
+      const r = journalPaymentEntries({ payment: p, plan: planOutgoingPayments([p], ctx)[0], invoice: { ledger: paid.ledger(invId), beforeStart: false }, accounts });
+      if (!("entries" in r)) throw new Error(JSON.stringify(r));
+      for (const e of r.entries) paid.post(e);
+    }
+    expect(paid.balance(ACC.receivables)).toBe(0);
+    expect(paid.balance(ACC.vat19)).toBe(-159);
+    expect(paid.kzBase("81")).toBe(839);
+    expect(paid.balance(2700)).toBe(-1);
+
+    const cancelled = new MemJournal();
+    const id = cancelled.post(draft);
+    const storno = doc({ id: "inv2", number: "GU-2425-1", type: "CREDIT_NOTE", isStorno: true, correctsType: "INVOICE", correctsNumber: "RE-2425-1", roundingCents: -1, breakdown: [{ taxCategory: "S", taxRate: 19, netCents: -839, taxCents: -159 }] });
+    cancelled.post(asDraft(journalInvoiceEntry({ doc: storno, plan: planOutgoingDocument(storno, ctx), taxation, accounts, corrected: { ledger: cancelled.ledger(id), beforeStart: false } })));
+    for (const acc of [ACC.receivables, ACC.rev19, vat19, 2700]) expect(cancelled.balance(acc)).toBe(0);
+  });
+
+  it("Rundungsbetrag -1 und zwei Steuersätze: der Cent steht in der ersten Forderung, das Konto im Soll", () => {
+    const ctx = journalCtx({ rounding: { account: 2700, buKey: null } });
+    const d = doc({ roundingCents: -1, breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 839, taxCents: 159 }, { taxCategory: "S", taxRate: 7, netCents: 934, taxCents: 65 }] });
+    const e = expectValid(asDraft(journalInvoiceEntry({ doc: d, plan: planOutgoingDocument(d, ctx), taxation, accounts })));
+    expect(e.lines.filter((l) => l.accountNumber === ACC.receivables).map((l) => l.amountCents)).toEqual([997, 999]);
+    expect(e.lines.at(-1)).toMatchObject({ accountNumber: 2700, side: "D", amountCents: 1 });
+  });
+
   it("Abschlag + Schlussrechnung mit Abzug (Abschlag unbezahlt): Anzahlungskonto ausgeglichen, Steuer = Steuer der Schlussrechnung", () => {
     const j = new MemJournal();
     const abschlag = doc({ id: "dp1", number: "RE-2425-2", type: "DOWNPAYMENT", breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 30000, taxCents: 5700 }] });
